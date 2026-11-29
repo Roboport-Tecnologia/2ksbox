@@ -124,7 +124,8 @@ batteries. `pinned-regs` left the launcher before patch 21 was dropped
 still turns it on never reaches the command line. Patches 14, 41, 63 and 67 have no switch
 because they change only cost, not behaviour. Device-level A/Bs:
 `-global isa-pit.overdue-irq=off` (34), `-global isa-pit.reinject=off`
-(65), `-device voodoo2,recompiler=off` (64).
+(65), `-device voodoo2,recompiler=off` (64), and on a Windows host
+`QEMU_HIRES_WAIT=0` in the environment (102).
 
 ## The patches
 
@@ -1280,6 +1281,28 @@ a slot reads its frame back onto the surface first. Applies after patch
 under WHPX at 3840x2160: `flips show their ring slot (zero-copy)` in the
 log, every present a slot, `screendump` of `d3dpt0` current. **Drop:**
 never upstream; the ops are the embed library's contract.
+
+### 102-win32-hires-wait
+**XP's clock ran at 69 % of real time on a Windows host under a 1 kHz
+multimedia timer** (73 % under WHPX), 2026-11-29: 3DMark 2001's demo had
+its music ahead of its picture, and an animation timed by `timeGetTime`
+stuttered. `util/main-loop.c`'s Windows wait took whole milliseconds,
+rounded up, so a timer due in 0.3 ms ran 1-2 ms late, and two PIT ticks
+fell due in one wakeup, raised back to back. XP's `halaacpi` is an APIC
+HAL: its local APIC (QEMU's under TCG, Hyper-V's under WHPX's kernel
+irqchip) takes the two edges as one interrupt, and patch 65 recovers
+ticks only at the 8259, which that HAL masks. DirectSound's play cursor
+kept real time, so the sound ran ahead. Windows 98 counts its ticks at
+the 8259 and was unaffected. The wait now also waits on a high-resolution
+waitable timer (Windows 10 1803 and later) set to the timeout, and g_poll
+waits for ever on the handles; where the timer cannot be made, the wait
+is upstream's. After it, 98.9 % under TCG and 99.9 % under WHPX.
+**Switch:** `QEMU_HIRES_WAIT=0` in the environment. **Test:** the
+`xp-clock` check (`tools/xp-clock-test.sh`, `TESTS\DSCLOCK.EXE`).
+**Drop:** when upstream's Windows main loop waits in finer units than a
+millisecond. A Mac host has no `ppoll` either and rounds its waits the
+same way; whether XP's clock loses ticks there is not measured yet (the
+`xp-clock` check skips on a Mac, with the other mtools checks).
 
 ## Dropped in M21
 

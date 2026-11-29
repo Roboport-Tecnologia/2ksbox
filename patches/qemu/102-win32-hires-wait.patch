@@ -1,0 +1,118 @@
+On a Windows host the main loop's wait ends when its timeout is due, not
+up to a millisecond and a host tick later.
+
+g_poll takes whole milliseconds, rounded up, and Windows ends a wait on
+its next timer interrupt, so a QEMU timer due in 0.3 ms ran 1-2 ms late.
+A guest's 1 kHz PIT -- Windows XP's clock under timeBeginPeriod(1), which
+every game calls -- then had two ticks fall due in one wakeup, raised back
+to back under the BQL. XP's halaacpi is an APIC HAL: its local APIC (QEMU's
+under TCG, Hyper-V's under WHPX's kernel irqchip) takes the two edges as
+one interrupt, and patch 65's recovery works only at the 8259, which that
+HAL masks. XP's clock ran at 69 % of its performance counter under TCG and
+73 % under WHPX (DSCLOCK.EXE), while DirectSound's play cursor kept real
+time: 3DMark 2001's demo had its music ahead of its picture, and an
+animation timed by timeGetTime stuttered as the ticks went missing in
+bursts. Windows 98 counts its ticks at the 8259 and was unaffected.
+
+The wait now also waits on a high-resolution waitable timer (Windows 10
+1803 and later) set to the timeout, with g_poll waiting for ever on the
+handles; a wakeup by that timer is not counted as a handle's. Where the
+timer cannot be made the wait is upstream's. After it: 98.9 % under TCG,
+99.9 % under WHPX. QEMU_HIRES_WAIT=0 in the environment restores
+upstream's wait (the A/B).
+
+diff --git a/util/main-loop.c b/util/main-loop.c
+index 65e5dbc..b7b5ccd 100644
+--- a/util/main-loop.c
++++ b/util/main-loop.c
+@@ -461,10 +461,50 @@ static void pollfds_poll(GArray *pollfds, int nfds, fd_set *rfds,
+     }
+ }
+ 
++/*
++ * 2ksbox: the main loop's wait ends when the next timer is due, not up to a
++ * millisecond (and a host tick) later. g_poll takes whole milliseconds,
++ * rounded up, and Windows ends a wait on its next timer interrupt, so a
++ * timer due in 0.3 ms ran 1-2 ms late. A guest's 1 kHz PIT (Windows XP's
++ * clock under timeBeginPeriod(1), what every game calls) then had two
++ * ticks fall due in one wakeup, raised back to back: an APIC HAL's local
++ * APIC (XP's halaacpi, under TCG and in Hyper-V alike) takes them as one
++ * interrupt, and XP's clock ran at 69 % (TCG) / 73 % (WHPX) of real time,
++ * a game's picture behind its music (DSCLOCK.EXE, the xp-clock check).
++ * Patch 65 recovers such ticks at the 8259, which an APIC HAL masks.
++ *
++ * So the wait also waits on a high-resolution waitable timer (Windows 10
++ * 1803 and later) set to the timeout, and g_poll waits for ever on the
++ * handles. Where the timer cannot be made the wait is upstream's.
++ * QEMU_HIRES_WAIT=0 in the environment is the A/B.
++ */
++#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
++#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
++#endif
++static HANDLE hires_wait_timer(void)
++{
++    static HANDLE timer;
++    static bool tried;
++
++    if (!tried) {
++        const char *e = getenv("QEMU_HIRES_WAIT");
++
++        tried = true;
++        if (!e || strcmp(e, "0") != 0) {
++            timer = CreateWaitableTimerExW(NULL, NULL,
++                                           CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
++                                           TIMER_ALL_ACCESS);
++        }
++    }
++    return timer;
++}
++
+ static int os_host_main_loop_wait(int64_t timeout)
+ {
+     GMainContext *context = g_main_context_default();
+     GPollFD poll_fds[1024 * 2]; /* this is probably overkill */
++    HANDLE hires = NULL;
++    int n_wait;
+     int select_ret = 0;
+     int g_poll_ret, ret, i, n_poll_fds;
+     PollingEntry *pe;
+@@ -519,15 +559,38 @@ static int os_host_main_loop_wait(int64_t timeout)
+ 
+     poll_timeout_ns = qemu_soonest_timeout(poll_timeout_ns, timeout);
+ 
++    /* the timeout as a high-resolution timer's handle (see above) */
++    n_wait = n_poll_fds + w->num;
++    if (poll_timeout_ns > 0 && n_wait < ARRAY_SIZE(poll_fds) &&
++        (hires = hires_wait_timer()) != NULL) {
++        LARGE_INTEGER due;
++
++        due.QuadPart = -MAX(poll_timeout_ns / 100, 1);  /* relative, 100 ns */
++        if (SetWaitableTimer(hires, &due, 0, NULL, NULL, FALSE)) {
++            poll_fds[n_wait].fd = (gintptr)hires;
++            poll_fds[n_wait].events = G_IO_IN;
++            poll_fds[n_wait].revents = 0;
++            n_wait++;
++            poll_timeout_ns = -1;
++        } else {
++            hires = NULL;
++        }
++    } else {
++        hires = NULL;
++    }
++
+     bql_unlock();
+ 
+     replay_mutex_unlock();
+ 
+-    g_poll_ret = qemu_poll_ns(poll_fds, n_poll_fds + w->num, poll_timeout_ns);
++    g_poll_ret = qemu_poll_ns(poll_fds, n_wait, poll_timeout_ns);
+ 
+     replay_mutex_lock();
+ 
+     bql_lock();
++    if (hires && g_poll_ret > 0 && poll_fds[n_wait - 1].revents) {
++        g_poll_ret--;           /* the timeout, not a handle of anyone's */
++    }
+     if (g_poll_ret > 0) {
+         for (i = 0; i < w->num; i++) {
+             w->revents[i] = poll_fds[n_poll_fds + i].revents;

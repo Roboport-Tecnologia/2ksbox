@@ -130,6 +130,20 @@ mtools`.
 Unfinished or unexplained things across tracks. A track's own open items
 live in its track doc; fixed things leave this list.
 
+- **XP's clock on a Windows host lost a third of its ticks** under a
+  1 kHz multimedia timer (2026-11-29, user: 3DMark 2001's demo had its
+  sound ahead of its picture on XP, under WHPX and TCG, and Direct3D
+  stuttered; Windows 98 was fine). `TESTS\DSCLOCK.EXE` measured
+  `timeGetTime` at 69 % (TCG) / 73 % (WHPX) of the performance counter,
+  with DirectSound's play cursor at real time: the main loop's
+  millisecond-rounded waits raised two PIT ticks back to back, and XP's
+  APIC HAL (`halaacpi`) takes them as one, where patch 65 cannot reach.
+  QEMU patch 102 waits on a high-resolution timer: 98.9 % / 99.9 %, the
+  `xp-clock` check; the user confirmed it by hand ("works", 2026-11-29).
+  Open: whether a Mac host loses ticks the same way (no `ppoll` there
+  either), and whether `pit-guest`'s 13 % on the PC (below) moves with
+  it (it skipped in that day's run: no FreeDOS floppy fetched on the PC).
+
 - **The player's render thread** (`render.rs`, 2026-10-16) has run only
   on Windows so far: try it on the Air and on Linux.
 

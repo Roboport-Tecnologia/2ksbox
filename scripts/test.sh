@@ -177,7 +177,7 @@ skip() { want "$1" || return 0; SKIP+=("$1: $2"); printf '  SKIP %s (%s)\n' "$1"
 fail_note() { want "$1" || return 0; FAIL+=("$1"); printf '  FAIL %s\n' "$*"; }
 # the XP half of the guest stage could not start: a skip of every check in it
 skip_guest() {
-  want guest guest-cdimage guest-dirdisc guest-run guest-ddvm guest-G9 guest-G8 guest-F9 "guest-G9=native" \
+  want guest guest-cdimage guest-dirdisc xp-clock guest-run guest-ddvm guest-G9 guest-G8 guest-F9 "guest-G9=native" \
     "guest-G9~rig" "guest-G8=native" "guest-G8~rig" "guest-F9=native" "guest-F9-log=native" pad-guest-xp \
     pad-guest-98 || return 0
   SKIP+=("guest: $1"); printf '  SKIP guest (%s)\n' "$1"
@@ -3317,6 +3317,9 @@ guest_stage() {
       run_check guest-dirdisc guest-dirdisc.log tools/xp-cdimage-test.sh "$img" "isodir:$OUT/gt-iso" "$OUT/gt-iso" "$OUT/dirdisc-xp" || true
     else skip guest-cdimage "could not extract or convert $iso"; fi
   else skip guest-cdimage "needs $DISCX and bsdtar"; fi
+  # XP's clock under a 1 kHz multimedia timer (QEMU patch 102): DSCLOCK's
+  # timeGetTime and DirectSound play cursor against the performance counter
+  run_check xp-clock xp-clock.log env OUT="$OUT/xp-clock" tools/xp-clock-test.sh "$img" "$iso" || true
   [ -f "$D3DPT_EXEC_LIB" ] || { skip_guest "no $D3DPT_EXEC_LIB"; return; }
   [ -f "$OUT/g9-native.bmp" ] && [ -f "$OUT/f9-native.bmp" ] || { skip_guest "run the host stage first (native oracle frames)"; return; }
   # XP on the display driver through its own runtime (M16 step 7): a fresh
