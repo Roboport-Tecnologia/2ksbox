@@ -333,10 +333,16 @@ tracks, plus the items no track owns.
    "MPU-401 Compatible" from Add New Hardware, the step Win98 needs
    before it plays MIDI to the port, and a host MIDI port (doc 20 §8).
 9. **M6, launcher and packages.** `CDSHELF.EXE`'s Win98 (ASPI) run.
-    The AppImage (6b′), the standalone Windows installer (6d) and a
-    Flathub submission are dropped: the project publishes binaries only
-    through app stores (ADR-028, 2026-10-06), and the MSIX is the
-    Store's.
+    The AppImage (6b′) and the standalone Windows installer (6d) are
+    dropped: the project publishes binaries only through app stores
+    (ADR-028, 2026-10-06), and the MSIX is the Store's. **Flathub is
+    back** (ADR-028's amendment, user 2026-11-29), on
+    `track/m6-flathub`: (1) the Flatpak builds from declared sources
+    only, HEAD from git and the guest side in the SDK (in progress);
+    (2) the metainfo's screenshots, branding and release notes, a
+    `flathub.json` limited to x86_64, GNOME 51; (3) a signed tag and
+    the manifest for the Flathub repository. The app and the Wine
+    add-on; the KDE add-on is left out for now (user).
 9a. **M19, the launcher on mitsuami.** The flip is done (2026-10-02);
     mitsuami is the crates.io release 2.5.1 (since 2026-11-24, 2.5.0 from
     2026-11-20, 1.3.6 from 2026-10-20; from

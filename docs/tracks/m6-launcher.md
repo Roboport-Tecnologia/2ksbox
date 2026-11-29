@@ -121,10 +121,19 @@ in-guest shelf on a real XP.
   drive and the shared shelf (2026-10-19, under Machine since
   2026-10-20) and View > Shader (2026-10-19). Left: a snapshot from the
   player; snapshots are the launcher's only.
-- **Packaging.** Flathub, the AppImage and a Windows installer beside
-  the zip are dropped (ADR-028, 2026-10-06: the project publishes
-  binaries only through app stores; the packagers stay for the stores
-  and for anyone packaging it). Windows live control (AF_UNIX) is
+- **Packaging.** The AppImage and a Windows installer beside the zip
+  are dropped (ADR-028, 2026-10-06: the project publishes binaries only
+  through app stores; the packagers stay for the stores and for anyone
+  packaging it). **Flathub is a store, and back** (ADR-028's amendment,
+  user 2026-11-29), on `track/m6-flathub`, in three steps: the build
+  from declared sources only (`docs/development.md` "Flatpak": HEAD
+  from git, the patch queues, EDK2, the guest-tools ISO and the drivers
+  disc built in the SDK; the pins checked by `package-flatpak.sh`), then
+  the metainfo (screenshots, branding, release notes), `flathub.json`
+  (x86_64 only: the Wine add-on's pair is x86_64 PE) and GNOME 51, then
+  a signed tag and the Flathub repository's manifest (a `url` + `tag` +
+  `commit` source where ours has `path`). The app and the Wine add-on;
+  the KDE add-on stays out for now (user). Windows live control (AF_UNIX) is
   M11's item. Every packager has run with the mitsuami launcher, the
   Linux one last, on 2026-10-16 (track M19).
 - **Clone cannot be cancelled once copying.** `std::fs::copy` keeps the

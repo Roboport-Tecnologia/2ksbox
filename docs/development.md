@@ -677,9 +677,36 @@ Built from source against `org.gnome.Sdk` 49 (GTK 4 from GNOME's
 runtime, `org.freedesktop.Platform` 25.08 underneath; it was
 `org.kde.Platform` 6.10 while the launcher was Qt, until 2026-10-02).
 Set `FLATPAK_BUILD_DIR` (and flatpak's own `FLATPAK_USER_DIR`) to keep
-the ~12 GB build tree off the root filesystem. The build is offline, as Flathub requires: every
-crate is declared with a checksum in `packaging/flatpak/cargo-sources.json`.
-Run `scripts/gen-flatpak-cargo-sources.sh` and commit the result
+the ~12 GB build tree off the root filesystem.
+
+**It builds what Flathub would build, from declared sources only**
+(track M6, 2026-11-29): this repository from git at **HEAD**, so commit
+first (uncommitted changes are left out, with a warning); the
+submodules at their gitlinks, without QEMU's roms; QEMU's meson
+subprojects at their wraps' revisions; every tarball by checksum; no
+network. Nothing built on the host goes in, so a checkout needs no
+`scripts/build.sh` before it. The guest side is built in the SDK too:
+the patch queues (`prepare-qemu.sh`, `prepare-dxvk.sh`), our EDK2
+(`build-edk2.sh x86_64`, LLVM from `org.freedesktop.Sdk.Extension.llvm22`),
+the guest-tools ISO (the mingw-w64 extension's i686 gcc 15, Pentium Pro
+by default, and an Open Watcom v2 built from source for the Win98
+driver) and Windows 11's drivers disc (the guest agent built by Rust's
+own pinned 1.99.0 with the `x86_64-pc-windows-gnu` std, since the SDK's
+rust-stable has no Windows target). rsync, xorriso, Open Watcom and that
+Rust are build-only modules, removed from the app. What only builds on
+Windows comes prebuilt: the WDDM driver and our viogpudo as the PC's
+published builds (`windows-drivers.sh`, taken from the declared files
+through `WINDOWS_DRIVERS_FROM`), virtio-win's drivers as Red Hat's ISO.
+
+The manifests carry their pins literally, as Flathub reads them, and
+`package-flatpak.sh` checks them before building: each submodule's
+commit, QEMU's `roms/edk2`, the three subprojects, and the hash of the
+Windows-only drivers' sources. A pin that moved stops the build with the
+value it wants. It then writes the manifests to
+`$FLATPAK_BUILD_DIR/manifests` with HEAD as this repository's commit.
+Every crate is declared with a checksum in
+`packaging/flatpak/cargo-sources.json`. Run
+`scripts/gen-flatpak-cargo-sources.sh` and commit the result
 whenever a dependency changes. Both manifests take their branch from the
 builder (`--default-branch=stable`, Flathub's), so an older `master`
 build stays installed beside a new one until it is uninstalled; the
@@ -714,10 +741,6 @@ the app's page in the store, or with
 `flatpak install flathub com._2ksbox.Launcher.Wine`; the wizard's
 Direct3D note says so on a below-floor host.
 
-Windows 11's drivers disc is made on the host by
-`scripts/build-virtio-win.sh x64` (the SDK has no Windows target for the
-agent and no ISO writer) and comes in as a file, as the patched QEMU tree
-does; the script refuses to start without it.
 
 The launcher is GTK 4 there, and the KDE build is a second add-on,
 `com._2ksbox.Launcher.KDE` (`packaging/flatpak/com._2ksbox.Launcher.KDE.yml`,
@@ -735,8 +758,10 @@ there, and the GTK launcher (`bin/2ksbox-gtk`) otherwise. There is no
 plasma-integration (Plasma's platform theme would bring KIO and some
 thirty frameworks), so the script asks for the Breeze style and lets
 KDE's settings read the session's `~/.config/kdeglobals` (the colour
-scheme, the icon theme). `--no-kde` skips it, `--kde-only` rebuilds just
-the add-on; the check runs `2ksbox` with `XDG_CURRENT_DESKTOP=KDE` on Qt's
+scheme, the icon theme). It is built only with `--kde` (or `--kde-only`,
+just the add-on): it is not part of the Flathub submission for now
+(user, 2026-11-29), and it still copies the working tree rather than
+building a commit; the check runs `2ksbox` with `XDG_CURRENT_DESKTOP=KDE` on Qt's
 offscreen platform and wants the add-on's launcher and a window grab.
 
 ### macOS (`2ksbox.app` / `.dmg`)

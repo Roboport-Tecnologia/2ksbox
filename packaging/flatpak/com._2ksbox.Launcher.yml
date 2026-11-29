@@ -124,7 +124,7 @@ modules:
   # Build tools the SDK lacks, each removed from the app once it is
   # built (`cleanup`): rsync for the patch queue's overlays
   # (prepare-qemu.sh), xorriso for the guest-tools ISO and the drivers
-  # disc (the same version a developer's host has).
+  # disc (the same version a developer's host has), xxd below.
   - name: rsync
     cleanup: ['*']
     config-opts:
@@ -154,7 +154,13 @@ modules:
     buildsystem: simple
     cleanup: ['*']
     build-commands:
-      - export OWNOWGML=1 OWGUINOBUILD=1 && . ./setvars.sh && ./build.sh rel
+      # its bootstrap compiles with POSIX's `c99`, which the SDK lacks
+      - mkdir -p shim && printf '#!/bin/sh\nexec gcc -std=gnu99 "$@"\n' > shim/c99 && chmod +x shim/c99
+      # It links its gcc-built tools -static, and the SDK has no static
+      # libm (C++ tools such as ide2make need it). Dynamic is fine: they
+      # run only here, to build the driver.
+      - sed -i 's/^common_c\(l\)\?flags_exe *= *-static$/common_c\1flags_exe =/' build/mif/local.mif
+      - export PATH=$PWD/shim:$PATH OWNOWGML=1 OWGUINOBUILD=1 && . ./setvars.sh && ./build.sh rel
       - mkdir -p ${FLATPAK_DEST}/open-watcom && cp -a rel/. ${FLATPAK_DEST}/open-watcom/
     sources:
       - type: archive
@@ -189,6 +195,18 @@ modules:
         url: https://static.rust-lang.org/dist/rust-std-1.99.0-x86_64-pc-windows-gnu.tar.xz
         sha256: a2382bf189d5621e09db647da419a8e1d4c604d60941cb116da00ce34042b1dd
         dest: std-windows
+
+  # xxd, which qemu-3dfx's wrapper build runs (`xxd -r` unpacks two of
+  # its driver files): Vim's own single-file source.
+  - name: xxd
+    buildsystem: simple
+    cleanup: ['*']
+    build-commands:
+      - cc -O2 -o xxd xxd.c && install -Dm755 xxd -t ${FLATPAK_DEST}/bin
+    sources:
+      - type: file
+        url: https://raw.githubusercontent.com/vim/vim/v9.2.1432/src/xxd/xxd.c
+        sha256: f4f9812f9b83651e30040c83bd722651cc4656eb95b86a852edd1cd60e9b2fcd
 
   - name: 2ksbox
     buildsystem: simple
@@ -324,10 +342,15 @@ modules:
       # build/viogpudo; the guest-tools ISO (it builds the XP and Win98
       # display drivers too); Windows 11's drivers disc with the agent,
       # built by the pinned Rust above.
-      - scripts/build-edk2.sh x86_64
+      # without the SDK's compiler flags, as on a developer's host: its
+      # -D_FORTIFY_SOURCE=3 clashes with ACPICA's own under -Werror, and
+      # the firmware's flags are EDK2's own
+      - env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS scripts/build-edk2.sh x86_64
       - WINDOWS_DRIVERS_FROM=build/windows-drivers scripts/windows-drivers.sh fetch
-      - WATCOM=/app/open-watcom guest-tools/build-wrappers.sh
-      - PATH=/app/rust-windows/bin:$PATH WINDOWS_DRIVERS_FROM=build/windows-drivers scripts/build-virtio-win.sh x64
+      # (the SDK's compiler flags are for this runtime's x86_64 code, not
+      # for the guests' i686 and x64 Windows code)
+      - env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS WATCOM=/app/open-watcom guest-tools/build-wrappers.sh
+      - env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS PATH=/app/rust-windows/bin:$PATH WINDOWS_DRIVERS_FROM=build/windows-drivers scripts/build-virtio-win.sh x64
       - scripts/build-deps.sh
       # The steps a developer runs, then the tarball's staging script
       # with `<prefix>` = `/app`, so the install layout needs no

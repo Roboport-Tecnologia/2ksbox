@@ -1117,6 +1117,17 @@ likewise. Flathub is not submitted to by the project
 (`docs/00-status.md`); the Flatpak manifest and its add-ons stay for
 whoever packages it.
 
+**Amendment (2026-11-29, user): Flathub after all.** Flathub is an app
+store, which the decision already allows ("and others that accept
+it"), so the project submits the Flatpak there: the app and the Wine
+add-on, not the KDE add-on for now. Flathub builds from declared
+sources, so the manifest builds everything from a commit of this
+repository and pinned sources, nothing made on a developer's host
+(track M6, `docs/development.md` "Flatpak"). What only builds on
+Windows (the WDDM driver, our viogpudo) comes in as the PC's builds
+published on the `windows-drivers` release, and virtio-win as Red Hat's
+ISO.
+
 ## ADR-029: Direct3D 10 and 11 through a user-mode driver of our own on the WDDM driver (2026-10-16)
 
 **Status.** Accepted (user decision, 2026-10-16: "let's do it from
