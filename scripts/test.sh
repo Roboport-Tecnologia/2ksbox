@@ -134,7 +134,9 @@ if [ "$OS" = Darwin ]; then
   # to this script is stripped by SIP at the `#!/usr/bin/env` exec, so set
   # the documented macOS run environment here (docs/build-macos.md,
   # patches/dxvk/README.md): Homebrew's loader, and the LunarG SDK's
-  # KosmicKrisp ICD unless the caller chose one.
+  # KosmicKrisp ICD unless the caller chose one: the checkout's own build
+  # (scripts/build-kosmickrisp.sh, the driver the app carries) when there
+  # is one, else the LunarG SDK's.
   # The loader's own keg, never all of `/opt/homebrew/lib`: DYLD_LIBRARY_PATH
   # is searched by leaf name ahead of the path an image asks for, and ImageIO
   # `dlopen`s its codecs as `libGIF.dylib` / `libPng.dylib` / `libTIFF.dylib`
@@ -147,6 +149,8 @@ if [ "$OS" = Darwin ]; then
     for f in "$HOME"/VulkanSDK/*/macOS/share/vulkan/icd.d/libkosmickrisp_icd.json; do
       [ -f "$f" ] && export VK_ICD_FILENAMES="$f"
     done
+    f="$PWD/build/kosmickrisp/out/share/vulkan/icd.d/kosmickrisp.json"
+    [ -f "$f" ] && export VK_ICD_FILENAMES="$f"
   fi
 fi
 

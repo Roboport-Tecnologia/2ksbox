@@ -1,0 +1,84 @@
+diff --git a/src/d3d11/d3d11_query.cpp b/src/d3d11/d3d11_query.cpp
+index 440ccaa..62636c5 100644
+--- a/src/d3d11/d3d11_query.cpp
++++ b/src/d3d11/d3d11_query.cpp
+@@ -13,6 +13,15 @@ namespace dxvk {
+     m_destructionNotifier(this) {
+     Rc<DxvkDevice> dxvkDevice = m_parent->GetDXVKDevice();
+ 
++    // A query pool of a type the device cannot make is invalid usage, and
++    // KosmicKrisp has no pipeline statistics queries and claims transform
++    // feedback queries its pool does not implement (UNREACHABLE: a release
++    // driver corrupts its heap). Such a query gets no GPU query; Begin and
++    // End skip it and GetData answers zeros.
++    const bool statsQueries = dxvkDevice->features().core.features.pipelineStatisticsQuery;
++    const bool xfbQueries = dxvkDevice->properties().extTransformFeedback.transformFeedbackQueries
++      && !dxvkDevice->adapter()->matchesDriver(VK_DRIVER_ID_MESA_KOSMICKRISP);
++
+     switch (m_desc.Query) {
+       case D3D11_QUERY_EVENT:
+         m_event[0] = dxvkDevice->createGpuEvent();
+@@ -42,7 +51,8 @@ namespace dxvk {
+         break;
+       
+       case D3D11_QUERY_PIPELINE_STATISTICS:
+-        m_query[0] = dxvkDevice->createGpuQuery(
++        if (statsQueries)
++          m_query[0] = dxvkDevice->createGpuQuery(
+           VK_QUERY_TYPE_PIPELINE_STATISTICS, 0, 0);
+         break;
+       
+@@ -53,25 +63,29 @@ namespace dxvk {
+         // FIXME it is technically incorrect to map
+         // SO_OVERFLOW_PREDICATE to the first stream,
+         // but this is good enough for D3D10 behaviour
+-        m_query[0] = dxvkDevice->createGpuQuery(
++        if (xfbQueries)
++          m_query[0] = dxvkDevice->createGpuQuery(
+           VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT, 0, 0);
+         break;
+       
+       case D3D11_QUERY_SO_STATISTICS_STREAM1:
+       case D3D11_QUERY_SO_OVERFLOW_PREDICATE_STREAM1:
+-        m_query[0] = dxvkDevice->createGpuQuery(
++        if (xfbQueries)
++          m_query[0] = dxvkDevice->createGpuQuery(
+           VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT, 0, 1);
+         break;
+       
+       case D3D11_QUERY_SO_STATISTICS_STREAM2:
+       case D3D11_QUERY_SO_OVERFLOW_PREDICATE_STREAM2:
+-        m_query[0] = dxvkDevice->createGpuQuery(
++        if (xfbQueries)
++          m_query[0] = dxvkDevice->createGpuQuery(
+           VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT, 0, 2);
+         break;
+       
+       case D3D11_QUERY_SO_STATISTICS_STREAM3:
+       case D3D11_QUERY_SO_OVERFLOW_PREDICATE_STREAM3:
+-        m_query[0] = dxvkDevice->createGpuQuery(
++        if (xfbQueries)
++          m_query[0] = dxvkDevice->createGpuQuery(
+           VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT, 0, 3);
+         break;
+       
+@@ -197,7 +211,8 @@ namespace dxvk {
+         break;
+       
+       default:
+-        ctx->beginQuery(m_query[0]);
++        if (m_query[0] != nullptr)
++          ctx->beginQuery(m_query[0]);
+     }
+   }
+   
+@@ -214,7 +229,8 @@ namespace dxvk {
+         break;
+       
+       default:
+-        ctx->endQuery(m_query[0]);
++        if (m_query[0] != nullptr)
++          ctx->endQuery(m_query[0]);
+     }
+ 
+     m_resetCtr.fetch_sub(1);

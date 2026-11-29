@@ -414,7 +414,20 @@ pub fn sdk_loader() -> Option<PathBuf> {
     sdk_dir().map(|d| d.join("lib/libvulkan.1.dylib"))
 }
 
-/// The SDK's KosmicKrisp manifest, for a checkout ([`sdk_dir`]).
+/// A checkout's own KosmicKrisp, built from Mesa with our patches by
+/// `scripts/build-kosmickrisp.sh` (the driver the app carries), ahead of
+/// the SDK's. The player has the same rule (`player-core/src/companions.rs`).
+/// `None` in a package and off macOS.
+pub fn checkout_icd() -> Option<PathBuf> {
+    if !cfg!(target_os = "macos") || shipped_loader().is_some() {
+        return None;
+    }
+    Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../build/kosmickrisp/out/share/vulkan/icd.d/kosmickrisp.json"))
+        .filter(|f| f.is_file())
+}
+
+/// The SDK's KosmicKrisp manifest, for a checkout ([`sdk_dir`]) that has
+/// not built its own ([`checkout_icd`]).
 pub fn sdk_icd() -> Option<PathBuf> {
     sdk_dir().map(|d| d.join("share/vulkan/icd.d/libkosmickrisp_icd.json")).filter(|f| f.is_file())
 }
@@ -457,7 +470,7 @@ pub fn announce_driver() {
     if std::env::var_os("VK_DRIVER_FILES").is_some() || std::env::var_os("VK_ICD_FILENAMES").is_some() {
         return;
     }
-    let Some(icd) = shipped_icd().or_else(sdk_icd) else { return };
+    let Some(icd) = shipped_icd().or_else(checkout_icd).or_else(sdk_icd) else { return };
     // SAFETY: the caller's contract above: main, before any thread.
     unsafe { std::env::set_var("VK_DRIVER_FILES", icd) };
 }

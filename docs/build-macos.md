@@ -66,11 +66,33 @@ vulkaninfo --summary | grep -E "driverName|apiVersion"   # KosmicKrisp, 1.4.x
 ```
 
 The installer will not add a component to an existing root, hence the
-maintenance tool. SIP strips a `DYLD_*` variable exported to a
+maintenance tool.
+
+**KosmicKrisp is ours** since 2026-11-29 (user decision): the SDK's
+build froze the player on a Direct3D 11 game (a dual-source blend that
+corrupted its shader compiler's heap; `patches/mesa/README.md`), so
+`scripts/build-kosmickrisp.sh` (`build.sh`'s `kosmickrisp` stage) builds
+it from a pinned Mesa release with `patches/mesa/` into
+`build/kosmickrisp/out` (`lib/libvulkan_kosmickrisp_2ksbox.dylib`,
+`share/vulkan/icd.d/kosmickrisp.json`). The SDK is still needed: its
+Vulkan loader is the one the app carries, and its driver stays a
+checkout's fallback. Building needs, beyond meson, ninja and uv:
+
+```sh
+brew install llvm spirv-llvm-translator spirv-tools   # build tools only
+```
+
+They compile Mesa's own OpenCL C kernels at build time (`mesa_clc`,
+`kk_clc`, built first into `build/kosmickrisp/host`); the driver itself
+is built without them and links only the system's libraries, which the
+script checks. Its leaf name is our own because dyld matches a library
+by leaf name (an image already loaded, or one on `DYLD_LIBRARY_PATH`)
+even when the loader names a full path: with the SDK's `lib/` on that
+path, a driver called `libvulkan_kosmickrisp.dylib` loaded as the SDK's. SIP strips a `DYLD_*` variable exported to a
 `#!/usr/bin/env bash` script (symptom: `Direct3DCreate9 failed`), so
 `scripts/test.sh` sets the Vulkan environment itself on Darwin:
-Homebrew's loader on `DYLD_LIBRARY_PATH`, and the SDK's KosmicKrisp ICD
-unless `VK_ICD_FILENAMES` is set. Put **only**
+Homebrew's loader on `DYLD_LIBRARY_PATH`, and our KosmicKrisp's ICD
+(the SDK's when it is not built) unless `VK_ICD_FILENAMES` is set. Put **only**
 `/opt/homebrew/opt/vulkan-loader/lib` on `DYLD_LIBRARY_PATH`, never
 `/opt/homebrew/lib` (every image decode dies with `SIGBUS`; 00-status),
 including in the shell a launcher starts from.
@@ -80,8 +102,8 @@ falls back to the SDK itself (2026-10-01, user): the newest
 `~/VulkanSDK/<version>/macOS` with KosmicKrisp in it, the one
 `package-macos.sh` ships. The launcher's probe opens its loader by full
 path when no `libvulkan` loads by name (`host_gpu::sdk_loader`, reported
-as "the Vulkan SDK's") and names its KosmicKrisp manifest
-(`announce_driver`); the player opens the same loader by full path
+as "the Vulkan SDK's") and names the checkout's own KosmicKrisp
+manifest, else the SDK's (`announce_driver`, `checkout_icd`); the player opens the same loader by full path
 before QEMU starts, which makes the executor's and DXVK's leaf-name
 `dlopen`s return it (dyld matches the loaded image), and sets
 `VK_DRIVER_FILES` (`companions::checkout_vulkan`). Before, both found
@@ -296,7 +318,8 @@ registered App IDs; ADR-011: Apple forbids the underscore of
 change once shipped.
 
 **The Vulkan driver** is the one companion no load command names. The
-app carries the LunarG loader and KosmicKrisp with its own ICD manifest,
+app carries the LunarG loader and our KosmicKrisp
+(`build/kosmickrisp/out`) with its own ICD manifest,
 found through DXVK patch 06 (`@loader_path` ahead of bare leaf names).
 An installed player sets `D3DPT_EXEC_LIB`, `D3DPT_DXVK_LIB` and
 `VK_DRIVER_FILES` when unset
@@ -665,4 +688,5 @@ Three pieces make the claim true:
   the floor fails `package-macos.sh` by name. The "still links" check
   skips a file's own install name, the first line `otool -L` prints,
   because a library built elsewhere keeps its absolute one. The LunarG
-  loader and KosmicKrisp are 11.0 builds and never set the minimum.
+  loader is an 11.0 build and never sets the minimum; our KosmicKrisp is
+  built for the floor (`build-kosmickrisp.sh` passes the target).

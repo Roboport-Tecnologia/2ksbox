@@ -282,31 +282,35 @@ if [ "$COMMUNITY" = 1 ]; then
 fi
 
 # Vulkan: stock macOS has none, so the executor's driver travels with us.
-# The LunarG SDK's own loader and the KosmicKrisp ICD (docs/build-macos.md,
-# patches/dxvk/README.md), the pair the D3D9 harnesses pass on.
+# KosmicKrisp is our own build of Mesa with patches/mesa
+# (scripts/build-kosmickrisp.sh: the SDK's has compiler bugs that froze
+# games); the loader is the LunarG SDK's (docs/build-macos.md,
+# patches/dxvk/README.md).
 if [ "$D3D" = 1 ]; then
   sdk=$(ls -d "$HOME"/VulkanSDK/*/macOS 2>/dev/null | sort -V | tail -1 || true)
-  if [ -n "$sdk" ] && [ -f "$sdk/lib/libvulkan_kosmickrisp.dylib" ]; then
+  kk="$ROOT/build/kosmickrisp/out/lib/libvulkan_kosmickrisp_2ksbox.dylib"
+  if [ ! -f "$kk" ]; then
+    warn "no $kk (scripts/build-kosmickrisp.sh); the app will carry no Vulkan driver and Direct3D will be off on a machine without one"
+  elif [ -z "$sdk" ] || [ ! -f "$sdk/lib/libvulkan.1.dylib" ]; then
+    warn "no ~/VulkanSDK/*/macOS/lib/libvulkan.1.dylib (the loader); the app will carry no Vulkan and Direct3D will be off on a machine without one"
+  else
     # Follow the symlink: the bundle carries files, not links into $HOME.
     cp -L "$sdk/lib/libvulkan.1.dylib" "$C/lib/2ksbox/libvulkan.1.dylib"
-    install -m755 "$sdk/lib/libvulkan_kosmickrisp.dylib" "$C/lib/2ksbox/"
+    install -m755 "$kk" "$C/lib/2ksbox/"
     chmod 755 "$C/lib/2ksbox/libvulkan.1.dylib"
-    # Our own ICD manifest: the SDK's points at its own tree, and
-    # library_path is resolved relative to the manifest.
+    # Our own ICD manifest: library_path is resolved relative to it.
     mkdir -p "$C/share/2ksbox/vulkan/icd.d"
     cat > "$C/share/2ksbox/vulkan/icd.d/driver.json" <<JSON
 {
     "file_format_version": "1.0.0",
     "ICD": {
-        "library_path": "../../../../lib/2ksbox/libvulkan_kosmickrisp.dylib",
+        "library_path": "../../../../lib/2ksbox/libvulkan_kosmickrisp_2ksbox.dylib",
         "api_version": "1.4.0",
         "is_portability_driver": true
     }
 }
 JSON
-    echo "vulkan         $(basename "$(dirname "$sdk")") KosmicKrisp"
-  else
-    warn "no ~/VulkanSDK/*/macOS/lib/libvulkan_kosmickrisp.dylib; the app will carry no Vulkan driver and Direct3D will be off on a machine without one"
+    echo "vulkan         $(basename "$(dirname "$sdk")")'s loader, KosmicKrisp $(cat "$ROOT/build/kosmickrisp/.stamp" | cut -d' ' -f1-2)"
   fi
 fi
 
@@ -315,7 +319,7 @@ fi
 # own. It fails, naming the file, when one is missing.
 lic=(--host macos --arch "$ARCH")
 [ -z "$W11" ] || lic+=(--drivers)
-[ ! -f "$C/lib/2ksbox/libvulkan_kosmickrisp.dylib" ] || lic+=(--vulkan)
+[ ! -f "$C/lib/2ksbox/libvulkan_kosmickrisp_2ksbox.dylib" ] || lic+=(--vulkan)
 python3 tools/third-party-notices.py stage "$C/share/doc/2ksbox/licenses" "${lic[@]}"
 
 # --- the dylib closure ------------------------------------------------
@@ -368,7 +372,7 @@ for f in "$LIBDIR"/*.dylib "$C/libexec/2ksbox/qemu-img" "$C/MacOS/2ksbox" "$C/Ma
 done
 # Our own libraries kept an absolute or build-tree id; @rpath is what the
 # things loading them ask for.
-for leaf in libqemu-embed-i386.dylib libqemu-embed-aarch64.dylib libd3dpt_exec.dylib libd3dpt_exec_remote.dylib libdxvk_d3d9.0.dylib libdxvk_d3d11.0.dylib libdxvk_dxgi.0.dylib libvulkan.1.dylib libvulkan_kosmickrisp.dylib; do
+for leaf in libqemu-embed-i386.dylib libqemu-embed-aarch64.dylib libd3dpt_exec.dylib libd3dpt_exec_remote.dylib libdxvk_d3d9.0.dylib libdxvk_d3d11.0.dylib libdxvk_dxgi.0.dylib libvulkan.1.dylib libvulkan_kosmickrisp_2ksbox.dylib; do
   [ -f "$LIBDIR/$leaf" ] || continue
   install_name_tool -id "@rpath/$leaf" "$LIBDIR/$leaf" 2>/dev/null || true
   install_name_tool -add_rpath "@loader_path" "$LIBDIR/$leaf" 2>/dev/null || true
