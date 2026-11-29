@@ -264,6 +264,22 @@ for d in wddm viogpudo; do
     echo "  publish it on the PC (scripts/windows-drivers.sh publish $d), then put its url and sha256 in the manifest" >&2
     pin_fail=1; }
 done
+# every crates.io package of the four lock files vendored (a lock moved
+# on without scripts/gen-flatpak-cargo-sources.sh fails offline, late)
+missing=$(python3 - packaging/flatpak/cargo-sources.json Cargo.lock launcher-mitsuami/Cargo.lock \
+    player-mitsuami/Cargo.lock guest-agent/Cargo.lock <<'EOF'
+import re, sys
+have = set(re.findall(r'"dest": "cargo/vendor/([^"]+)"', open(sys.argv[1]).read()))
+for lock in sys.argv[2:]:
+    for name, ver, src in re.findall(r'\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"\nsource = "([^"]+)"', open(lock).read()):
+        if src.startswith("registry+") and f"{name}-{ver}" not in have:
+            print(f"{lock}: {name} {ver}")
+EOF
+)
+if [ -n "$missing" ]; then
+  printf 'package-flatpak.sh: crates not in packaging/flatpak/cargo-sources.json (scripts/gen-flatpak-cargo-sources.sh):\n%s\n' "$missing" >&2
+  pin_fail=1
+fi
 [ "$pin_fail" = 0 ] || exit 1
 
 # --- the manifests, with this commit -------------------------------------

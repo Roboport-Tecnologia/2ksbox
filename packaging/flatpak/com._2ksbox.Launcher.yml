@@ -153,6 +153,12 @@ modules:
   - name: open-watcom
     buildsystem: simple
     cleanup: ['*']
+    # Its tools carry their messages as resources appended to the
+    # executable, which stripping cuts off ("could not open message
+    # resource file")
+    build-options:
+      strip: false
+      no-debuginfo: true
     build-commands:
       # its bootstrap compiles with POSIX's `c99`, which the SDK lacks
       - mkdir -p shim && printf '#!/bin/sh\nexec gcc -std=gnu99 "$@"\n' > shim/c99 && chmod +x shim/c99
@@ -176,6 +182,11 @@ modules:
   - name: rust-windows
     buildsystem: simple
     cleanup: ['*']
+    # Rust's own binaries as released: the debuginfo split leaves
+    # libLLVM with "no loadable segments"
+    build-options:
+      strip: false
+      no-debuginfo: true
     build-commands:
       - for c in rustc cargo std-linux std-windows; do ./$c/install.sh --prefix=${FLATPAK_DEST}/rust-windows --disable-ldconfig >/dev/null; done
     sources:
@@ -201,6 +212,11 @@ modules:
   - name: xxd
     buildsystem: simple
     cleanup: ['*']
+    # A module's debuginfo pass strips every unprocessed file in /app,
+    # Open Watcom's and Rust's above included, so none runs before the
+    # app's own module
+    build-options:
+      no-debuginfo: true
     build-commands:
       - cc -O2 -o xxd xxd.c && install -Dm755 xxd -t ${FLATPAK_DEST}/bin
     sources:
@@ -350,6 +366,9 @@ modules:
       # (the SDK's compiler flags are for this runtime's x86_64 code, not
       # for the guests' i686 and x64 Windows code)
       - env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS WATCOM=/app/open-watcom guest-tools/build-wrappers.sh
+      # build-wrappers.sh makes an ISO without a driver it could not build
+      # (a developer's host may lack a toolchain); the package must not
+      - for d in DRIVER DRIVER9X WDDM WDDM64 WDDMARM OPENGL VOODOO2; do test -d guest-tools/out/iso/$d || { echo "the guest-tools ISO has no $d"; exit 1; }; done
       - env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS PATH=/app/rust-windows/bin:$PATH WINDOWS_DRIVERS_FROM=build/windows-drivers scripts/build-virtio-win.sh x64
       - scripts/build-deps.sh
       # The steps a developer runs, then the tarball's staging script
