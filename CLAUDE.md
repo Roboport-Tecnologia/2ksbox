@@ -25,6 +25,9 @@ on Apple Silicon as ARM64 under HVF.
 - `patches/qemu/README.md`: every QEMU patch, what it does, when to drop
   it. `patches/deps/README.md`: the same for the libraries
   `scripts/build-deps.sh` builds (macOS; on Linux QEMU's own GLib).
+  `patches/mesa/README.md`: our KosmicKrisp's (the Mac's Vulkan driver,
+  built from Mesa by `scripts/build-kosmickrisp.sh`, ADR-007's third
+  amendment).
 - `manual/`: the end-user manual (Starlight, published to GitHub Pages
   by `.github/workflows/manual.yml`). A change a user sees updates it
   in the same commit; `docs/development.md` "The user manual".

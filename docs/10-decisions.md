@@ -14,7 +14,7 @@ The roadmap is doc 08.
 | 004 | Rust where possible | accepted |
 | 005 | A standalone player; RetroArch dropped | accepted |
 | 006 | Direct3D 8/9 through our own paravirtual device | accepted |
-| 007 | The executor is DXVK everywhere; macOS on KosmicKrisp | accepted, amended 2026-09-17 and 2026-09-21 (Windows) |
+| 007 | The executor is DXVK everywhere; macOS on KosmicKrisp | accepted, amended 2026-09-17 and 2026-09-21 (Windows), 2026-11-29 (KosmicKrisp built by us from Mesa with patches) |
 | 008 | A real guest display driver, staged after the DLL device | accepted |
 | 009 | The launcher and `shader-chain` are GPL-2.0-or-later | accepted, with an addendum |
 | 010 | The player ships despite the GPLv2 / Apache-2.0 conflict | accepted |
@@ -190,6 +190,21 @@ full speed.
 
 ADR-018 is the same answer for Linux and macOS, which have no system
 d3d9.
+
+**Third amendment, 2026-11-29: we build KosmicKrisp ourselves** (user
+decision: "it's likely that we will need to add more patches to mesa
+anyway"). The SDK's build froze the player on Unigine Heaven's Direct3D
+11 renderer: `nir_lower_blend` left a dual-source colour narrower than
+vec4, and the release driver corrupted its compiler's heap on the
+resulting invalid NIR (track M25). `scripts/build-kosmickrisp.sh` builds
+the driver from a pinned Mesa release tarball with a patch queue,
+`patches/mesa/`, as DXVK and QEMU have theirs; each patch is also sent
+upstream. A checkout, `test.sh` and the app all run it; the LunarG SDK
+still supplies the Vulkan loader. Mesa's kernel compiler needs LLVM,
+SPIRV-LLVM-Translator and SPIRV-Tools to build (Homebrew's, build tools
+only); the driver links none of them. Rejected: working around each
+driver bug in DXVK or its shader compiler (changes every host's output
+for one driver's bug), and waiting for an SDK release with the fix.
 
 ## ADR-008: A real guest display driver is the long-term shape; staged after the DLL device (2026-09-04)
 

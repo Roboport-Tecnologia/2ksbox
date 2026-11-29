@@ -60,9 +60,11 @@ entry that found it), the open items, and the dated log.
   `CAP_D3D11` stays off and the guest keeps 9_3.
 - **On the Mac** (Windows 11 on Arm, HVF, DXVK on KosmicKrisp): the
   desktop with Mica, and `d3dgame8` / `d3dgame11` at 60 frames/s at
-  every size up to 3840x2160. **Unigine Heaven in Direct3D 11 crashes
-  inside KosmicKrisp** (Mesa's `nir_opt_varyings`, while building a
-  pipeline). On the PC Heaven runs in Direct3D 9 at 1-3 frames/s.
+  every size up to 3840x2160. **Unigine Heaven in Direct3D 11 runs**
+  (2026-11-29, ~7-15 frames/s windowed, the host side the limit) on
+  **our own KosmicKrisp** (`scripts/build-kosmickrisp.sh`, Mesa with
+  `patches/mesa/`): the SDK's froze on its dual-source blend ("KosmicKrisp's
+  dual-source blend"). On the PC Heaven runs in Direct3D 9 at 1-3 frames/s.
 - **KosmicKrisp's features** (`vulkaninfo` on the Air, LunarG SDK
   1.4.357.1, 2026-11-26): `tessellationShader` true, **`geometryShader`
   false** (DXVK patch 02 makes it optional, and its note says it must be
@@ -77,12 +79,10 @@ entry that found it), the open items, and the dated log.
 
 0. ~~Red and blue swapped in a windowed RGBA present~~: done 2026-11-27
    (protocol v32, "Heaven in Direct3D 11 on the PC").
-1. **Heaven's KosmicKrisp hang** (on the Air). The pipeline is known and
-   its shaders kept ("Heaven on the Air, again"), but a native build of
-   it does not hang: find what DXVK's device does that the repro does
-   not, or run Mesa main's KosmicKrisp (DXVK refused to create an
-   instance on a first build), then report it to Mesa. A heavy Direct3D
-   11 game would hit the same class of bug.
+1. ~~Heaven's KosmicKrisp hang~~: done 2026-11-29, our own KosmicKrisp
+   with Mesa patch 01 and DXVK patch 22 ("KosmicKrisp's dual-source
+   blend"). Left: sending patch 01 to Mesa (the user's), and Heaven's
+   speed on the Mac (~7-15 frames/s windowed, the executor busy ~80%).
 2. **Feature level 11_0**, the rest of step 5. In order, each checked
    against WARP by `d3d11-probe` or a `d3dgame11` part, each protocol
    change a `D3DPT_PROTO_VERSION` bump:
@@ -393,8 +393,9 @@ Each was a day; the log entry named has the evidence.
 ## Open
 
 - **Feature level 11_0** ("Next steps" 2).
-- **Unigine Heaven in Direct3D 11 on the Mac** hangs in KosmicKrisp
-  ("Heaven on the Air, again"; "Next steps" 1).
+- **Unigine Heaven in Direct3D 11 on the Mac** runs since 2026-11-29 on
+  our KosmicKrisp, slowly (~7-15 frames/s windowed, the executor busy
+  ~80%); Mesa patch 01 not sent upstream yet.
 - **A windowed (blt-model) game's present waits for the host's GPU**:
   the host reads the frame back into the window's STAGING surface inside
   the guest's submission (~2 ms of Heaven's frame at 1280x720 since each
@@ -2163,3 +2164,64 @@ hours earlier, kept the package installed that day (0.4.330.1159 over
 the new 0.4.330.1055) and the install silently did nothing. The stamp is
 now never older than the driver a d3dpt-vga device runs (date and
 version, past it by one).
+
+### KosmicKrisp's dual-source blend, and our own KosmicKrisp (2026-11-29)
+
+The user ran Heaven in Direct3D 11 on the Air (Windows 11 on Arm, the
+11_0 driver): it froze at its loading screen, the guest's log full of
+`SetError 0x887b0001` (`DXGI_DDI_ERR_WASSTILLDRAWING`, a GetData or Map
+that would wait: routine, not the fault). The same freeze as "Heaven on
+the Air, again": a `sample` of the player showed DXVK's CS thread in
+KosmicKrisp's `kk_compile_shaders` -> `nir_opt_varyings_bulk` ->
+`nir_opts` -> `nir_opt_dce` -> `dce_cf_list`, and lldb an
+`EXC_BAD_ACCESS` (code 2) there that the process retried forever, so the
+player spun at 100% of a core. With `dxvk.numCompilerThreads = 1` it
+froze at the same place, on the CS thread's own compile: not a race.
+
+**Mesa main in the player.** October's "DXVK could not create an
+instance on it" was two mistakes of ours: that build was configured
+with `-Dplatforms=` (no `VK_KHR_surface`, which DXVK asks for), and dyld
+loaded the SDK's `libvulkan_kosmickrisp.dylib` in its place (the SDK's
+`lib/` on `DYLD_LIBRARY_PATH`: dyld matches the leaf name even for a full
+path). A debug build of main (`-Dplatforms=macos`, a renamed copy)
+compiled past the frozen pipeline and stopped at an assert,
+`kk_reports_per_query`: "Unsupported query type", from DXVK creating a
+pipeline-statistics query pool (KosmicKrisp has none and does not claim
+`pipelineStatisticsQuery`; it also claims `transformFeedbackQueries`
+while its pool implements only occlusion and timestamps). **DXVK patch
+22** gives such D3D11 queries no Vulkan query (zeros). Past that,
+`nir_validate` stopped the debug driver after `nir_lower_blend`:
+
+    32    %684 = mov %256.w   error: src->swizzle[i] < num_components
+
+in a fragment shader with `color_is_dual_source`: Heaven writes only
+`.xyz` of `SV_Target1`, a blend factor reads the dual colour's alpha, and
+`consume_dual_stores` keeps the dual colour at the width the shader
+stored, where the first colour is padded to a vec4. The release driver
+goes on with the invalid NIR and corrupts its heap: the fault in
+`nir_opt_dce`. October's note fits: the frozen pipeline's fragment
+shader "writes two targets, into one colour target". Padding the dual
+colour (zeros) fixes it; Mesa main at `681b4df` still has the bug.
+
+**Our own KosmicKrisp** (user: "let's go with 2 and 3. it's likely that
+we will need to add more patches to mesa anyway"; ADR-007's third
+amendment). `scripts/build-kosmickrisp.sh` (`build.sh`'s `kosmickrisp`
+stage) builds Mesa 26.3.1 (release tarball, sha512 pinned) with
+`patches/mesa/` (`01-nir-lower-blend-dual-src-vec4`) in two passes: the
+kernel tools (`mesa_clc`, `vtn_bindgen2`, `kk_clc`, on Homebrew's LLVM,
+SPIRV-LLVM-Translator and SPIRV-Tools), then the driver alone with
+those, seeing no Homebrew `.pc`, so it links only the system's
+libraries (checked), for the macOS floor. It lands in
+`build/kosmickrisp/out` as `libvulkan_kosmickrisp_2ksbox.dylib` (our own
+leaf name, for the dyld reason above) with `kosmickrisp.json`; the
+player and launcher in a checkout (`companions::checkout_vulkan`,
+`host_gpu::checkout_icd`) and `test.sh` take it ahead of the SDK's, and
+`package-macos.sh` ships it with the SDK's loader. About a minute to
+build on the Air.
+
+**Heaven in Direct3D 11 on the Mac runs** on it (release build, DXVK
+patch 22, the overlay of the user's machine, windowed 1280x720 Low): the
+scene draws right, ~7-15 frames/s once loaded, the executor busy 76-82%
+of the time (`d3dpt-vga: ... ms of them in the executor`), so the host
+side is the limit, not the guest's emulated x86. Sending patch 01 to
+Mesa is the user's (3 of the plan).
