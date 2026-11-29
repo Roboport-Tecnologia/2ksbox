@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Build and install the Flatpak (manifest in packaging/flatpak/).
 # Everything is compiled inside the SDK, because the host's glibc is newer
-# than the runtime's and host-built binaries cannot run in it.
+# than the runtime's and host-built binaries cannot run in it, and from
+# declared sources only, as Flathub builds it: this checkout's HEAD (not
+# its uncommitted changes, which this warns about), the submodules at
+# their gitlinks, every tarball by checksum. Nothing built on the host is
+# used, so the checkout needs no `scripts/build.sh` first.
 #
 # Never run this at the same time as `scripts/build-windows.sh`. Both use
 # the one `qemu/` tree. The Windows build re-applies the patch queue while
@@ -17,7 +21,7 @@
 #   scripts/package-flatpak.sh --no-install just build into the repo
 #   scripts/package-flatpak.sh --no-wine    skip the Wine add-on (below)
 #   scripts/package-flatpak.sh --wine-only  only the Wine add-on, onto the installed app
-#   scripts/package-flatpak.sh --no-kde     skip the KDE add-on (below)
+#   scripts/package-flatpak.sh --kde        the KDE add-on too (below)
 #   scripts/package-flatpak.sh --kde-only   only the KDE add-on, onto the installed app
 #   scripts/package-flatpak.sh --check      only re-run the smoke check
 #
@@ -27,8 +31,16 @@
 #   from source takes about half an hour more.
 # - KDE, `com._2ksbox.Launcher.KDE.yml`: the launcher on Kirigami for a
 #   Plasma session, with the Qt and KDE Frameworks it needs built from
-#   source (about an hour more).
-# The smoke check expects each unless --no-wine / --no-kde was given.
+#   source (about an hour more). Only with --kde: not part of what goes
+#   to Flathub for now (user, 2026-11-29), and still built from the
+#   checkout's working tree rather than a commit.
+# The smoke check expects the Wine add-on unless --no-wine was given, and
+# the KDE one with --kde.
+#
+# Before building, the manifest's pins are checked against this checkout
+# (each submodule's commit, QEMU's EDK2, the hash of the Windows-only
+# drivers' sources), and the manifests are written to $FLATPAK_BUILD_DIR/
+# manifests with HEAD as this repository's commit.
 #
 # Environment:
 #   FLATPAK_USER_DIR    which `--user` installation to use (flatpak's own
@@ -54,16 +66,16 @@ MANIFEST="packaging/flatpak/$APPID.yml"
 WINE_MANIFEST="packaging/flatpak/$WINEID.yml"
 KDE_MANIFEST="packaging/flatpak/$KDEID.yml"
 BUILD_DIR="${FLATPAK_BUILD_DIR:-$ROOT/build/flatpak}"
-INSTALL=1 ONLY_CHECK=0 WINE=1 KDE=1 APP=1
+INSTALL=1 ONLY_CHECK=0 WINE=1 KDE=0 APP=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-install) INSTALL=0; shift ;;
     --no-wine) WINE=0; shift ;;
     --wine-only) APP=0; KDE=0; shift ;;
-    --no-kde) KDE=0; shift ;;
-    --kde-only) APP=0; WINE=0; shift ;;
+    --kde) KDE=1; shift ;;
+    --kde-only) APP=0; WINE=0; KDE=1; shift ;;
     --check) ONLY_CHECK=1; shift ;;
-    -h|--help) sed -n '2,42p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,52p' "$0"; exit 0 ;;
     *) echo "package-flatpak.sh: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -79,8 +91,8 @@ smoke() {
   local fail=0
   while read -r what path; do
     case "$what" in player|player-x86_64|qemu-img|pc-bios|guest-tools|drivers|prefix) ;; *) continue ;; esac
-    case "$what $path" in "drivers ("*)
-      echo "package-flatpak.sh: the app ships no Windows 11 drivers disc" >&2; fail=1 ;;
+    case "$what $path" in "drivers ("*|"guest-tools ("*)
+      echo "package-flatpak.sh: the app ships no $what disc" >&2; fail=1 ;;
     esac
     case "$path" in "("*) continue ;; /app*) ;; *)
       echo "package-flatpak.sh: $what resolved outside /app: $path" >&2; fail=1 ;;
@@ -213,7 +225,7 @@ smoke() {
   elif [ "$KDE" = 1 ]; then
     echo "package-flatpak.sh: the KDE add-on $KDEID//$BRANCH is not installed" >&2; fail=1
   else
-    echo "==> no KDE add-on installed (--no-kde): the GTK launcher everywhere"
+    echo "==> no KDE add-on installed: the GTK launcher everywhere"
   fi
   return $fail
 }
@@ -221,18 +233,56 @@ smoke() {
 if [ "$ONLY_CHECK" = 1 ]; then smoke; exit $?; fi
 
 command -v flatpak-builder >/dev/null || { echo "flatpak-builder not installed" >&2; exit 1; }
-# The patch queue runs on the host: it needs git and rsync, and the tree
-# flatpak-builder copies has neither a .git nor rsync in the SDK.
-[ -d qemu/hw/3dfx ] || { echo "qemu/ is not prepared: run scripts/prepare-qemu.sh first" >&2; exit 1; }
-# Windows 11's drivers disc is made on the host too (the manifest says why)
-[ "$APP" = 0 ] || [ -f build/virtio-win/2ksbox-drivers-x64.iso ] || {
-  echo "no build/virtio-win/2ksbox-drivers-x64.iso: run scripts/build-virtio-win.sh x64 first" >&2; exit 1; }
-# and its firmware, which the copied tree carries in qemu/pc-bios
-[ "$APP" = 0 ] || [ -f qemu/pc-bios/2ksbox-x86_64-code.fd ] || {
-  echo "no qemu/pc-bios/2ksbox-x86_64-code.fd: run scripts/build-edk2.sh first" >&2; exit 1; }
-[ -f guest-tools/out/guest-tools-3dfx-*.iso ] 2>/dev/null || \
-  ls guest-tools/out/guest-tools-*.iso >/dev/null 2>&1 || \
-  echo "package-flatpak.sh: no guest-tools ISO built; the app will ship without it"
+
+# --- the manifest's pins against this checkout --------------------------
+# Flathub reads the commits and hashes literally, so they are written in
+# the manifests and checked here rather than filled in.
+pin_fail=0
+pin() {  # <manifest> <url> <commit>: the source with that url has that commit
+  local got
+  got=$(awk -v u="$2" '$0 ~ "url: "u"$" {f=1; next} f && /commit:/ {print $2; exit}' "$1")
+  if [ "$got" != "$3" ]; then
+    echo "package-flatpak.sh: $(basename "$1") pins $2 at ${got:-nothing}, the checkout at $3" >&2; pin_fail=1
+  fi
+}
+gitlink() { git ls-tree HEAD "$1" | awk '{print $3}'; }
+pin "$MANIFEST" https://gitlab.com/qemu-project/qemu.git "$(gitlink qemu)"
+pin "$MANIFEST" https://github.com/kjliew/qemu-3dfx.git "$(gitlink third_party/qemu-3dfx)"
+pin "$MANIFEST" https://github.com/doitsujin/dxvk "$(gitlink third_party/dxvk)"
+pin "$WINE_MANIFEST" https://github.com/doitsujin/dxvk "$(gitlink third_party/dxvk)"
+edk2=$(git -C qemu ls-tree "$(gitlink qemu)" roms/edk2 2>/dev/null | awk '{print $3}')
+[ -n "$edk2" ] || { echo "package-flatpak.sh: no qemu/ objects to read QEMU's EDK2 pin from (git submodule update --init qemu)" >&2; exit 1; }
+pin "$MANIFEST" https://github.com/tianocore/edk2.git "$edk2"
+for w in berkeley-softfloat-3 berkeley-testfloat-3 keycodemapdb; do
+  rev=$(git -C qemu show "$(gitlink qemu):subprojects/$w.wrap" | sed -n 's/^revision = //p')
+  pin "$MANIFEST" "https://gitlab.com/qemu-project/$w.git" "$rev"
+done
+for d in wddm viogpudo; do
+  k=$(scripts/windows-drivers.sh key "$d")
+  grep -q "/windows-drivers/$d-$k.tar.gz\$" "$MANIFEST" || {
+    echo "package-flatpak.sh: the manifest's $d is not the build of these sources ($d-$k.tar.gz):" >&2
+    echo "  publish it on the PC (scripts/windows-drivers.sh publish $d), then put its url and sha256 in the manifest" >&2
+    pin_fail=1; }
+done
+[ "$pin_fail" = 0 ] || exit 1
+
+# --- the manifests, with this commit -------------------------------------
+# The app and the Wine add-on build this repository from git at HEAD.
+# The KDE add-on still copies the working tree, from packaging/flatpak/.
+HEAD_COMMIT=$(git rev-parse HEAD)
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "package-flatpak.sh: WARNING: uncommitted changes are not in this build; it builds HEAD ($(git rev-parse --short HEAD))" >&2
+fi
+GEN="$BUILD_DIR/manifests"
+rm -rf "$GEN" && mkdir -p "$GEN"
+cp packaging/flatpak/*.yml packaging/flatpak/*.json packaging/flatpak/*.xml "$GEN/"
+for m in "$APPID.yml" "$WINEID.yml"; do
+  grep -q '# @2KSBOX-COMMIT@' "$GEN/$m" || { echo "package-flatpak.sh: $m has no @2KSBOX-COMMIT@ marker" >&2; exit 1; }
+  sed -i -e "s|^\( *\)path: \.\./\.\.\$|\1path: $ROOT|" -e "s|# @2KSBOX-COMMIT@|commit: $HEAD_COMMIT|" "$GEN/$m"
+done
+MANIFEST="$GEN/$APPID.yml"
+WINE_MANIFEST="$GEN/$WINEID.yml"
+echo "==> building $(git rev-parse --short HEAD) from git"
 
 mkdir -p "$BUILD_DIR"
 avail=$(df -Pk "$BUILD_DIR" | awk 'NR==2 {print int($4/1048576)}')

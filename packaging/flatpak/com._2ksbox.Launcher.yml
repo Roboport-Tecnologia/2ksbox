@@ -11,6 +11,16 @@
 # than the runtime's (2.44 vs 2.42 as of writing) and our embed library
 # already references GLIBC_2.43, so host-built binaries will not run here.
 #
+# Everything is built here from declared sources, as Flathub builds it:
+# this repository at one commit (`scripts/package-flatpak.sh` pins it;
+# uncommitted changes are not in the package), the submodules at their
+# gitlinks, and every tarball by checksum. Nothing comes from the host's
+# checkout but its git history. The guest-side Windows code is built
+# here too (the guest-tools ISO with the SDK's mingw and an Open Watcom
+# built from source, our EDK2, the Windows 11 drivers disc), except what
+# only builds on Windows: the WDDM driver and our viogpudo come as the
+# PC's published builds, and virtio-win's drivers as Red Hat's ISO.
+#
 # The runtime is GNOME's, not freedesktop's, because the launcher is
 # mitsuami on GTK 4 (`launcher-mitsuami`, ADR-023; user decision
 # 2026-10-02). `org.gnome.Platform` ships GTK 4; `org.freedesktop.Platform`
@@ -24,6 +34,8 @@ runtime-version: '49'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.mingw-w64
+  - org.freedesktop.Sdk.Extension.llvm22
 command: 2ksbox
 
 # The Wine add-on (M15 step 7): a host below DXVK's Vulkan 1.3 floor runs
@@ -80,17 +92,19 @@ finish-args:
   - --filesystem=host
 
 build-options:
-  append-path: /usr/lib/sdk/rust-stable/bin
+  # rust for the launcher and players, mingw for the guest-tools ISO,
+  # LLVM for EDK2 (built with clang on every Linux, build-edk2.sh)
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/mingw-w64/bin:/usr/lib/sdk/llvm22/bin
   env:
     CARGO_HOME: /run/build/2ksbox/cargo
     # No uv in the SDK and no network during a Flathub build; the SDK's
-    # own Python is 3.13, which is what QEMU 9.2.x wants
-    # (scripts/configure-qemu.sh checks this rather than trusting it).
+    # own Python is 3.13 (scripts/configure-qemu.sh checks the version
+    # rather than trusting it; build-edk2.sh reads it too).
     QEMU_PYTHON: /usr/bin/python3
 
 modules:
-  # QEMU 9.2's mkvenv wants distlib and falls back to pip's vendored
-  # copy. pip 26 (what the SDK ships) trimmed that copy
+  # QEMU's mkvenv wants distlib and falls back to pip's vendored copy.
+  # pip 26 (what the SDK ships) trimmed that copy
   # (`pip._vendor.distlib.scripts` is there, `...distlib.version` is
   # gone), so configure dies with "found no usable distlib". The real
   # package satisfies mkvenv's first choice. It is a build dependency
@@ -107,54 +121,160 @@ modules:
         url: https://files.pythonhosted.org/packages/02/08/9c41fb51ab5b43eb21674aff13df270e8ba6c4b29c8624e328dc7a9482af/distlib-0.4.3-py2.py3-none-any.whl
         sha256: 4b0ce306c966eb73bc3a7b6abad017c556dadd92c44701562cd528ac7fde4d5b
 
+  # Build tools the SDK lacks, each removed from the app once it is
+  # built (`cleanup`): rsync for the patch queue's overlays
+  # (prepare-qemu.sh), xorriso for the guest-tools ISO and the drivers
+  # disc (the same version a developer's host has).
+  - name: rsync
+    cleanup: ['*']
+    config-opts:
+      - --disable-openssl
+      - --disable-xxhash
+      - --disable-zstd
+      - --disable-lz4
+      - --disable-md2man
+    sources:
+      - type: archive
+        url: https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz
+        sha256: a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8
+
+  - name: xorriso
+    cleanup: ['*']
+    sources:
+      - type: archive
+        url: https://ftp.gnu.org/gnu/xorriso/xorriso-1.5.8.pl02.tar.gz
+        sha256: b1455ecafbf0692ddafe1d71002a96f2ce2d77f4deae602678261ce033f97bc8
+
+  # Open Watcom v2, for the Windows 98 display driver (a 16-bit NE driver
+  # and a ring-0 VxD, which mingw cannot make; guest-tools/build-driver9x.sh).
+  # Built from source with the SDK's gcc, character-mode tools only, no
+  # documentation; `rel/` is the same tree as upstream's snapshot tarball.
+  # Removed from the app once the ISO is built.
+  - name: open-watcom
+    buildsystem: simple
+    cleanup: ['*']
+    build-commands:
+      - export OWNOWGML=1 OWGUINOBUILD=1 && . ./setvars.sh && ./build.sh rel
+      - mkdir -p ${FLATPAK_DEST}/open-watcom && cp -a rel/. ${FLATPAK_DEST}/open-watcom/
+    sources:
+      - type: archive
+        url: https://github.com/open-watcom/open-watcom-v2/archive/39349919cd52aa0fb37b896c79b1331f1dc00b7e.tar.gz
+        sha256: 1c64ce47657328e537ecc99824d13cec23fd868d36b0d66ae71b92a619d3083e
+
+  # Rust's own 1.99.0 release with the x86_64-pc-windows-gnu standard
+  # library, for the guest agent on Windows 11's drivers disc
+  # (scripts/build-virtio-win.sh). The SDK's rust-stable has no Windows
+  # target, and a standard library must match its compiler exactly, so
+  # this is a whole pinned toolchain beside it, used for that one build.
+  # The linker is the mingw extension's.
+  - name: rust-windows
+    buildsystem: simple
+    cleanup: ['*']
+    build-commands:
+      - for c in rustc cargo std-linux std-windows; do ./$c/install.sh --prefix=${FLATPAK_DEST}/rust-windows --disable-ldconfig >/dev/null; done
+    sources:
+      - type: archive
+        url: https://static.rust-lang.org/dist/rustc-1.99.0-x86_64-unknown-linux-gnu.tar.xz
+        sha256: 77171ba2a0345fdf2abc4fedda55d6de078dae7a68527c28be8c77dcc9604bd5
+        dest: rustc
+      - type: archive
+        url: https://static.rust-lang.org/dist/cargo-1.99.0-x86_64-unknown-linux-gnu.tar.xz
+        sha256: d7674918d28093097614cd9728b6ca60db9ea3038f640f0bd1e9a4188c7568ce
+        dest: cargo
+      - type: archive
+        url: https://static.rust-lang.org/dist/rust-std-1.99.0-x86_64-unknown-linux-gnu.tar.xz
+        sha256: 3e58dff2d0b72196b5ea4e90536e174d400de88564a52694686b81e091169933
+        dest: std-linux
+      - type: archive
+        url: https://static.rust-lang.org/dist/rust-std-1.99.0-x86_64-pc-windows-gnu.tar.xz
+        sha256: a2382bf189d5621e09db647da419a8e1d4c604d60941cb116da00ce34042b1dd
+        dest: std-windows
+
   - name: 2ksbox
     buildsystem: simple
     # No `--share=network`: the build is offline, as Flathub requires.
     # Every crate is a declared source with a checksum (cargo-sources.json,
-    # regenerated by scripts/gen-flatpak-cargo-sources.sh), QEMU gets
-    # `--disable-download` and has its meson wheel and softfloat
-    # subprojects vendored in the submodule, and distlib is the module
-    # above.
+    # regenerated by scripts/gen-flatpak-cargo-sources.sh), and so is
+    # everything else below.
     sources:
-      - type: dir
+      # This repository, at the commit scripts/package-flatpak.sh pins
+      # (the marker below is where it writes it). Its submodules are the
+      # sources after it, each at the commit of its gitlink, which
+      # package-flatpak.sh checks: QEMU's own submodules (its roms) are
+      # not needed, slang-shaders is downloaded by the app at run time.
+      - type: git
         path: ../..
-        skip:
-          # Build products and everything only a developer needs. The
-          # QEMU submodule comes along *already patched*: the patch queue
-          # (scripts/prepare-qemu.sh) needs git and rsync, neither of
-          # which applies to a copied tree, so it runs on the host first.
-          # QEMU's configure treats a tree with no .git as a tarball
-          # build, which is what we want here.
-          - target
-          # `launcher-mitsuami` is its own cargo workspace with its own
-          # target/. `target` above is a path from the source root, not a
-          # name matched at every level.
-          - launcher-mitsuami/target
-          - player-mitsuami/target
-          - build
-          - .git
-          # `third_party/dxvk` is not skipped (63 MB, subprojects
-          # vendored, no meson wraps, so the build stays offline). The
-          # Direct3D executor needs its `include/native` headers to
-          # compile, and its d3d9 has to link the runtime's libraries.
-          # Patched on the host, like the QEMU tree above.
-          - third_party/slang-shaders
-          - .claude
-      # Every crate of the four lock files (the workspace's,
-      # `launcher-mitsuami/`'s, `player-mitsuami/`'s and `guest-agent/`'s,
-      # whose crates' licence texts the package carries) as declared
-      # sources, unpacked into `cargo/vendor` with a `cargo/config` that
-      # redirects crates-io at them; `CARGO_HOME` above points at that
-      # directory.
-      - cargo-sources.json
-      # Windows 11's drivers disc (M23: virtio-win's x64 serial driver and
-      # the 2ksbox agent), made on the host by scripts/build-virtio-win.sh
-      # like the patched QEMU tree above: the SDK has neither a Windows
-      # target for the agent nor an ISO writer. `package-linux.sh` below
-      # stages it from here into share/2ksbox/drivers.
+        disable-submodules: true
+        # @2KSBOX-COMMIT@
+      - type: git
+        url: https://gitlab.com/qemu-project/qemu.git
+        commit: 4fc49f46dc95d4a27de2509e7fceb2931e91faeb
+        disable-submodules: true
+        dest: qemu
+      - type: git
+        url: https://github.com/kjliew/qemu-3dfx.git
+        commit: d00e858c54ea920853c64ba1088fbda33f35ada1
+        dest: third_party/qemu-3dfx
+      # DXVK with its own submodules (the Vulkan and SPIR-V headers,
+      # dxbc-spirv, libdisplay-info). It declares no meson wrap, so it
+      # builds offline.
+      - type: git
+        url: https://github.com/doitsujin/dxvk
+        commit: d7ac2580aa274a14a500e74edbe4ec6aae250e4a
+        dest: third_party/dxvk
+      # QEMU's meson subprojects, which a git checkout downloads at
+      # configure time (`--disable-download` here), at their wraps'
+      # revisions; the build commands add each wrap's patch_directory as
+      # meson would.
+      - type: git
+        url: https://gitlab.com/qemu-project/berkeley-softfloat-3.git
+        commit: b64af41c3276f97f0e181920400ee056b9c88037
+        dest: qemu/subprojects/berkeley-softfloat-3
+      - type: git
+        url: https://gitlab.com/qemu-project/berkeley-testfloat-3.git
+        commit: e7af9751d9f9fd3b47911f51a5cfd08af256a9ab
+        dest: qemu/subprojects/berkeley-testfloat-3
+      - type: git
+        url: https://gitlab.com/qemu-project/keycodemapdb.git
+        commit: f5772a62ec52591ff6870b7e8ef32482371f22c6
+        dest: qemu/subprojects/keycodemapdb
+      # EDK2 at the commit QEMU's roms/edk2 pins, with its submodules,
+      # where scripts/build-edk2.sh keeps it (it fetches nothing when the
+      # tree is already at the pin), and ACPICA's tarball for its iasl.
+      - type: git
+        url: https://github.com/tianocore/edk2.git
+        commit: 4dfdca63a93497203f197ec98ba20e2327e4afe4
+        dest: build/deps/src/edk2
       - type: file
-        path: ../../build/virtio-win/2ksbox-drivers-x64.iso
-        dest: build/virtio-win
+        url: https://github.com/acpica/acpica/archive/refs/tags/R2025_04_04.tar.gz
+        sha256: 9991ec103b3660d17715780406ee7409f705cf87ac55e9a32374affe1a6f275a
+        dest: build/deps/src
+        dest-filename: acpica-R2025_04_04.tar.gz
+      # Red Hat's virtio-win ISO, signed drivers that only Microsoft can
+      # sign (scripts/build-virtio-win.sh cuts the drivers disc from it),
+      # where the script keeps it.
+      - type: file
+        url: https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso
+        sha256: 303f7ae40dad495d6ae474fdc571df58958a4dbc5c37a522d80f9a203867949d
+        dest: build/deps/src
+      # Our drivers that build only on Windows (the WDDM driver, our
+      # viogpudo), as the PC publishes them: one asset per hash of their
+      # sources (scripts/windows-drivers.sh key), which package-flatpak.sh
+      # checks against this checkout.
+      - type: file
+        url: https://github.com/Roboport-Tecnologia/2ksbox/releases/download/windows-drivers/wddm-5035dd56994043db.tar.gz
+        sha256: 9a9b3bd4b0c61129d75bee6c44a329a790c30b544e5bad9ecc4bffe6aba1cde7
+        dest: build/windows-drivers
+      - type: file
+        url: https://github.com/Roboport-Tecnologia/2ksbox/releases/download/windows-drivers/viogpudo-67b49dc9f41fd053.tar.gz
+        sha256: 99ad21d7da441b4678ec1a8cddb4016e220bf368123e72b40712e394e9e973d6
+        dest: build/windows-drivers
+      # Every crate of the four lock files (the workspace's,
+      # `launcher-mitsuami/`'s, `player-mitsuami/`'s and `guest-agent/`'s)
+      # as declared sources, unpacked into `cargo/vendor` with a
+      # `cargo/config` that redirects crates-io at them; `CARGO_HOME`
+      # above points at that directory.
+      - cargo-sources.json
       # QEMU's own glib (scripts/build-deps.sh, which on Linux builds
       # pcre2, glib and libslirp, static, into build/deps/<arch>, and
       # configure-qemu.sh links by default): the tarballs it pins, where
@@ -191,6 +311,23 @@ modules:
         sha256: baf58449f6e89d19f475899ad5fb9196fdc46c03cc53233f4e39cf2978f9cff7
         dest: build/deps/src
     build-commands:
+      # The source trees, prepared as a developer's checkout prepares
+      # them: meson's overlays for two of QEMU's subprojects, then our
+      # QEMU and DXVK patch queues.
+      - cp -r qemu/subprojects/packagefiles/berkeley-softfloat-3/. qemu/subprojects/berkeley-softfloat-3/
+      - cp -r qemu/subprojects/packagefiles/berkeley-testfloat-3/. qemu/subprojects/berkeley-testfloat-3/
+      - scripts/prepare-qemu.sh
+      - scripts/prepare-dxvk.sh
+      # The guest side. Our EDK2 for Windows 11 (into qemu/pc-bios, where
+      # package-linux.sh stages the firmware from); the Windows-only
+      # drivers from their sources above into build/wddm and
+      # build/viogpudo; the guest-tools ISO (it builds the XP and Win98
+      # display drivers too); Windows 11's drivers disc with the agent,
+      # built by the pinned Rust above.
+      - scripts/build-edk2.sh x86_64
+      - WINDOWS_DRIVERS_FROM=build/windows-drivers scripts/windows-drivers.sh fetch
+      - WATCOM=/app/open-watcom guest-tools/build-wrappers.sh
+      - PATH=/app/rust-windows/bin:$PATH WINDOWS_DRIVERS_FROM=build/windows-drivers scripts/build-virtio-win.sh x64
       - scripts/build-deps.sh
       # The steps a developer runs, then the tarball's staging script
       # with `<prefix>` = `/app`, so the install layout needs no
@@ -206,17 +343,15 @@ modules:
       # Windows 11's player (track M20): the same, linked to the x86_64
       # QEMU, in a target directory of its own.
       - cd player-mitsuami && cargo build --release --locked --offline --features qemu-x86_64 --target-dir target/qemu-x86_64
-      # DXVK and the Direct3D executor (doc 14), for the same reason and
-      # with the same constraint: the SDK has meson, ninja, glslang and
-      # the Vulkan headers, DXVK's subprojects are vendored and it declares
-      # no meson wrap, so this builds offline. Only `d3d9`, `d3d11` and
-      # `dxgi` (Direct3D 10 / 11, track M25), and only against DXVK patch
-      # 04's headless WSI, because the executor never presents. No Vulkan driver is packaged; the runtime's GL/Vulkan
-      # extension supplies the host's. The SDK has no mingw, so this
-      # builds the in-process executor and the remote library only; the
-      # PE pair the remote library runs under Wine comes with the Wine
-      # add-on (`add-extensions` above), into the directory made empty
-      # here for it to mount on.
+      # DXVK and the Direct3D executor (doc 14): the SDK has meson, ninja,
+      # glslang and the Vulkan headers. Only `d3d9`, `d3d11` and `dxgi`
+      # (Direct3D 10 / 11, track M25), and only against DXVK patch 04's
+      # headless WSI, because the executor never presents. No Vulkan
+      # driver is packaged; the runtime's GL/Vulkan extension supplies
+      # the host's. This builds the in-process executor and the remote
+      # library only; the PE pair the remote library runs under Wine
+      # comes with the Wine add-on (`add-extensions` above), into the
+      # directory made empty here for it to mount on.
       - scripts/configure-dxvk.sh
       - ninja -C build/dxvk
       - scripts/build-d3dpt-exec.sh

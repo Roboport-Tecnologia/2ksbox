@@ -100,25 +100,22 @@ modules:
         sha256: c07a6857933c1fc60dff5448d79f39c92481c1e9db5aa628db9d0358446e0701
 
   # The executor's Windows build and the program that runs it under Wine,
-  # from this tree's sources with the script a developer runs
-  # (`scripts/build-d3dpt-exec.sh --wine`, mingw). Only what the script
-  # reads is copied in: `d3dpt/`, DXVK's Vulkan headers (the scanout ring
-  # includes them) and the script, at the paths it expects.
+  # from this repository's sources with the script a developer runs
+  # (`scripts/build-d3dpt-exec.sh --wine`, mingw), at the commit
+  # scripts/package-flatpak.sh pins (as in the app's manifest), and DXVK
+  # at its gitlink for its Vulkan headers (the scanout ring includes them).
   - name: d3dpt-exec-wine
     buildsystem: simple
     build-commands:
       - scripts/build-d3dpt-exec.sh --wine
       - install -Dm755 build/d3dpt/wine/d3dpt_exec.dll build/d3dpt/wine/d3dpt-exec-host.exe -t ${FLATPAK_DEST}
-      - install -Dm644 com._2ksbox.Launcher.Wine.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
+      - install -Dm644 packaging/flatpak/com._2ksbox.Launcher.Wine.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
     sources:
-      - type: dir
-        path: ../../d3dpt
-        dest: d3dpt
-      - type: dir
-        path: ../../third_party/dxvk/include/vulkan/include
-        dest: third_party/dxvk/include/vulkan/include
-      - type: file
-        path: ../../scripts/build-d3dpt-exec.sh
-        dest: scripts
-      - type: file
-        path: com._2ksbox.Launcher.Wine.metainfo.xml
+      - type: git
+        path: ../..
+        disable-submodules: true
+        # @2KSBOX-COMMIT@
+      - type: git
+        url: https://github.com/doitsujin/dxvk
+        commit: d7ac2580aa274a14a500e74edbe4ec6aae250e4a
+        dest: third_party/dxvk
