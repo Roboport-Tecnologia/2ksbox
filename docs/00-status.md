@@ -338,7 +338,9 @@ tracks, plus the items no track owns.
     (ADR-028, 2026-10-06), and the MSIX is the Store's. **Flathub is
     back** (ADR-028's amendment, user 2026-11-29), on
     `track/m6-flathub`: (1) the Flatpak builds from declared sources
-    only, HEAD from git and the guest side in the SDK (in progress);
+    only, HEAD from git and the guest side in the SDK (builds and
+    passes its checks; its ISO installs like the host's on XP and
+    Win98; a game on its drivers still to run);
     (2) the metainfo's screenshots, branding and release notes, a
     `flathub.json` limited to x86_64, GNOME 51; (3) a signed tag and
     the manifest for the Flathub repository. The app and the Wine

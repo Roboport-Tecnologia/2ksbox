@@ -133,7 +133,16 @@ in-guest shelf on a real XP.
   (x86_64 only: the Wine add-on's pair is x86_64 PE) and GNOME 51, then
   a signed tag and the Flathub repository's manifest (a `url` + `tag` +
   `commit` source where ours has `path`). The app and the Wine add-on;
-  the KDE add-on stays out for now (user). Windows live control (AF_UNIX) is
+  the KDE add-on stays out for now (user). Step 1 builds and passes
+  `package-flatpak.sh`'s checks (2026-11-30, app and Wine add-on from
+  git), and `tools/setup-guest-test.sh` with the Flatpak's ISO
+  (`ISO=`) matches the host-built ISO's on both families: XP
+  (`basexp-br`) 15 of 17, Win98 (`base98-br`) 34 of 39, the same checks
+  failing with either ISO because of the images (XP's MAPMEM service
+  does not start; Win98's already has the drivers, so the first `/ALL`
+  stages them). Open: the driver binaries the SDK's toolchains built
+  (mingw 15.2, our Open Watcom) running a game in a guest, not only
+  installed. Windows live control (AF_UNIX) is
   M11's item. Every packager has run with the mitsuami launcher, the
   Linux one last, on 2026-10-16 (track M19).
 - **Clone cannot be cancelled once copying.** `std::fs::copy` keeps the
