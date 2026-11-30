@@ -28,9 +28,10 @@ needs a higher version than the last.
 ## Steps
 
 1. **Land everything on `main`** and push it. Bump the version in the
-   files above, write the release notes (short and plain; the stores'
-   *What's New* is taken from them), and set the metainfo release's
-   date to the day you tag.
+   files above, write the release notes in the manual (short and
+   plain; the stores' *What's New* is taken from them), copy them into
+   the metainfo with `scripts/metainfo-notes.py write`, and set the
+   metainfo release's date to the day you tag.
 2. **Run the gate on Linux** from that commit: `scripts/build.sh`,
    `scripts/test.sh all`, `scripts/package-linux.sh` and
    `scripts/package-flatpak.sh`. Compare failures against the known
@@ -44,7 +45,8 @@ needs a higher version than the last.
 4. **Run the gate on the Air**: `scripts/build.sh`, `scripts/test.sh
    all`, then the App Store package (`build-macos.md` "The App Store
    package") and TestFlight on it.
-5. **Tag**: `scripts/release.sh check`, then `scripts/release.sh tag`.
+5. **Tag**: `scripts/release.sh check`, then `scripts/release.sh tag`,
+   which signs the tag (git's `user.signingkey`) and pushes it.
    Every package uploaded must come from the tagged commit; if a fix
    lands after the tag, it is the next version.
 6. **Upload** both packages from the store repository's submission

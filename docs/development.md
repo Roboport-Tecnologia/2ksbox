@@ -675,9 +675,10 @@ scripts/package-flatpak.sh          # build, install --user, smoke check
 flatpak run com._2ksbox.Launcher
 ```
 
-Built from source against `org.gnome.Sdk` 49 (GTK 4 from GNOME's
-runtime, `org.freedesktop.Platform` 25.08 underneath; it was
-`org.kde.Platform` 6.10 while the launcher was Qt, until 2026-10-02).
+Built from source against `org.gnome.Sdk` 51 (GTK 4 from GNOME's
+runtime, `org.freedesktop.Platform` 26.08 underneath, glibc 2.44 and
+Python 3.14; 49 on 25.08 until 2026-11-30, and `org.kde.Platform` 6.10
+while the launcher was Qt, until 2026-10-02).
 Set `FLATPAK_BUILD_DIR` (and flatpak's own `FLATPAK_USER_DIR`) to keep
 the ~12 GB build tree off the root filesystem.
 
@@ -724,6 +725,20 @@ whenever a dependency changes. Both manifests take their branch from the
 builder (`--default-branch=stable`, Flathub's), so an older `master`
 build stays installed beside a new one until it is uninstalled; the
 script names the branch in every ref.
+
+**What Flathub shows comes from the metainfo**
+(`packaging/linux/com._2ksbox.Launcher.metainfo.xml`): the developer
+(Roboport Tecnologia), the help, bug tracker and source links, the
+branding colours (the icon's teal, light and dark), the controls, the
+screenshots and each release's notes. The screenshots are PNGs in the
+manual, `manual/public/screenshots/` (`library.png`, `new-machine.png`,
+`windows-98.png`, `windows-xp.png`), served by its GitHub Pages; the
+metainfo names them by URL and Flathub copies them when it builds. The
+release notes are the manual's, `release-notes.mdx`, turned into
+AppStream by `scripts/metainfo-notes.py write`; `release.sh` checks
+they agree. `packaging/flatpak/flathub.json` limits Flathub's build to
+x86_64: the Wine add-on's pair is x86_64 code, and no Linux on Arm has
+run the app. The add-on's own Flathub repository needs the same file.
 
 **A file picked in the sandbox is kept by its real path.** The portal's
 dialog returns a document-portal path, which QEMU cannot lock and which

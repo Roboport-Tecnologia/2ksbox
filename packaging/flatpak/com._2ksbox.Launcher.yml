@@ -7,9 +7,9 @@
 # plain tarball ships none of. A runtime supplies that set on every
 # distro. The sandbox is nominal (see `finish-args` below).
 #
-# The binaries MUST be built inside the SDK: the host's glibc is newer
-# than the runtime's (2.44 vs 2.42 as of writing) and our embed library
-# already references GLIBC_2.43, so host-built binaries will not run here.
+# The binaries MUST be built inside the SDK, against the runtime's own
+# libraries: a host's are whatever its distribution ships (newer glibc
+# symbols, other library versions), and Flathub builds from sources only.
 #
 # Everything is built here from declared sources, as Flathub builds it:
 # this repository at one commit (`scripts/package-flatpak.sh` pins it;
@@ -24,13 +24,14 @@
 # The runtime is GNOME's, not freedesktop's, because the launcher is
 # mitsuami on GTK 4 (`launcher-mitsuami`, ADR-023; user decision
 # 2026-10-02). `org.gnome.Platform` ships GTK 4; `org.freedesktop.Platform`
-# does not. 49 is a layer on `org.freedesktop.Platform` 25.08, so the rest
-# of the build is unchanged: same glibc, same
-# `org.freedesktop.Sdk.Extension.rust-stable//25.08`, same Python 3.13 for
-# QEMU's configure.
+# does not. 51 is a layer on `org.freedesktop.Platform` 26.08 (glibc
+# 2.44, Python 3.14), whose SDK extensions the build takes: rust-stable,
+# mingw-w64 (gcc 16, as a developer's host has for the guest code) and
+# llvm22. Flathub's oldest supported GNOME runtime would be the first to
+# reach end of life, so the newest.
 app-id: com._2ksbox.Launcher
 runtime: org.gnome.Platform
-runtime-version: '49'
+runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
@@ -98,7 +99,8 @@ build-options:
   env:
     CARGO_HOME: /run/build/2ksbox/cargo
     # No uv in the SDK and no network during a Flathub build; the SDK's
-    # own Python is 3.13 (scripts/configure-qemu.sh checks the version
+    # own Python is 3.14, which QEMU 11.1 takes with the real distlib
+    # (the module below; scripts/configure-qemu.sh checks the version
     # rather than trusting it; build-edk2.sh reads it too).
     QEMU_PYTHON: /usr/bin/python3
 
@@ -109,7 +111,7 @@ modules:
   # gone), so configure dies with "found no usable distlib". The real
   # package satisfies mkvenv's first choice. It is a build dependency
   # only, hence the cleanup. QEMU's configure sees it because the venv
-  # inherits system site packages, /app/lib/python3.13/site-packages
+  # inherits system site packages, /app/lib/python3.14/site-packages
   # included.
   - name: python3-distlib
     buildsystem: simple

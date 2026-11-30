@@ -945,7 +945,7 @@ so what each package carries for it is the platform's to supply:
 | package | what the launcher needs there |
 |---|---|
 | Linux tarball (`scripts/package-linux.sh`) | the host's GTK 4, not carried; `install.sh` names the distribution's package when it is missing |
-| Flatpak (`packaging/flatpak/`) | the runtime: `org.gnome.Platform` 49, which ships GTK 4 (user decision, 2026-10-02) |
+| Flatpak (`packaging/flatpak/`) | the runtime: `org.gnome.Platform` 51 (49 until 2026-11-30), which ships GTK 4 (user decision, 2026-10-02) |
 | macOS (`scripts/package-macos.sh`) | nothing: AppKit is the system's |
 | Windows (`scripts/package-windows.sh`, and its MSIX through `package-msix.sh`) | the Windows App Runtime 2.4+ (WinUI 3); the launcher is MSVC like the whole package, with the static C runtime, and the MSIX declares the App Runtime as a `PackageDependency` |
 
@@ -1075,10 +1075,10 @@ screenshots) needs somewhere to host them.
   Flathub is where a stranger finds a Linux app. The sandbox is mostly
   nominal (`/dev/kvm`, the GPU, the network, and `--filesystem=host`,
   because bundles store absolute paths to discs and disks). Its runtime
-  is `org.gnome.Platform` 49, for GTK 4 (user decision, 2026-10-02; it
+  is `org.gnome.Platform` 51, for GTK 4 (user decision, 2026-10-02; it
   was `org.kde.Platform` while the launcher was Qt). It builds from
-  source (host binaries need a newer
-  glibc than the runtime's), offline, through `package-linux.sh --prefix
+  declared sources only, as Flathub does (`docs/development.md`
+  "Flatpak"), offline, through `package-linux.sh --prefix
   /app`, with QEMU's GLib, libslirp and libtpms from `build-deps.sh`'s
   declared tarballs and a build-only `distlib`. Wine and the KDE
   launcher are add-ons (`docs/development.md` "Flatpak"). Its crates, mitsuami's git checkout

@@ -112,7 +112,7 @@ WinUI 3, GTK 4), after the Qt one (ADR-015, deleted that day) and egui
 callers. Done: the library and form (six families and their pickers),
 the disc shelf, snapshots, shader profiles with a live preview, clone.
 Packages: a Linux tarball (the host's GTK 4), a Flatpak
-(`org.gnome.Platform` 49, offline), a macOS app in two builds (ADR-019)
+(`org.gnome.Platform` 51, offline), a macOS app in two builds (ADR-019)
 and a Windows zip and Store MSIX.
 
 **Left:** grid thumbnails, bundle import/export (the track doc's
