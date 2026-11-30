@@ -701,8 +701,19 @@ through `WINDOWS_DRIVERS_FROM`), virtio-win's drivers as Red Hat's ISO.
 The manifests carry their pins literally, as Flathub reads them, and
 `package-flatpak.sh` checks them before building: each submodule's
 commit, QEMU's `roms/edk2`, the three subprojects, and the hash of the
-Windows-only drivers' sources. A pin that moved stops the build with the
-value it wants. It then writes the manifests to
+Windows-only drivers' sources, and that every crates.io package of the
+four lock files is in `cargo-sources.json`. A pin that moved stops the build with
+the value it wants. The build fails on a guest-tools ISO without one of
+its driver folders, which a developer's `build-wrappers.sh` only notes,
+and the smoke check on a Wine add-on whose executor speaks another
+protocol than the checkout's.
+
+The build-only modules run no debuginfo pass: a module's pass strips
+every file in `/app` no earlier pass has seen, and stripping cuts Open
+Watcom's messages (appended to each tool) and breaks the pinned
+`rustc`'s libLLVM. Open Watcom's gcc-built tools are linked dynamically
+(the SDK has no static libm), and EDK2 and the guest builds run without
+the SDK's `CFLAGS`, as on a developer's host. It then writes the manifests to
 `$FLATPAK_BUILD_DIR/manifests` with HEAD as this repository's commit.
 Every crate is declared with a checksum in
 `packaging/flatpak/cargo-sources.json`. Run
