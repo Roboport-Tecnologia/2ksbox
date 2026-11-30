@@ -127,6 +127,15 @@ smoke() {
     if [ "$rc" != 4 ] || ! printf '%s\n' "$pair" | grep -q 'd3dpt-exec-host: executor'; then
       echo "package-flatpak.sh: the pair did not start under the add-on's Wine (exit $rc)" >&2; fail=1
     fi
+    # and speaks this checkout's protocol: an add-on left from an older
+    # build starts as well, and every guest's Direct3D then fails with
+    # "protocol mismatch"
+    local want got
+    want=$(sed -n 's/^#define D3DPT_PROTO_VERSION *\([0-9]*\)u.*/\1/p' d3dpt/d3dpt_proto.h)
+    got=$(printf '%s\n' "$pair" | sed -n 's/.*executor .*, protocol \([0-9]*\).*/\1/p' | head -1)
+    if [ "$got" != "$want" ]; then
+      echo "package-flatpak.sh: the Wine add-on's executor speaks protocol ${got:-?}, this checkout $want: rebuild it (--wine-only)" >&2; fail=1
+    fi
   elif [ "$WINE" = 1 ]; then
     echo "package-flatpak.sh: the Wine add-on $WINEID//$BRANCH is not installed" >&2; fail=1
   else
