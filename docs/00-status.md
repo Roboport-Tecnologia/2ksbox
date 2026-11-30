@@ -142,8 +142,8 @@ live in its track doc; fixed things leave this list.
   `xp-clock` check; the user confirmed it by hand ("works", 2026-11-29).
   **The Mac lost them too** (user, the same day: the demo still drifted
   on the Air): 75.7 % under TCG, 63.1 % in the A/B; QEMU patch 103 puts a
-  kqueue nanosecond timer in the POSIX wait, 100.0 %. Open: the user's
-  by-hand check of the demo on the Air, and whether `pit-guest`'s 13 % on
+  kqueue nanosecond timer in the POSIX wait, 100.0 %; the user confirmed
+  the demo by hand on the Air ("works", 2026-11-29). Open: whether `pit-guest`'s 13 % on
   the PC (below) moves with patch 102 (it skipped in that day's run: no
   FreeDOS floppy fetched on the PC).
 
