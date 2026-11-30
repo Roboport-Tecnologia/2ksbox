@@ -361,7 +361,8 @@ tracks, plus the items no track owns.
     (2) the metainfo's screenshots (the user's, in the manual's
     `public/screenshots`, still to come), branding and release notes
     (from the manual's, `scripts/metainfo-notes.py`), a `flathub.json`
-    limited to x86_64, GNOME 51 (written; its build in progress); (3) a signed tag and
+    limited to x86_64, GNOME 51 (the app and the Wine add-on build on
+    it and pass, 2026-11-30); (3) a signed tag and
     the manifest for the Flathub repository. The app and the Wine
     add-on; the KDE add-on is left out for now (user).
 9a. **M19, the launcher on mitsuami.** The flip is done (2026-10-02);

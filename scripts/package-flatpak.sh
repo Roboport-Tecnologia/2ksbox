@@ -214,7 +214,11 @@ smoke() {
   # Qt and frameworks. Qt's offscreen platform and Qt Quick's software
   # renderer, so nothing opens on the desktop. `2ksbox` is a script that
   # execs the launcher, so the background job's executable says which.
-  if flatpak info --user "$KDEID//$BRANCH" >/dev/null 2>&1; then
+  if [ "$KDE" = 0 ] && flatpak info --user "$KDEID//$BRANCH" >/dev/null 2>&1; then
+    # opt-in since the add-on left the Flathub work (user, 2026-11-29): one
+    # installed from an older build (another runtime) is not this build's
+    echo "==> a KDE add-on is installed but not checked (--kde builds and checks it)"
+  elif flatpak info --user "$KDEID//$BRANCH" >/dev/null 2>&1; then
     rm -f "$shot"
     echo "==> the KDE add-on is installed: flatpak run $APPID in a Plasma session (window grab offscreen)"
     local kde
