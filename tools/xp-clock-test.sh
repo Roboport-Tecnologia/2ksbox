@@ -18,11 +18,12 @@
 # 69 % under TCG and 73 % under WHPX: two PIT ticks falling due in one
 # millisecond-rounded main-loop wakeup reached the local APIC as one
 # interrupt. That is a game's picture falling behind its music (3DMark
-# 2001's demo) and its animation stuttering.
+# 2001's demo) and its animation stuttering. A Mac host did the same
+# (75.7 % on the Air under TCG) until patch 103.
 #
 # Env: OUT=dir (default build/xp-clock), SECS=20, ACCEL_ARGS="-accel whpx"
 # (xp-driver-test.sh's accelerator otherwise: KVM where /dev/kvm is, else
-# TCG), QEMU_HIRES_WAIT=0 (the A/B on Windows: patch 102 off). Needs
+# TCG), QEMU_HIRES_WAIT=0 (the A/B: patch 102 off on Windows, 103 on a Mac). Needs
 # mtools and python3; exit 77 (a skip) without them.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"

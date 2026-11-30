@@ -125,7 +125,7 @@ still turns it on never reaches the command line. Patches 14, 41, 63 and 67 have
 because they change only cost, not behaviour. Device-level A/Bs:
 `-global isa-pit.overdue-irq=off` (34), `-global isa-pit.reinject=off`
 (65), `-device voodoo2,recompiler=off` (64), and on a Windows host
-`QEMU_HIRES_WAIT=0` in the environment (102).
+`QEMU_HIRES_WAIT=0` in the environment (102, and 103 on a Mac).
 
 ## The patches
 
@@ -1301,8 +1301,25 @@ is upstream's. After it, 98.9 % under TCG and 99.9 % under WHPX.
 `xp-clock` check (`tools/xp-clock-test.sh`, `TESTS\DSCLOCK.EXE`).
 **Drop:** when upstream's Windows main loop waits in finer units than a
 millisecond. A Mac host has no `ppoll` either and rounds its waits the
-same way; whether XP's clock loses ticks there is not measured yet (the
-`xp-clock` check skips on a Mac, with the other mtools checks).
+same way: patch 103.
+
+### 103-darwin-hires-wait
+**The same on a Mac host** (2026-11-29, user: 3DMark 2001's sound still
+ahead of its picture on the Air after patch 102). macOS has no `ppoll`,
+so `qemu_poll_ns` waits through `g_poll` in whole milliseconds, rounded
+up (a timer due in 0.3 ms ran ~0.8 ms late), and XP's clock under a 1 kHz
+timer ran at 75.7 % of its performance counter on the M1 Air under TCG
+(63.1 % in a second run), the play cursor at real time. The POSIX
+`os_host_main_loop_wait` now also waits on a kqueue, itself in the poll
+set, whose one-shot `EVFILT_TIMER` is the timeout in nanoseconds with
+`NOTE_CRITICAL` (no coalescing), and poll waits for ever; the timer is
+deleted after every wait, fired or not. Measured alone it ends a wait
+~55 µs late at any length, the millisecond poll 130-940 µs. After it,
+100.0 %. Darwin only (`CONFIG_DARWIN`); Linux has `ppoll`. **Switch:**
+`QEMU_HIRES_WAIT=0` in the environment. **Test:** the `xp-clock` check
+(on a Mac it needs Homebrew's `mtools`, a build tool). **Drop:** when
+upstream's POSIX main loop waits in finer units than a millisecond
+without `ppoll`.
 
 ## Dropped in M21
 
