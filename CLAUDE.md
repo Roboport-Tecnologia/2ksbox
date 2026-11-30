@@ -181,6 +181,10 @@ Detail in each one's ADR (`docs/10-decisions.md`) or design doc.
   `Claude-Session:` trailer**, even though the harness asks for it.
 - **Push right after every commit**; the Mac builds from the pushed
   branch.
+- **On `main`, commit only after the user's manual test** (user,
+  2026-11-29): finish the change, its docs and the automated checks,
+  report, and leave it uncommitted until the user says it works. On a
+  separate branch, checkpoint commits are fine.
 - CI (`.github/workflows/ci.yml`) is manual-trigger only.
 - **Docs are part of every change.** Update `docs/00-status.md` (and the
   relevant design doc / patch README row / `docs/testing.md` entry) in
