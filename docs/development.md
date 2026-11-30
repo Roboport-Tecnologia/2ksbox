@@ -100,7 +100,9 @@ cargo check --release --workspace          # launcher-capi, the one non-default 
 (cd player-mitsuami && cargo build --release)     # the player every package ships; Windows 11's with
                                                   # --features qemu-<arch> --target-dir target/qemu-<arch>
 (cd launcher-mitsuami && cargo build --release)  # the launcher; its own workspace
-# Direct3D pass-through (doc 14):
+# Direct3D pass-through (doc 14); on an Apple Silicon Mac first its Vulkan driver,
+# KosmicKrisp from Mesa with patches/mesa (build.sh's kosmickrisp stage):
+scripts/build-kosmickrisp.sh
 scripts/prepare-dxvk.sh && scripts/configure-dxvk.sh && ninja -C build/dxvk && scripts/build-d3dpt-exec.sh
 # the guest-tools ISO (SETUP.EXE, the guest DLLs, both display drivers):
 scripts/windows-drivers.sh fetch   # the PC's builds for these sources: Windows 7's WDDM driver, our viogpudo
@@ -160,8 +162,8 @@ What each stage needs to know:
   `target/` or `*_BIN` (00-status, "Building").
 - **`--x86_64` on an Apple Silicon Mac is the Intel build**, under
   Rosetta, into `build/x86_64/`, `build/deps/x86_64/` and
-  `target/x86_64-apple-darwin/` beside the native build's; the `dxvk`
-  stage is skipped there (no Vulkan on an Intel Mac) and the `exec` stage
+  `target/x86_64-apple-darwin/` beside the native build's; the
+  `kosmickrisp` and `dxvk` stages are skipped there (no Vulkan on an Intel Mac) and the `exec` stage
   builds only the executor on Wine ([build-macos.md](build-macos.md),
   "The Intel build").
 
@@ -778,8 +780,8 @@ offscreen platform and wants the add-on's launcher and a window grab.
 ### macOS (`2ksbox.app` / `.dmg`)
 
 `scripts/package-macos.sh` on Apple Silicon bundles the whole non-system
-dylib closure and the executor with the LunarG loader and KosmicKrisp
-(the launcher is on AppKit and brings no toolkit), then signs with the
+dylib closure and the executor with the LunarG loader and our
+KosmicKrisp (`scripts/build-kosmickrisp.sh`; the launcher is on AppKit and brings no toolkit), then signs with the
 hardened runtime and the JIT entitlement, notarizes and staples.
 On Apple Silicon both builds carry Windows 11 on Arm: its player
 (`2ksbox-player-aarch64`, with the hypervisor entitlement), our EDK2 and

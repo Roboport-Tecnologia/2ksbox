@@ -258,6 +258,12 @@ i686-w64-mingw32-gcc -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os \
 i686-w64-mingw32-gcc -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os \
   -march=pentium3 -mtune=generic -mwindows -o "$T/wavecaps.exe" \
   "$ROOT/guest-tools/src/wavecaps.c" -lwinmm
+# DSCLOCK.EXE: DirectSound's play cursor and timeGetTime against the
+# performance counter under timeBeginPeriod(1), into C:\2KSBOX\DSCLOCK.LOG:
+# XP's clock losing ticks (QEMU patch 102, the xp-clock check).
+i686-w64-mingw32-gcc -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os \
+  -march=pentium3 -mtune=generic -mwindows -o "$T/dsclock.exe" \
+  "$ROOT/guest-tools/src/dsclock.c" -ldsound -lwinmm
 # CURSORS.EXE: each standard cursor (IDC_*) in turn, its name to COM1
 # first, so PLAYER_CURSOR_LOG=1 gives the hash of each: the table
 # player-core's cursor_shape.rs recognises them by (doc 15 "Player").

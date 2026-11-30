@@ -124,7 +124,8 @@ batteries. `pinned-regs` left the launcher before patch 21 was dropped
 still turns it on never reaches the command line. Patches 14, 41, 63 and 67 have no switch
 because they change only cost, not behaviour. Device-level A/Bs:
 `-global isa-pit.overdue-irq=off` (34), `-global isa-pit.reinject=off`
-(65), `-device voodoo2,recompiler=off` (64).
+(65), `-device voodoo2,recompiler=off` (64), and on a Windows host
+`QEMU_HIRES_WAIT=0` in the environment (102, and 103 on a Mac).
 
 ## The patches
 
@@ -1280,6 +1281,45 @@ a slot reads its frame back onto the surface first. Applies after patch
 under WHPX at 3840x2160: `flips show their ring slot (zero-copy)` in the
 log, every present a slot, `screendump` of `d3dpt0` current. **Drop:**
 never upstream; the ops are the embed library's contract.
+
+### 102-win32-hires-wait
+**XP's clock ran at 69 % of real time on a Windows host under a 1 kHz
+multimedia timer** (73 % under WHPX), 2026-11-29: 3DMark 2001's demo had
+its music ahead of its picture, and an animation timed by `timeGetTime`
+stuttered. `util/main-loop.c`'s Windows wait took whole milliseconds,
+rounded up, so a timer due in 0.3 ms ran 1-2 ms late, and two PIT ticks
+fell due in one wakeup, raised back to back. XP's `halaacpi` is an APIC
+HAL: its local APIC (QEMU's under TCG, Hyper-V's under WHPX's kernel
+irqchip) takes the two edges as one interrupt, and patch 65 recovers
+ticks only at the 8259, which that HAL masks. DirectSound's play cursor
+kept real time, so the sound ran ahead. Windows 98 counts its ticks at
+the 8259 and was unaffected. The wait now also waits on a high-resolution
+waitable timer (Windows 10 1803 and later) set to the timeout, and g_poll
+waits for ever on the handles; where the timer cannot be made, the wait
+is upstream's. After it, 98.9 % under TCG and 99.9 % under WHPX.
+**Switch:** `QEMU_HIRES_WAIT=0` in the environment. **Test:** the
+`xp-clock` check (`tools/xp-clock-test.sh`, `TESTS\DSCLOCK.EXE`).
+**Drop:** when upstream's Windows main loop waits in finer units than a
+millisecond. A Mac host has no `ppoll` either and rounds its waits the
+same way: patch 103.
+
+### 103-darwin-hires-wait
+**The same on a Mac host** (2026-11-29, user: 3DMark 2001's sound still
+ahead of its picture on the Air after patch 102). macOS has no `ppoll`,
+so `qemu_poll_ns` waits through `g_poll` in whole milliseconds, rounded
+up (a timer due in 0.3 ms ran ~0.8 ms late), and XP's clock under a 1 kHz
+timer ran at 75.7 % of its performance counter on the M1 Air under TCG
+(63.1 % in a second run), the play cursor at real time. The POSIX
+`os_host_main_loop_wait` now also waits on a kqueue, itself in the poll
+set, whose one-shot `EVFILT_TIMER` is the timeout in nanoseconds with
+`NOTE_CRITICAL` (no coalescing), and poll waits for ever; the timer is
+deleted after every wait, fired or not. Measured alone it ends a wait
+~55 µs late at any length, the millisecond poll 130-940 µs. After it,
+100.0 %. Darwin only (`CONFIG_DARWIN`); Linux has `ppoll`. **Switch:**
+`QEMU_HIRES_WAIT=0` in the environment. **Test:** the `xp-clock` check
+(on a Mac it needs Homebrew's `mtools`, a build tool). **Drop:** when
+upstream's POSIX main loop waits in finer units than a millisecond
+without `ppoll`.
 
 ## Dropped in M21
 

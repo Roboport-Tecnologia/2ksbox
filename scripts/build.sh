@@ -48,6 +48,12 @@
 #           on Linux, qemu-aarch64 on an Arm host). Linux needs GTK 4 (4.10+)
 #           development files; without them the stage is skipped and this
 #           host can build no package.
+#   kosmickrisp  build-kosmickrisp.sh, Apple Silicon Macs only: Mesa's
+#           Vulkan driver on Metal from a pinned release with
+#           patches/mesa, into build/kosmickrisp/out, the driver the
+#           executor runs DXVK on and the app carries (the SDK's has bugs
+#           we fix first). Needs Homebrew's llvm, spirv-llvm-translator and
+#           spirv-tools to build (they ship nothing) and uv
 #   dxvk    prepare-dxvk.sh -> configure-dxvk.sh -> ninja
 #   exec    build-d3dpt-exec.sh: libd3dpt_exec, the D3D executor. Runs
 #           after `dxvk`, whose headers it compiles against.
@@ -89,7 +95,7 @@ X86_64=""
 ARGS=("$@")
 
 usage() {
-  sed -n '2,56p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,62p' "$0" | sed 's/^# \{0,1\}//'
   cat <<EOF
 
 Options:
@@ -110,7 +116,7 @@ while [ $# -gt 0 ]; do
     -t|--test) RUN_TEST=1; shift ;;
     --x86_64) X86_64=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    deps|qemu|edk2|virtio|rust|mitsuami|dxvk|exec|guest) STAGES+=("$1"); shift ;;
+    deps|qemu|edk2|virtio|rust|mitsuami|kosmickrisp|dxvk|exec|guest) STAGES+=("$1"); shift ;;
     *) echo "build.sh: unknown argument '$1' (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -147,7 +153,7 @@ fi
 
 EXPLICIT=""
 if [ ${#STAGES[@]} -eq 0 ]; then
-  STAGES=(deps qemu edk2 virtio rust mitsuami dxvk exec guest)
+  STAGES=(deps qemu edk2 virtio rust mitsuami kosmickrisp dxvk exec guest)
 else
   EXPLICIT=1
 fi
@@ -495,6 +501,22 @@ if want mitsuami; then
       fi
     fi
     BUILT+=(mitsuami)
+  fi
+fi
+
+# --- kosmickrisp ------------------------------------------------------
+if want kosmickrisp; then
+  if [ "$(uname -s)" != Darwin ]; then
+    [ -z "$EXPLICIT" ] || skip kosmickrisp "a Mac's Vulkan driver; this host has its own" || true
+  elif [ -n "$ROSETTA" ] || [ "$(uname -m)" != arm64 ]; then
+    skip kosmickrisp "no Vulkan on an Intel Mac (ADR-019)" || true
+  elif ! have meson || ! have ninja || ! have uv; then skip kosmickrisp "needs meson, ninja and uv" || true
+  elif [ ! -x "$(brew --prefix 2>/dev/null || echo /opt/homebrew)/opt/llvm/bin/llvm-config" ]; then
+    skip kosmickrisp "needs Homebrew's llvm, spirv-llvm-translator and spirv-tools to build (brew install llvm spirv-llvm-translator spirv-tools; they ship nothing)" || true
+  else
+    say "kosmickrisp"
+    if [ -n "$FORCE" ]; then scripts/build-kosmickrisp.sh --clean; else scripts/build-kosmickrisp.sh; fi
+    BUILT+=(kosmickrisp)
   fi
 fi
 

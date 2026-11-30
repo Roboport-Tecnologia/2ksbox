@@ -1,0 +1,16 @@
+diff --git a/src/compiler/nir/nir_lower_blend.c b/src/compiler/nir/nir_lower_blend.c
+index 726503f..26331fb 100644
+--- a/src/compiler/nir/nir_lower_blend.c
++++ b/src/compiler/nir/nir_lower_blend.c
+@@ -1155,7 +1155,10 @@ consume_dual_stores(nir_builder *b, nir_intrinsic_instr *store, void *data)
+ 
+    assert(rt >= 0 && rt < 8 && "bounds for dual-source blending");
+ 
+-   outputs[rt] = store->src[0].ssa;
++   /* The dual colour may be narrower than vec4 (a D3D shader writing only
++    * .xyz); blend factors read all four channels. */
++   b->cursor = nir_before_instr(&store->instr);
++   outputs[rt] = nir_pad_vector_imm_int(b, store->src[0].ssa, 0, 4);
+    nir_instr_remove(&store->instr);
+    return true;
+ }

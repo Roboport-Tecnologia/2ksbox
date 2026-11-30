@@ -149,7 +149,15 @@ fn checkout_vulkan() {
         return;
     }
     if std::env::var_os("VK_ICD_FILENAMES").is_none() {
-        set_if_unset_and_present("VK_DRIVER_FILES", sdk.join("share/vulkan/icd.d/libkosmickrisp_icd.json"));
+        // The checkout's own KosmicKrisp (scripts/build-kosmickrisp.sh, the
+        // one the app carries) before the SDK's; launcher-core's
+        // host_gpu::checkout_icd has the same rule
+        let ours = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../build/kosmickrisp/out/share/vulkan/icd.d/kosmickrisp.json"));
+        if ours.is_file() {
+            set_if_unset_and_present("VK_DRIVER_FILES", ours.to_path_buf());
+        } else {
+            set_if_unset_and_present("VK_DRIVER_FILES", sdk.join("share/vulkan/icd.d/libkosmickrisp_icd.json"));
+        }
     }
 }
 

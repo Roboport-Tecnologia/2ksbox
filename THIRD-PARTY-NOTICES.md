@@ -166,8 +166,10 @@ this repository.
 - The **Vulkan loader** (https://github.com/KhronosGroup/Vulkan-Loader,
   **Apache-2.0**, `licenses/Apache-2.0.txt`) and **KosmicKrisp**, Mesa's
   Vulkan driver for macOS (https://mesa3d.org, **MIT**,
-  `licenses/mesa/`), both as the LunarG Vulkan SDK builds them. macOS on
-  Apple Silicon only. Linux and Windows use the system's Vulkan.
+  `licenses/mesa/`): the loader as the LunarG Vulkan SDK builds it,
+  KosmicKrisp built by `scripts/build-kosmickrisp.sh` from Mesa's release
+  tarball with the patches in `patches/mesa/`. macOS on Apple Silicon
+  only. Linux and Windows use the system's Vulkan.
 - The executor's Windows build for Wine (`lib/2ksbox/wine/`, Linux and
   the macOS community build) links **mingw-w64**'s runtime and
   winpthreads statically (ZPL-2.1, MIT and BSD terms;

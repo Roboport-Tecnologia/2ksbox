@@ -1,0 +1,123 @@
+On a Mac host the main loop's wait ends when its timeout is due, not up
+to a millisecond later (the macOS side of patch 102).
+
+macOS has no ppoll, so qemu_poll_ns waits through g_poll in whole
+milliseconds, rounded up: a QEMU timer due in 0.3 ms ran ~0.8 ms late. A
+guest's 1 kHz PIT -- Windows XP's clock under timeBeginPeriod(1), which
+every game calls -- then had two ticks fall due in one wakeup, raised back
+to back, and XP's halaacpi (an APIC HAL, where patch 65 cannot reach)
+takes them as one interrupt. On the M1 Air under TCG XP's timeGetTime ran
+at 75.7 % of its performance counter (DSCLOCK.EXE), with DirectSound's
+play cursor at real time: 3DMark 2001's demo had its sound ahead of its
+picture, as on a Windows host before patch 102.
+
+The wait now also waits on a kqueue, itself in the poll set, whose
+one-shot EVFILT_TIMER is the timeout in nanoseconds with NOTE_CRITICAL
+(exempt from timer coalescing), and poll waits for ever; a wakeup by that
+timer is not counted as an fd's. Measured alone, the kqueue timer ends a
+wait ~55 us late at any length, the millisecond poll 130-940 us. Where
+the kqueue cannot be made the wait is upstream's. QEMU_HIRES_WAIT=0 in
+the environment restores upstream's wait (the A/B), the same switch as
+patch 102's.
+
+diff --git a/util/main-loop.c b/util/main-loop.c
+index b7b5ccd..8d6e51a 100644
+--- a/util/main-loop.c
++++ b/util/main-loop.c
+@@ -295,15 +295,77 @@ static void glib_pollfds_poll(void)
+ 
+ #define MAX_MAIN_LOOP_SPIN (1000)
+ 
++#ifdef CONFIG_DARWIN
++/*
++ * 2ksbox: on a Mac the main loop's wait ends when the next timer is due,
++ * not up to a millisecond later (the macOS side of patch 102). With no
++ * ppoll, qemu_poll_ns waits in whole milliseconds, rounded up, so a timer
++ * due in 0.3 ms ran ~0.8 ms late, and a guest's 1 kHz PIT (Windows XP's
++ * clock under timeBeginPeriod(1)) had two ticks fall due in one wakeup,
++ * raised back to back: XP's APIC HAL takes them as one interrupt, and its
++ * clock ran at 76 % of real time, a game's picture behind its music
++ * (DSCLOCK.EXE, the xp-clock check).
++ *
++ * So the wait also waits on a kqueue whose one-shot timer, in
++ * nanoseconds and exempt from coalescing (NOTE_CRITICAL), is the timeout,
++ * and poll waits for ever. Where the kqueue cannot be made the wait is
++ * upstream's. QEMU_HIRES_WAIT=0 in the environment is the A/B.
++ */
++#include <sys/event.h>
++
++static int hires_wait_kq(void)
++{
++    static int kq = -1;
++    static bool tried;
++
++    if (!tried) {
++        const char *e = getenv("QEMU_HIRES_WAIT");
++
++        tried = true;
++        if (!e || strcmp(e, "0") != 0) {
++            kq = kqueue();
++            if (kq >= 0) {
++                qemu_set_cloexec(kq);
++            }
++        }
++    }
++    return kq;
++}
++#endif
++
+ static int os_host_main_loop_wait(int64_t timeout)
+ {
+     GMainContext *context = g_main_context_default();
+     int ret;
++#ifdef CONFIG_DARWIN
++    struct kevent kev;
++    guint kq_idx = 0;
++    int kq = -1;
++#endif
+ 
+     g_main_context_acquire(context);
+ 
+     glib_pollfds_fill(&timeout);
+ 
++#ifdef CONFIG_DARWIN
++    /* the timeout as a kqueue timer in the poll set (see above) */
++    if (timeout > 0 && (kq = hires_wait_kq()) >= 0) {
++        EV_SET(&kev, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT,
++               NOTE_NSECONDS | NOTE_CRITICAL, timeout, NULL);
++        if (kevent(kq, &kev, 1, NULL, 0, NULL) == 0) {
++            GPollFD pfd = { .fd = kq, .events = G_IO_IN };
++
++            kq_idx = gpollfds->len;
++            g_array_append_val(gpollfds, pfd);
++            timeout = -1;
++        } else {
++            kq = -1;
++        }
++    } else {
++        kq = -1;
++    }
++#endif
++
+     bql_unlock();
+     replay_mutex_unlock();
+ 
+@@ -312,6 +374,18 @@ static int os_host_main_loop_wait(int64_t timeout)
+     replay_mutex_lock();
+     bql_lock();
+ 
++#ifdef CONFIG_DARWIN
++    if (kq >= 0) {
++        if (ret > 0 && g_array_index(gpollfds, GPollFD, kq_idx).revents) {
++            ret--;              /* the timeout, not anyone's fd */
++        }
++        /* fired or not, nothing stays queued for the next wait */
++        EV_SET(&kev, 1, EVFILT_TIMER, EV_DELETE, 0, 0, NULL);
++        kevent(kq, &kev, 1, NULL, 0, NULL);
++        g_array_set_size(gpollfds, kq_idx);
++    }
++#endif
++
+     glib_pollfds_poll();
+ 
+     g_main_context_release(context);
