@@ -162,20 +162,22 @@ so SETUP gives it the XP-model driver too.
 ## Windows 11
 
 The modern family (ADR-024, track M20): 64-bit, on its own QEMU target
-(`Machine::modern_args`, `arm_args`), with none of the era work: no
-`d3dpt-vga`, no Voodoo 2, no guest-tools ISO, no MIDI port, no gameport.
+(`Machine::modern_args`, `arm_args`), with almost none of the era work:
+no Voodoo 2, no guest-tools ISO (a drivers disc instead), no MIDI port,
+no gameport, and `d3dpt-vga` only as an experimental pick ("The display
+adapter" below).
 
 | Component | x64 | Arm (`arch = "aarch64"`) |
 |---|---|---|
 | QEMU | `qemu-system-x86_64` | `qemu-system-aarch64` |
-| Machine | `q35,smm=on` | `virt,gic-version=3` |
-| Accel | Automatic: KVM with TCG behind it (a Windows host runs no Windows 11 yet: no TPM there) | Automatic: HVF on a Mac (KVM on an Arm Linux host) with TCG behind it |
+| Machine | `q35,smm=on` (`q35` under WHPX, which has no SMM) | `virt,gic-version=3` |
+| Accel | Automatic: KVM on Linux, WHPX on a Windows host (since 2026-10-09: our OVMF with Secure Boot and no SMM, the TPM in the MSVC QEMU), TCG behind either | Automatic: HVF on a Mac (KVM on an Arm Linux host) with TCG behind it |
 | CPU | `max`, 2 to 4 vCPUs by default (`default_cpus`; the form takes 2 to the host's count) | `max`, the same count |
-| Firmware | EDK2's secure build from `pc-bios`, its variables the machine's own qcow2 (`efi_vars`) | our own EDK2 (`scripts/build-edk2.sh`), the same |
+| Firmware | EDK2's secure build from `pc-bios` (on a Windows host our own, `patches/edk2/03`), its variables the machine's own qcow2 (`efi_vars`) | our own EDK2 (`scripts/build-edk2.sh`), the same |
 | TPM 2.0 | libtpms in QEMU (patch 75) on `tpm-crb`, state in `tpm_state` | the same on `tpm-tis-device` |
 | RAM / disk | 4096 MB (4096 to 32768) / 64 GB | the same |
 | Disk, CD | AHCI: disk on `ide.0`, the user's CD on `ide.1`, the drivers disc on `ide.2` | `ich9-ahci,id=ide`, the same layout |
-| Video | `std` (Basic Display) plus `virtio-gpu-pci` (viogpudo from the drivers disc); or, picked in the form, `std` then `d3dpt-vga,irq=on,vgamem_mb=512` with our WDDM driver (tracks M20, M25: 512 MiB so the driver offers sizes up to 3840x2160, where the default 128 stops at 1920x1200) | `virtio-vga` alone (QEMU patch 100; viogpudo from the drivers disc; `ramfb` plus `virtio-gpu-pci` until 2026-10-23); or, picked in the form, `d3dpt-vga,irq=on,vgamem_mb=512,bar64=on` alone with the WDDM driver's Arm build (M25) |
+| Video | `virtio-vga` alone (viogpudo from the drivers disc; `std` plus `virtio-gpu-pci` until 2026-10-22); or, picked in the form, `d3dpt-vga,irq=on,vgamem_mb=512` alone with our WDDM driver (tracks M20, M25: 512 MiB so the driver offers sizes up to 3840x2160, where the default 128 stops at 1920x1200) | `virtio-vga` alone (QEMU patch 100; viogpudo from the drivers disc; `ramfb` plus `virtio-gpu-pci` until 2026-10-23); or, picked in the form, `d3dpt-vga,irq=on,vgamem_mb=512,bar64=on` alone with the WDDM driver's Arm build (M25) |
 | Sound | HD Audio (none) | HD Audio (none) |
 | Net | e1000e when on | `virtio-net-pci` when on (NetKVM from the drivers disc) |
 | Input | PS/2 keyboard; tablet and pad on `qemu-xhci` | `usb-kbd`, `usb-tablet` (or `usb-mouse`) on `qemu-xhci` |

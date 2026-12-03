@@ -366,9 +366,32 @@ pub fn details(machine: &Machine, shader: String) -> Vec<DetailGroup> {
                     path: Some(machine.disk.clone()),
                 },
                 file("CD in drive", machine.boot_disc()),
+                (
+                    "Real CD/DVD drive",
+                    match &machine.host_drive {
+                        Some(dev) => crate::host_drive::list()
+                            .into_iter()
+                            .find(|d| &d.path == dev)
+                            .map_or_else(|| format!("{} (not connected)", dev.display()), |d| d.name),
+                        None => "None".to_string(),
+                    },
+                )
+                    .into(),
+            ]
+            .into_iter()
+            // the speed only where there is a real drive to read at it
+            .chain(machine.host_drive.as_ref().map(|_| {
+                ("Drive speed", crate::host_drive::speed_label(machine.host_drive_speed)).into()
+            }))
+            // which CD drive is first, where there is an order to show
+            .chain(machine.host_drive.as_ref().filter(|_| !machine.family.is_modern()).map(|_| {
+                ("First CD drive", if machine.host_drive_leads() { "Real drive" } else { "Disc shelf" }.to_owned()).into()
+            }))
+            .chain([
                 file("Floppy", machine.floppy.as_ref()),
                 ("Boot from", machine.effective_boot().label().to_owned()).into(),
-            ],
+            ])
+            .collect(),
         },
         DetailGroup { title: Section::Display.label(), rows: rows(display) },
         DetailGroup { title: Section::Audio.label(), rows: audio },

@@ -20,18 +20,23 @@ Free software, GPL-2.0.
   host, and an emulated 3dfx Voodoo 2 running 3dfx's own driver for
   Glide games. Quake II, Unreal Tournament, GTA
   Vice City, Max Payne and Need for Speed: Porsche Unleashed all run.
-  On Windows 7 the same driver gives Aero.
+  On Windows 7 the same driver gives Aero. On Windows 11, an
+  experimental 2ksbox adapter gives Direct3D 9, 10 and 11 games your
+  graphics card.
 - **Windows 11.** A modern machine with UEFI, Secure Boot and a TPM
   2.0, so stock install media works with no setup tricks. x64 on a
   Linux or Windows PC, Arm on a Mac. The clipboard goes both ways, and
-  on Linux and macOS a host folder can be shared with it.
+  a folder of your computer's can be shared with it.
 - **A CRT on your monitor.** The guest's own framebuffer, at its native
   resolution and aspect (320×200 included), through a libretro slang
   shader chain, with shader profiles and a live preview in the launcher.
-- **Your discs.** cue/bin, CloneCD, Alcohol, ISO, and any folder on your
-  disk served as a CD. Every machine shares one disc shelf; swap discs
-  while a machine runs, from the launcher or from inside the guest. CD
-  audio plays.
+- **Your discs.** cue/bin (music tracks as OGG, FLAC or MP3 too),
+  CloneCD, Alcohol, ISO, and any folder on your disk served as a CD.
+  Every machine shares one disc shelf; swap discs while a machine runs,
+  from the launcher, the player's menu or inside the guest. CD audio
+  plays. Your computer's own CD or DVD drive can be a second drive in
+  the guest, and GOG game installers are unpacked onto the shelf for
+  the old Windows that can't run them.
 - **Music.** A Sound Blaster 16 with a real OPL3, and an MPU-401 with
   General MIDI (a bank is included) or a Roland MT-32 (bring your own
   ROMs).
@@ -55,7 +60,7 @@ media, licences and disc dumps.
 | Windows | 64-bit Windows 10 or 11 with the Windows App Runtime 2.4 or later. WHPX (the Windows Hypervisor Platform) accelerates XP, Windows 7 and Windows 11 when it is enabled (Windows 98 is emulated on purpose). Without Vulkan 1.3, Direct3D runs on Windows' own Direct3D 9. |
 
 You also need install media for the guest operating system (your own
-Windows 98 / XP CD image, a DOS floppy or CD) and, for games, dumps of
+Windows 98, XP, 7 or 11 CD or ISO, a DOS floppy or CD) and, for games, dumps of
 your own discs.
 
 ## Getting 2ksbox
@@ -199,27 +204,30 @@ are in [docs/build-windows.md](docs/build-windows.md).
 1. **Shader presets.** The first time the launcher starts with no
    shader collection, it offers to download libretro's. Say yes: the
    starter profiles are made from it. A source checkout already has it.
-2. **Create a machine.** *New* walks through family (Windows 98,
-   Windows XP, Windows 7, Windows 11, DOS, Other), name, memory,
-   processor, acceleration, networking, pointer, disk size and install media. The defaults suit
-   the family; change anything later in the machine's settings.
+2. **Create a machine.** **New Machine** opens the machine's settings:
+   family (Windows 98, Windows XP, Windows 7, Windows 11, DOS, Other),
+   name, memory, processor, disk, display, sound, install media and the
+   rest. The defaults suit the family; change anything later in the
+   machine's settings.
 3. **Install the operating system.** Point the install media at your
    Windows CD image and start the machine.
-4. **Install the guest tools.** Open the disc shelf (*Shelf*), pick
+4. **Install the guest tools.** Open the **Disc Shelf**, pick
    *Add* > *Guest tools ISO*, and put it in the machine's CD drive. Inside the
    guest, run `SETUP.EXE` from that drive (`D:\SETUP.EXE /ALL` from the
    Run box installs everything this Windows can use: the display driver,
    the device mapper, the OpenGL pass-through, the disc-shelf program),
    then restart. `SETUP /LIST` shows what is on the disc; its
    `README.TXT` explains every folder.
-5. **Take a snapshot.** *More* > *Snapshots* on the machine. "Fresh install" is
-   the one you will keep coming back to, especially on Windows 98.
+5. **Take a snapshot.** Open the machine's **Snapshots** window.
+   "Fresh install" is the one you will keep coming back to, especially
+   on Windows 98.
 
 ## Playing games
 
 - **Install from your dumps.** Add the disc image (or a folder) to the
   disc shelf, put it in the drive, install in the guest. For multi-disc
-  installs, swap discs from the launcher or from inside the guest with
+  installs, swap discs from the launcher, the player's *Machine* >
+  *Disc* menu, or from inside the guest with
   `CDSHELF.EXE` (a DOS box has `CDSHELF.COM`), which the guest tools
   install.
 - **DirectX 1 up to 9 games** run through the display driver, nothing to
@@ -252,33 +260,40 @@ Keys in the player window:
 | Keys | What |
 |---|---|
 | Ctrl+Alt+G | release the mouse grab (a click grabs it again) |
+| Ctrl+Alt+M | seamless mouse off and on while the machine runs |
 | Ctrl+Alt+K | hand the host's own shortcuts (the Windows key, Alt+Tab) back to the host, or to the guest again |
 | Ctrl+Alt+Shift+D | Ctrl+Alt+Del in the guest |
 | Ctrl+Alt+Shift+F | windowed full screen on and off |
-| Ctrl+Alt+S | save the guest's own frame as a PNG, in your Pictures folder's `2ksbox` |
+| Ctrl+Alt+S | save the guest's own frame as a PNG, in your Pictures folder's `2ksbox` (the Mac App Store build: the machines folder) |
 | Ctrl+Alt+Shift+S | save what the window shows (scaled, through the CRT shader) as a PNG, in the same folder |
-| Alt+F4 | asks before stopping the machine; the window's close button does not |
+| Alt+F4, Ctrl+Q | close the window; it asks first, since that stops the machine at once |
+
+On macOS, Ctrl+Alt is ⌥⌘ and Ctrl+Q is ⌘Q.
 
 Windows machines use a "seamless" mouse by default: the host pointer is
-the guest's cursor and the window never grabs. Turn it off in the
-machine's settings for games that want a real PS/2 mouse.
+the guest's cursor and the window never grabs. For games that want a
+real PS/2 mouse, turn it off with *Machine* > *Seamless Mouse*
+(Ctrl+Alt+M) while it runs, or for good in the machine's settings.
 
 - **Shaders** names a preset plus your parameter overrides, with
   a live preview against a screenshot. A machine picks a profile by name,
   or stays on "(default)", which is whichever profile you mark **Default**
   (CRT Aperture after the first download; "No default" means
   no shader).
-- **Clone** (under *More*) copies a machine whole, disk and snapshots, under a new
+- **Clone** copies a machine whole, disk and snapshots, under a new
   name.
 - **Gamepads.** A machine's settings choose whether a pad appears in the
   guest as a USB controller (Windows 98 SE, Me and XP see it with no
-  driver) or a DOS gamepad.
+  driver), a DOS gameport joystick, or keyboard keys.
 - **Music.** A machine's settings choose its sound card and its MIDI
   port. General MIDI plays through the included bank or one of your own.
   The MT-32 needs your own ROMs, which you point the launcher at.
 
 ## When something goes wrong
 
+- **A machine that won't start, or crashes,** says why: in an alert,
+  or in a notification once its window has gone. Clicking the
+  notification selects the machine.
 - **"Something is missing."** `2ksbox --paths` (`launcher-mitsuami
   --paths` in a checkout) prints where this build looks for each companion program
   and file. `2ksbox --diagnose` prints the same plus what it found of
@@ -294,7 +309,7 @@ machine's settings for games that want a real PS/2 mouse.
   needs the host, and everything else it does still beats the Cirrus.
   "In software (slow)" means a software Vulkan driver was found; a game
   may be faster the other way, so try both.
-- **The Windows key and Alt+Tab still go to the host, in the Flatpak on
+- **The Windows key and Alt+Tab still go to the host, in a Flatpak on
   sway** (and other wlroots compositors). The sandbox never gets the
   protocol that hands shortcuts to a window, so the title says they are
   the host's. Run the app under X11 instead, once:

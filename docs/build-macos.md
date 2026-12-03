@@ -443,7 +443,7 @@ the App ID and team from the profile, the network for the guest and the
 preset download (`network.client` and `network.server`: the sandbox
 counts the replies to slirp's unconnected UDP sockets, DNS first, as
 inbound; without the server half the guest gets no UDP replies, and
-before `patches/deps/libslirp/02-udp-eperm-detach` QEMU's main loop
+before `patches/deps/libslirp/02-udp-eperm-detach.patch` QEMU's main loop
 spun on them),
 files the user picks in a panel); everything it starts
 inherits it (`com.apple.security.inherit`), with access to whatever
@@ -535,6 +535,33 @@ restart of the app too: the player opens the launcher's pick, kept as a
 bookmark, and the swap goes through the machine's QMP socket under the
 container.
 
+### The real drive in the sandbox
+
+The App Store build offers the real CD/DVD drive (M5h; user,
+2026-12-03) with no entitlement beyond the ones above: the App Sandbox
+lets a process open a disc's node (`/dev/rdiskN`, which macOS gives the
+console user while the disc is in) and read IOKit's drives. A probe
+signed ad hoc with the launcher's App Store entitlements (the Air, macOS
+26, the GT50N) opened the disc's node and read its TOC, while the same
+probe was refused a file in the home folder and `/dev/rdisk0` (EPERM,
+the sandbox's answer); the whole app signed that way played a data disc
+and an audio CD from the drive (user, 2026-12-03). Unchecked: the
+store's own signature (the App ID and team added), on the next
+TestFlight build, and App Review. The eject is the driver's alone
+(`DKIOCEJECT`, refused while macOS has a volume of the disc mounted):
+the `diskutil` fallback was removed, since the store build starts no
+such tool (user). DiskArbitration (`DADiskUnmount`, `DADiskEject`)
+works in-process from a sandboxed probe, if the guest's eject is wanted
+back.
+
+To try a sandboxed app locally: package unsigned (`package-macos.sh
+--no-build --no-sign --no-dmg --out build/macos-sandbox`) and sign every
+executable ad hoc with the `app-store*.entitlements`, the launcher's
+without the App ID and team, which an ad hoc signature cannot carry.
+macOS kills a sandboxed binary with no `CFBundleIdentifier` in its
+signature, so a bare probe needs an embedded Info.plist (`-sectcreate
+__TEXT __info_plist`). The app shares the store build's container.
+
 ### The Intel build
 
 **Status (2026-09-24): builds and packages end to end on the Air.** The
@@ -562,7 +589,7 @@ executor on Wine (native x86_64 Wine there, no Rosetta), and a Mac with
 no Wine has none. It is made on the Apple Silicon Mac, under Rosetta:
 
 ```sh
-scripts/build.sh --x86_64                          # deps, qemu, rust, mitsuami, exec; dxvk is skipped
+scripts/build.sh --x86_64                          # deps, qemu, rust, mitsuami, exec, guest; no kosmickrisp, dxvk, edk2 or virtio
 scripts/package-macos.sh --x86_64 --no-notarize    # build/macos-x86_64/2ksbox-<version>-macos-x86_64.dmg
 scripts/package-macos.sh --x86_64 --no-sign --no-dmg   # the staging and its checks alone
                                                    # (scripts/test.sh's package-x86_64 check)
@@ -620,8 +647,8 @@ upgrade` changed what shipped. So the libraries are built here, from
 upstream, and Homebrew is a source of build tools and of recipes to crib
 flags and patches from, nothing more.
 
-`scripts/build-deps.sh` (the `deps` stage of `build.sh`, macOS only)
-builds everything from tarballs pinned by sha256 in the script, for the
+`scripts/build-deps.sh` (the `deps` stage of `build.sh`; on Linux a
+smaller set, below) builds everything from tarballs pinned by sha256 in the script, for the
 architecture named (`--arch x86_64` for the Intel build) and
 `MACOSX_DEPLOYMENT_TARGET`, into `build/deps/<arch>`; each package is
 stamped by name, version and floor, so a floor change rebuilds all and

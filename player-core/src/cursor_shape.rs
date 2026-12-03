@@ -36,7 +36,9 @@ pub enum CursorKind {
 /// all 32x32; IDC_UPARROW has no host cursor and stays the guest's). XP
 /// has none here: its driver takes no alpha cursor, so with the pointer
 /// shadow on GDI draws XP's pointer itself and the standard ones never
-/// reach the hardware cursor.
+/// reach the hardware cursor. The Windows 98 hashes are copied into the
+/// adapter (`fb_cursor_standard` in d3dpt/hw/d3dpt_vga.c), where only these
+/// shapes hide behind a game's page flips: change both together.
 const KNOWN: &[(u64, CursorKind)] = &[
     // Windows 98
     (0x984d_a16f_a6dc_bd68, CursorKind::Arrow),

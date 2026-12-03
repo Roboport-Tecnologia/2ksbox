@@ -14,10 +14,19 @@
  *     `G`. Those are per-game by design, never system-wide, so
  *     an installer with only an install step would leave out half the ISO.
  *
- * A console program on purpose. It is the one interface Windows 98, XP
- * and a rescue command prompt all have, it needs no common controls, and
- * every step is scriptable. `SETUP /ALL` in a batch file is how our own
- * headless guest tests install the tools.
+ * A Windows program, not a console one. Started with no arguments it is a
+ * window: a checkbox per component, Install, the per-game copy and the
+ * log. With arguments (`SETUP /ALL`, `/I`, `/LIST`, `/GAME`) it does the
+ * same work with no window, writes SETUP.LOG, and writes the same lines
+ * to stdout when the caller gave it one (CMD's `> file` on NT). It was a
+ * console program until 2026-12-03, and on Windows 98 that kept freezing:
+ * a console program's window belongs to the DOS box hosting it, and a
+ * 9x DOS box shares the Win16Mutex with everything USER does (the same
+ * cause as the restart that never happened, reboot_now()). A batch file
+ * on 9x runs it as `START /W SETUP /ALL` and reads SETUP.LOG afterwards:
+ * COMMAND.COM neither waits for a Windows program nor redirects one.
+ * Only USER's own controls (comctl32 only to theme them on XP and 7:
+ * the manifest's Common Controls 6), so nothing needs a newer shell than 98's.
  *
  * Everything it installs comes from the folder SETUP.EXE is in, so it
  * works from the CD, from a copy on the hard disk, or from a share.
@@ -28,6 +37,7 @@
 #include <mmsystem.h>
 #include <winsvc.h>
 #include <shlobj.h>
+#include <commctrl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -58,6 +68,12 @@ static int g_reboot;             /* a step said the machine must restart */
 static int g_installing;         /* inside install_selected: a locked system file may be replaced on the next boot rather than failing */
 static FILE *g_log;
 static char g_log_path[PATHBUF];  /* where the log actually went, as an absolute path */
+static HANDLE g_out;             /* the command-line modes: stdout, when the caller gave one */
+static HWND g_wnd;               /* the window: say() posts each line to it */
+static CRITICAL_SECTION g_say_cs; /* say() runs on the window's worker thread too */
+
+#define WM_APP_LINE (WM_APP + 1)  /* lParam: a malloc'd line for the log box */
+#define WM_APP_DONE (WM_APP + 2)  /* the worker finished: wParam the job, lParam its result */
 
 /* `rel` under the SETUP.EXE folder, in a caller-provided buffer. */
 static const char *iso(char *buf, const char *rel)
@@ -66,20 +82,36 @@ static const char *iso(char *buf, const char *rel)
     return buf;
 }
 
-/* Everything the user sees also goes to the log file: a console window
- * scrolls, and on a failed install the log is what gets pasted into a bug
- * report. Line-flushed, so a crash keeps the tail. */
+/* Everything the user sees also goes to the log file: on a failed install
+ * the log is what gets pasted into a bug report. Line-flushed, so a crash
+ * keeps the tail. In the window each line is posted to the log box, so the
+ * worker thread never waits on the window's. */
 static void say(const char *fmt, ...)
 {
     va_list ap;
     char buf[1024];
+    DWORD n, len;
 
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    printf("%s\n", buf);
-    fflush(stdout);
+    len = (DWORD)strlen(buf);
+    EnterCriticalSection(&g_say_cs);
+    if (g_out) {
+        WriteFile(g_out, buf, len, &n, NULL);
+        WriteFile(g_out, "\r\n", 2, &n, NULL);
+    }
     if (g_log) { fprintf(g_log, "%s\n", buf); fflush(g_log); }
+    LeaveCriticalSection(&g_say_cs);
+    if (g_wnd) {
+        char *line = malloc(len + 3);
+        if (line) {
+            memcpy(line, buf, len);
+            memcpy(line + len, "\r\n", 3);
+            if (!PostMessageA(g_wnd, WM_APP_LINE, 0, (LPARAM)line))
+                free(line);
+        }
+    }
 }
 
 /* ------------------------------------------------------------ file steps */
@@ -1254,55 +1286,26 @@ static int install_selected(void)
     return bad;
 }
 
-/* The restart itself, in whichever process can actually perform it.
+/* The restart. On NT take SE_SHUTDOWN_NAME and call. On 9x the call is
+ * the same, and it works because this is not a console program: measured
+ * on Windows 98 4.10.2222, ExitWindowsEx from a console process never
+ * returned and no shutdown began (the thread inside it held the
+ * Win16Mutex, and a console program has no message queue of its own),
+ * while the same call from a process with no console restarted the
+ * machine cleanly. SETUP used to start a detached copy of itself
+ * (`/REBOOTNOW`) to make it; since it is a Windows program itself, it
+ * makes the call directly.
  *
- * On NT this is the whole of it: take SE_SHUTDOWN_NAME and call.
- *
- * On 9x the call must not be made by *this* process. Measured on Windows 98
- * 4.10.2222: ExitWindowsEx from a console process never returns and no
- * shutdown begins at all. There is no dialog, the desktop is untouched, and
- * the machine is still up five minutes later. The thread stuck inside it
- * holds the Win16Mutex, so pumping messages does not rescue it either: a
- * second thread pumping while a first one calls goes down with it, and the
- * whole process is then deaf to USER. The console costs the process its
- * own message queue (a console app's window belongs to the DOS box hosting
- * it, not to us). The same call from a process started with
- * DETACHED_PROCESS, which has no console at all, restarts the machine
- * cleanly. That process is this one again, run as `SETUP /REBOOTNOW`, so
- * the disc carries no second binary for it.
- *
- * Variants that do not work:
- * `rundll32 shell32.dll,SHExitWindowsEx 2` does nothing; `rundll32
- * krnl386.exe,exitkernel` does bring Windows down, but as a forced exit that
- * leaves the FAT dirty and the next boot in ScanDisk. */
+ * Variants that do not work: `rundll32 shell32.dll,SHExitWindowsEx 2`
+ * does nothing; `rundll32 krnl386.exe,exitkernel` brings Windows down as
+ * a forced exit that leaves the FAT dirty and the next boot in ScanDisk. */
 static void reboot_now(void)
 {
     HANDLE tok;
     TOKEN_PRIVILEGES tp;
 
     say("restarting Windows");
-
-    if (!g_nt) {
-        char self[MAX_PATH], cmd[MAX_PATH + 16];
-        STARTUPINFOA si;
-        PROCESS_INFORMATION pi;
-
-        GetModuleFileNameA(NULL, self, sizeof self);
-        snprintf(cmd, sizeof cmd, "\"%s\" /REBOOTNOW", self);
-        memset(&si, 0, sizeof si);
-        si.cb = sizeof si;
-        if (CreateProcessA(NULL, cmd, NULL, NULL, FALSE, DETACHED_PROCESS,
-                           NULL, NULL, &si, &pi)) {
-            CloseHandle(pi.hThread);
-            CloseHandle(pi.hProcess);
-            return;
-        }
-        say("    could not restart (error %lu). Restart Windows yourself.",
-            GetLastError());
-        return;
-    }
-
-    if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &tok)) {
+    if (g_nt && OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &tok)) {
         LookupPrivilegeValueA(NULL, SE_SHUTDOWN_NAME, &tp.Privileges[0].Luid);
         tp.PrivilegeCount = 1;
         tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
@@ -1311,10 +1314,10 @@ static void reboot_now(void)
     }
     if (!ExitWindowsEx(EWX_REBOOT | EWX_FORCE, 0))
         say("    Windows refused to restart (error %lu). Restart it yourself.",
-            GetLastError());
+            (unsigned long)GetLastError());
 }
 
-/* --------------------------------------------------------- the interface */
+/* ------------------------------------------------ the command-line modes */
 
 static void print_components(void)
 {
@@ -1334,78 +1337,302 @@ static void print_sets(void)
         if (g_sets[i].dir) say("  %d %s", i + 1, g_sets[i].label);
 }
 
-/* A line from the console, trimmed; NULL at end of input (a redirected
- * stdin that ran out, which is also how a batch file leaves us). */
-static char *ask(const char *prompt, char *buf, int len)
-{
-    char *p;
+static const char g_usage[] =
+    "SETUP - 2ksbox guest tools\r\n\r\n"
+    "  SETUP                 the window\r\n"
+    "  SETUP /ALL            install every component this Windows can use\r\n"
+    "  SETUP /I <n> [<n>...] install those components\r\n"
+    "  SETUP /LIST           list the components and file sets\r\n"
+    "  SETUP /GAME <n> <dir> copy file set <n> next to a game's EXE\r\n"
+    "  SETUP /REBOOT         with /ALL or /I: restart if one asked for it\r\n"
+    "  SETUP /LOG <file>     write the log there (default C:\\2KSBOX\\SETUP.LOG)\r\n\r\n"
+    "With arguments there is no window: the lines go to the log (and to\r\n"
+    "stdout when there is one). In a Windows 98 batch file, START /W SETUP ...\r\n"
+    "waits for it.";
 
-    printf("%s", prompt);
-    fflush(stdout);
-    if (!fgets(buf, len, stdin)) return NULL;
-    for (p = buf + strlen(buf); p > buf && (p[-1] == '\n' || p[-1] == '\r' || p[-1] == ' '); p--)
-        p[-1] = 0;
-    for (p = buf; *p == ' '; p++) ;
-    return p;
+/* ------------------------------------------------------------ the window */
+
+enum {
+    ID_CHECK = 100,              /* + the component's index */
+    ID_INSTALL = 200,
+    ID_SET,
+    ID_DIR,
+    ID_BROWSE,
+    ID_COPY,
+    ID_LOG,
+};
+
+enum { JOB_INSTALL, JOB_GAME };
+
+typedef struct {
+    int kind;
+    int set;
+    char dir[PATHBUF];
+} Job;
+
+static HWND g_check[MAX_COMPONENTS], g_install, g_set, g_dir, g_browse, g_copy, g_logbox;
+static int g_busy;
+
+static DWORD WINAPI worker(LPVOID arg)
+{
+    Job *j = arg;
+    int rc;
+
+    say("");
+    if (j->kind == JOB_INSTALL)
+        rc = install_selected();
+    else
+        rc = copy_game_set(j->set, j->dir);
+    PostMessageA(g_wnd, WM_APP_DONE, (WPARAM)j->kind, (LPARAM)rc);
+    free(j);
+    return 0;
 }
 
-static void menu(void)
+static void set_busy(int busy)
 {
-    char buf[PATHBUF + 16], *in;
+    int i;
 
-    for (;;) {
-        say("");
-        print_components();
-        in = ask("\nNumber toggles, I installs, G per-game files, Q quits: ", buf, sizeof buf);
-        if (!in) return;
-        if (isdigit((unsigned char)*in)) {
-            int n = atoi(in);
-            if (n >= 1 && n <= g_ncomp) g_comp[n - 1].on = !g_comp[n - 1].on;
-            else say("no such component: %s", in);
-            continue;
-        }
-        switch (toupper((unsigned char)*in)) {
-        case 'I':
-            say("");
-            install_selected();
-            if (g_reboot) {
-                in = ask("\nRestart Windows now (y/N)? ", buf, sizeof buf);
-                if (in && toupper((unsigned char)*in) == 'Y') { reboot_now(); return; }
-            }
-            break;
-        case 'G': {
-            int n;
-            char dir[PATHBUF];
-            say("");
-            print_sets();
-            in = ask("\nWhich set (Enter cancels)? ", buf, sizeof buf);
-            if (!in || !*in) break;
-            n = atoi(in);
-            in = ask("Folder holding the game's EXE: ", dir, sizeof dir);
-            if (!in || !*in) break;
-            say("");
-            copy_game_set(n, in);
-            break;
-        }
-        case 'Q':
-        case 0:
-            return;
-        default:
-            say("?");
-        }
+    g_busy = busy;
+    for (i = 0; i < g_ncomp; i++)
+        EnableWindow(g_check[i], !busy);
+    EnableWindow(g_install, !busy);
+    EnableWindow(g_set, !busy);
+    EnableWindow(g_dir, !busy);
+    EnableWindow(g_browse, !busy);
+    EnableWindow(g_copy, !busy);
+}
+
+static void start_job(Job *j)
+{
+    HANDLE t;
+    DWORD tid;
+
+    set_busy(1);
+    t = CreateThread(NULL, 0, worker, j, 0, &tid);
+    if (t) {
+        CloseHandle(t);
+        return;
+    }
+    say("cannot start the work (error %lu)", (unsigned long)GetLastError());
+    free(j);
+    set_busy(0);
+}
+
+static void on_install(void)
+{
+    Job *j = calloc(1, sizeof *j);
+    int i;
+
+    if (!j) return;
+    for (i = 0; i < g_ncomp; i++)
+        g_comp[i].on = SendMessageA(g_check[i], BM_GETCHECK, 0, 0) == BST_CHECKED;
+    j->kind = JOB_INSTALL;
+    start_job(j);
+}
+
+static void on_copy(void)
+{
+    Job *j;
+    LRESULT sel = SendMessageA(g_set, CB_GETCURSEL, 0, 0);
+    char dir[PATHBUF];
+
+    GetWindowTextA(g_dir, dir, sizeof dir);
+    if (sel == CB_ERR || !dir[0]) {
+        MessageBoxA(g_wnd, "Choose a file set and the folder that holds the game's EXE.",
+                    "2ksbox guest tools", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    if (!(j = calloc(1, sizeof *j))) return;
+    j->kind = JOB_GAME;
+    j->set = (int)SendMessageA(g_set, CB_GETITEMDATA, (WPARAM)sel, 0);
+    lstrcpynA(j->dir, dir, sizeof j->dir);
+    start_job(j);
+}
+
+static void on_browse(void)
+{
+    BROWSEINFOA bi;
+    LPITEMIDLIST id;
+    char path[MAX_PATH];
+
+    memset(&bi, 0, sizeof bi);
+    bi.hwndOwner = g_wnd;
+    bi.lpszTitle = "The folder that holds the game's EXE:";
+    bi.ulFlags = BIF_RETURNONLYFSDIRS;
+    id = SHBrowseForFolderA(&bi);
+    if (!id) return;
+    if (SHGetPathFromIDListA(id, path))
+        SetWindowTextA(g_dir, path);
+    CoTaskMemFree(id);
+}
+
+static void on_done(int kind, int rc)
+{
+    char msg[PATHBUF + 128];
+
+    set_busy(0);
+    if (kind == JOB_INSTALL && !rc && g_reboot) {
+        if (MessageBoxA(g_wnd, "Installed. Windows must restart to finish.\n\nRestart now?",
+                        "2ksbox guest tools", MB_YESNO | MB_ICONQUESTION) == IDYES)
+            reboot_now();
+        return;
+    }
+    if (rc) {
+        snprintf(msg, sizeof msg, "Finished with errors. The log says what failed%s%s.",
+                 g_log_path[0] ? "; it is also in " : "", g_log_path);
+        MessageBoxA(g_wnd, msg, "2ksbox guest tools", MB_OK | MB_ICONWARNING);
     }
 }
 
-static void usage(void)
+static void append_log(char *line)
 {
-    printf("SETUP - 2ksbox guest tools\n\n"
-           "  SETUP                 the menu\n"
-           "  SETUP /ALL            install every component this Windows can use\n"
-           "  SETUP /I <n> [<n>...] install those components\n"
-           "  SETUP /LIST           print the component and file-set lists\n"
-           "  SETUP /GAME <n> <dir> copy file set <n> next to a game's EXE\n"
-           "  SETUP /REBOOT         with /ALL or /I: restart if one asked for it\n"
-           "  SETUP /LOG <file>     write the log there (default C:\\2KSBOX\\SETUP.LOG)\n");
+    int n = GetWindowTextLengthA(g_logbox);
+
+    SendMessageA(g_logbox, EM_SETSEL, (WPARAM)n, (LPARAM)n);
+    SendMessageA(g_logbox, EM_REPLACESEL, FALSE, (LPARAM)line);
+    free(line);
+}
+
+static LRESULT CALLBACK wnd_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg) {
+    case WM_COMMAND:
+        switch (LOWORD(wp)) {
+        case ID_INSTALL: if (!g_busy) on_install(); return 0;
+        case ID_COPY:    if (!g_busy) on_copy(); return 0;
+        case ID_BROWSE:  if (!g_busy) on_browse(); return 0;
+        case IDOK: {     /* Enter, through IsDialogMessage: the focused part's action */
+            HWND f = GetFocus();
+            if (g_busy) return 0;
+            if (f == g_dir || f == g_copy || f == g_set) on_copy();
+            else if (f == g_browse) on_browse();
+            else if (f != g_logbox) on_install();
+            return 0;
+        }
+        }
+        break;
+    case WM_APP_LINE:
+        append_log((char *)lp);
+        return 0;
+    case WM_APP_DONE:
+        on_done((int)wp, (int)lp);
+        return 0;
+    case WM_CLOSE:
+        if (g_busy) return 0;   /* not half way through a driver install */
+        DestroyWindow(h);
+        return 0;
+    case WM_DESTROY:
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcA(h, msg, wp, lp);
+}
+
+static HWND child(const char *cls, const char *text, DWORD style, DWORD ex,
+                  int x, int y, int w, int hgt, int id)
+{
+    HWND c = CreateWindowExA(ex, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, w, hgt,
+                             g_wnd, (HMENU)(INT_PTR)id, GetModuleHandleA(NULL), NULL);
+
+    SendMessageA(c, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), FALSE);
+    return c;
+}
+
+/* Laid out for a fresh Windows 98 on the standard VGA driver: 640x480
+ * less the taskbar, so at most ~450 pixels tall with seven components. */
+#define CW 560          /* client width */
+#define ROW 18          /* a checkbox row */
+
+static int run_window(const char *osname)
+{
+    WNDCLASSA wc;
+    RECT r, work;
+    MSG m;
+    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    char text[PATHBUF + 160];
+    int i, y, gh, ch, x0;
+
+    CoInitialize(NULL);   /* SHBrowseForFolder */
+    InitCommonControls(); /* loads comctl32: XP's look, with the manifest's Common Controls 6 */
+    memset(&wc, 0, sizeof wc);
+    wc.lpfnWndProc = wnd_proc;
+    wc.hInstance = GetModuleHandleA(NULL);
+    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
+    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.lpszClassName = "2ksboxSetup";
+    RegisterClassA(&wc);
+
+    gh = 20 + g_ncomp * ROW + 34;
+    ch = 10 + 16 + 6 + gh + 8 + 82 + 8 + 96 + 10;
+    r.left = r.top = 0;
+    r.right = CW;
+    r.bottom = ch;
+    AdjustWindowRect(&r, style, FALSE);
+    if (!SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0))
+        SetRect(&work, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+    x0 = work.left + ((work.right - work.left) - (r.right - r.left)) / 2;
+    y = work.top + ((work.bottom - work.top) - (r.bottom - r.top)) / 2;
+    g_wnd = CreateWindowExA(WS_EX_CONTROLPARENT, wc.lpszClassName, "2ksbox guest tools", style,
+                            x0 < work.left ? work.left : x0, y < work.top ? work.top : y,
+                            r.right - r.left, r.bottom - r.top,
+                            NULL, NULL, wc.hInstance, NULL);
+    if (!g_wnd) return 1;
+
+    y = 10;
+    snprintf(text, sizeof text, "%s. Files from %s", osname, g_root);
+    child("STATIC", text, SS_LEFT | SS_NOPREFIX, 0, 10, y, CW - 20, 16, -1);
+    y += 16 + 6;
+
+    child("BUTTON", "Install into Windows", BS_GROUPBOX, 0, 10, y, CW - 20, gh, -1);
+    for (i = 0; i < g_ncomp; i++) {
+        snprintf(text, sizeof text, "%s  (%s)", g_comp[i].label, g_comp[i].note);
+        g_check[i] = child("BUTTON", text, BS_AUTOCHECKBOX | WS_TABSTOP | (i ? 0 : WS_GROUP), 0,
+                           22, y + 20 + i * ROW, CW - 44, ROW, ID_CHECK + i);
+        SendMessageA(g_check[i], BM_SETCHECK, g_comp[i].on ? BST_CHECKED : BST_UNCHECKED, 0);
+    }
+    g_install = child("BUTTON", "&Install", BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 0,
+                      CW - 22 - 90, y + 20 + g_ncomp * ROW + 4, 90, 24, ID_INSTALL);
+    y += gh + 8;
+
+    child("BUTTON", "Copy next to one game's EXE", BS_GROUPBOX, 0, 10, y, CW - 20, 82, -1);
+    g_set = child("COMBOBOX", "", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 0,
+                  22, y + 20, CW - 44, 120, ID_SET);
+    /* OpenGL first, the set most games want (user, 2026-12-03); the list's
+     * order only, as the /GAME numbers must not move */
+    for (i = NSETS - 1; i >= 0; i--) {
+        LRESULT k;
+        if (!g_sets[i].dir) continue;
+        k = SendMessageA(g_set, CB_ADDSTRING, 0, (LPARAM)g_sets[i].label);
+        SendMessageA(g_set, CB_SETITEMDATA, (WPARAM)k, (LPARAM)(i + 1));
+    }
+    SendMessageA(g_set, CB_SETCURSEL, 0, 0);
+    g_dir = child("EDIT", "", ES_AUTOHSCROLL | WS_TABSTOP | WS_GROUP, WS_EX_CLIENTEDGE,
+                  22, y + 50, CW - 44 - 2 * 96, 22, ID_DIR);
+    g_browse = child("BUTTON", "&Browse...", BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, 0,
+                     CW - 22 - 90 - 96, y + 49, 90, 24, ID_BROWSE);
+    g_copy = child("BUTTON", "&Copy", BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, 0,
+                   CW - 22 - 90, y + 49, 90, 24, ID_COPY);
+    y += 82 + 8;
+
+    g_logbox = child("EDIT", "", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL
+                     | WS_TABSTOP | WS_GROUP, WS_EX_CLIENTEDGE, 10, y, CW - 20, 96, ID_LOG);
+    SendMessageA(g_logbox, EM_LIMITTEXT, 0, 0);
+
+    ShowWindow(g_wnd, SW_SHOWNORMAL);
+    UpdateWindow(g_wnd);
+    SetFocus(g_install);
+
+    say("2ksbox guest tools - %s", osname);
+    say("log: %s", g_log_path[0] ? g_log_path : "(none)");
+
+    while (GetMessageA(&m, NULL, 0, 0) > 0) {
+        if (IsDialogMessageA(g_wnd, &m)) continue;
+        TranslateMessage(&m);
+        DispatchMessageA(&m);
+    }
+    g_wnd = NULL;
+    return 0;
 }
 
 /* "Windows 98 SE" / "Windows XP" / "Windows 7", shown so the user can confirm it: the
@@ -1431,9 +1658,7 @@ static void os_name(char *out, OSVERSIONINFOA *v)
 }
 
 /* Open `path` for the log and remember where it landed, as an absolute
- * path, so the program can tell the user at the end. A Windows 98 console
- * has no scrollback, so "here is the whole log" is the one line that has to
- * survive on screen. */
+ * path, so the program can say where it is. */
 static int try_log(const char *path)
 {
     g_log = fopen(path, "w");
@@ -1460,18 +1685,6 @@ static void open_log(const char *want)
     }
 }
 
-/* The last line on screen: where to read the whole log. Console only (the
- * log need not name itself), and printed at the end of every mode so it is
- * what stays visible after the console has scrolled past everything else. */
-static void announce_log(void)
-{
-    if (g_log_path[0])
-        printf("\nFull log of what was done: %s\n", g_log_path);
-    else
-        printf("\n(a log file could not be written anywhere)\n");
-    fflush(stdout);
-}
-
 int main(int argc, char **argv)
 {
     OSVERSIONINFOA ver;
@@ -1480,10 +1693,10 @@ int main(int argc, char **argv)
     int game = 0;
     const char *game_dir = NULL, *logfile = NULL;
 
-    /* The detached second copy of ourselves that reboot_now() starts on 9x:
-     * no console, no log, nothing but the call this program cannot make in
-     * the process the user ran. Handled before anything else, so it neither
-     * prints nor truncates SETUP.LOG. */
+    InitializeCriticalSection(&g_say_cs);
+
+    /* An old harness's `/REBOOTNOW` (the detached copy the console SETUP
+     * started to restart 9x): the call alone, before the log is touched. */
     if (argc == 2 && (argv[1][0] == '/' || argv[1][0] == '-')
         && !stricmp(argv[1] + 1, "rebootnow")) {
         ExitWindowsEx(EWX_REBOOT | EWX_FORCE, 0);
@@ -1531,12 +1744,19 @@ int main(int argc, char **argv)
             game = atoi(argv[++i]);
             game_dir = argv[++i];
         } else {
-            usage();
+            MessageBoxA(NULL, g_usage, "2ksbox guest tools", MB_OK | MB_ICONINFORMATION);
             return 1;
         }
     }
 
     open_log(logfile);
+    if (!mode_all && !mode_list && !game_dir)
+        return run_window(osname);
+
+    /* the command-line modes: no window; stdout too when the caller gave
+     * one (a GUI program has none of its own, so this is a redirect) */
+    g_out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (g_out == INVALID_HANDLE_VALUE) g_out = NULL;
     {
         SYSTEMTIME lt;
         GetLocalTime(&lt);
@@ -1547,25 +1767,19 @@ int main(int argc, char **argv)
         say("log: %s", g_log_path[0] ? g_log_path : "(none)");
     }
 
-    if (mode_list) { say(""); print_components(); say(""); print_sets(); announce_log(); return 0; }
-    if (game_dir) { rc = copy_game_set(game, game_dir); announce_log(); return rc; }
+    if (mode_list) { say(""); print_components(); say(""); print_sets(); return 0; }
+    if (game_dir) return copy_game_set(game, game_dir);
 
-    /* /ALL means all of them, including the ones the menu leaves
+    /* /ALL means all of them, including the ones the window leaves
      * unticked: a batch file that says /ALL is not choosing defaults. */
     if (mode_all == 1)
         for (i = 0; i < g_ncomp; i++) g_comp[i].on = 1;
     if (mode_all == 2)
         for (i = 0; i < g_ncomp; i++) g_comp[i].on = (sel >> i) & 1;
-    if (mode_all) {
-        say("");
-        print_components();
-        say("");
-        rc = install_selected();
-        announce_log();
-        if (g_reboot && want_reboot) reboot_now();
-        return rc;
-    }
-    menu();
-    announce_log();
-    return 0;
+    say("");
+    print_components();
+    say("");
+    rc = install_selected();
+    if (g_reboot && want_reboot) reboot_now();
+    return rc;
 }

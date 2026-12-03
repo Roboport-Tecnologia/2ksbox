@@ -87,19 +87,38 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
-    <release version="1.2.0" date="2026-10-26">
+    <release version="1.3.0" date="2026-12-03">
+      <description>
+        <ul>
+          <li>The host's own CD or DVD drive can be a second CD-ROM in the guest, beside the shelf's drive (the machine's Real CD/DVD drive setting). Swapping the disc reaches the running guest, and games that check their disc with SafeDisc 2 or SecuROM 4 can pass from it.</li>
+          <li>GOG games: Add &gt; Game installer… on the shelf unpacks a GOG installer on your computer and puts the game's folder on the shelf. The game's CD goes on too, with its music.</li>
+          <li>CD music stored as OGG, FLAC or MP3 in a cue sheet plays in the guest.</li>
+          <li>Machine &gt; Seamless Mouse (Ctrl+Alt+M) turns seamless mouse off and on while the machine runs.</li>
+          <li>Windows 11 on the 2ksbox adapter runs Direct3D 11 games at feature level 11_0, with multisampling. The Witcher 3 runs, and its resolutions and full screen work. Unigine Heaven runs in Direct3D 11 on a Mac.</li>
+          <li>Direct3D 9 games on Windows 11 run much faster on the 2ksbox adapter.</li>
+          <li>Windows 11's shared folder works when 2ksbox runs on Windows too.</li>
+          <li>Windows XP's clock keeps real time on Windows and Mac hosts, so game sound no longer runs ahead of the picture (3DMark 2001's demo).</li>
+          <li>A machine that doesn't start or crashes shows a notification with the reason. Clicking it selects the machine.</li>
+          <li>The launcher and the player open where you left them.</li>
+          <li>A computer with no usable graphics for the player's window says so instead of crashing.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.2.0" date="2026-11-09">
       <description>
         <ul>
           <li>Windows 11 can use the 2ksbox adapter (experimental): Direct3D 9, 10 and 11 games on your graphics card, and screen sizes up to 3840x2160. It needs Windows in test mode, and the launcher asks first. On a Mac it works for Windows 11 on Arm too.</li>
           <li>On the 2ksbox adapter, Windows 11's screen follows the window's size.</li>
           <li>3D frames stay on your graphics card on their way to the window, so games and the Windows 11 desktop run smoother.</li>
-          <li>The player's Machine &gt; Disc menu swaps the machine's disc, and View &gt; Shader changes its CRT look while it runs. Every shader picker has Off.</li>
+          <li>The player's Machine &gt; Disc menu swaps the machine's disc, and View &gt; Shader changes its CRT look while it runs. Every shader picker has Off. In the Mac App Store app the Disc menu picks from the discs on the shelf; add a disc in the launcher's Discs window.</li>
           <li>Windows 11's own mouse pointers look sharp at every display scaling.</li>
           <li>Games that use shadow maps draw their shadows on Windows XP, 98 and 11. Gothic has its distance fog.</li>
           <li>Grand Theft Auto: Vice City no longer freezes on Windows 98.</li>
           <li>On Windows, renaming a disc on the shelf works, Escape cancels the rename, and cloning a machine shows its progress.</li>
           <li>Starting a machine that is already running says so.</li>
           <li>Many fixes from a security and reliability review.</li>
+          <li>A screenshot of what the window shows (Ctrl+Alt+Shift+S) no longer includes the black bars around the picture.</li>
+          <li>In the Mac App Store app, screenshots go to your machines folder.</li>
         </ul>
       </description>
     </release>

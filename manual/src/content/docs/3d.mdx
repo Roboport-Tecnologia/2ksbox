@@ -76,15 +76,17 @@ and every resolution still work, and still beat the Cirrus card.
 
 OpenGL games, like Quake II and Half-Life, draw on your graphics card
 through a small `OPENGL32.DLL` that goes next to the game's program
-file. From the guest tools disc:
+file. In SETUP's window on the guest tools disc, under *Copy next to
+one game's EXE*, choose the OpenGL pass-through, then the folder that
+holds the game's `.EXE` (**Browse...**), and click **Copy**. From a
+command prompt it's:
 
 ```
 D:\SETUP /GAME 3 C:\GAMES\QUAKE2
 ```
 
-Use the folder that holds the game's `.EXE`. You can also copy the disc's
-`OPENGL\` folder there by hand. The guest tools install the other half,
-*the device mapper*, with `/ALL`.
+You can also copy the disc's `OPENGL\` folder there by hand. SETUP's
+**Install** puts in the other half, *the device mapper*.
 
 ## Glide and the Voodoo 2
 
@@ -131,7 +133,7 @@ the guest tools' SETUP installs the driver and turns Aero on.
   game may work in Windows 98 when restarted in MS-DOS mode, or it might
   want a slower processor, which a dedicated DOS machine can have.
 - **A keyboard that does nothing in a DirectInput game on XP.** FIFA 2000
-  is one. Copy the DirectInput fix next to the game:
-  `D:\SETUP /GAME 2 <game folder>`.
+  is one. Copy the DirectInput fix next to the game: in SETUP's window
+  under *Copy next to one game's EXE*, or `D:\SETUP /GAME 2 <game folder>`.
 
 More in [Troubleshooting](../troubleshooting/).

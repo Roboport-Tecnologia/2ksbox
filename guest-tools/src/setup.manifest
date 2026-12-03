@@ -7,6 +7,15 @@
      it is. XP and 9x ignore the trustInfo section. -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity type="win32" name="2ksbox.GuestTools.Setup" version="1.0.0.0" processorArchitecture="x86"/>
+  <!-- Common Controls 6: the window's buttons, checkboxes and edits in
+       XP's and 7's theme rather than Windows 2000's. 9x ignores it, and
+       setup.c calls InitCommonControls so comctl32 is loaded to draw them. -->
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0"
+                        processorArchitecture="x86" publicKeyToken="6595b64144ccf1df" language="*"/>
+    </dependentAssembly>
+  </dependency>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

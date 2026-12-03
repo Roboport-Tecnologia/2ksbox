@@ -28,7 +28,7 @@ use crate::bundle::{
 };
 use crate::disc_library::DISC_FILTER;
 use crate::shader_library::{self, ProfileEntry};
-use crate::{host_gpu, library, player};
+use crate::{host_drive, host_gpu, library, player};
 use std::path::{Path, PathBuf};
 
 /// The shader picker's first row, and the "Shader" column's word for a
@@ -38,6 +38,8 @@ pub const SHADER_DEFAULT_LABEL: &str = "(default)";
 /// The Voodoo 2 checkbox (`Form::voodoo2`), and the machine details' row
 /// for the same field (`machines::details`).
 pub const VOODOO2_LABEL: &str = "3dfx Voodoo 2";
+/// The drive-order checkbox (`Form::host_drive_first`).
+pub const HOST_DRIVE_FIRST_LABEL: &str = "Real drive first";
 /// The checkbox beside it (`Form::voodoo2_undither`).
 pub const VOODOO2_UNDITHER_LABEL: &str = "Voodoo3 undither filter";
 
@@ -284,6 +286,12 @@ pub struct Form {
     /// which keeps the "only the difference is stored" rule
     /// (`Optimizations::set`) out of the front ends.
     optimizations: Optimizations,
+    /// The host's own drive as a second CD-ROM (`Machine::host_drive`),
+    /// and the drives this host has, read once when the form opens.
+    host_drive: Option<PathBuf>,
+    host_drive_speed: Option<u16>,
+    host_drive_first: bool,
+    host_drives: Vec<host_drive::HostDrive>,
 
     /// Whether this host can give a guest KVM. Read once when the form
     /// opens rather than per frame: it opens `/dev/kvm` to find out (a
@@ -347,6 +355,10 @@ impl Default for Form {
             cpu_speed: bundle::default_cpu_speed(Family::Win98),
             cpu_speed_chosen: false,
             optimizations: Optimizations::default(),
+            host_drive: None,
+            host_drive_speed: None,
+            host_drive_first: false,
+            host_drives: host_drive::list(),
             have_kvm: player::hw_accel_available(),
             host_gpu: host_gpu::cached().gpu,
             editing: None,
@@ -395,6 +407,9 @@ impl Form {
             cpu_speed: machine.effective_cpu_speed(),
             cpu_speed_chosen: true,
             optimizations: machine.optimizations.clone(),
+            host_drive: machine.host_drive.clone(),
+            host_drive_speed: machine.host_drive_speed,
+            host_drive_first: machine.host_drive_first,
             floppy: machine.floppy.as_ref().map(|f| f.display().to_string()).unwrap_or_default(),
             boot: machine.effective_boot(),
             // An existing machine's adapter, card, MIDI port and pad are
@@ -937,6 +952,105 @@ impl Form {
         } else {
             &["Copy and paste stay inside the machine."]
         }
+    }
+
+    /// Whether the real-drive picker is: a host with a drive, or a machine
+    /// that names one this host does not have at the moment (unplugged).
+    pub fn host_drive_applies(&self) -> bool {
+        !self.host_drives.is_empty() || self.host_drive.is_some()
+    }
+
+    /// The picker's rows: None, then each of the host's drives by model,
+    /// then the machine's own if it is not plugged in now.
+    pub fn host_drive_labels(&self) -> Vec<String> {
+        let mut labels = vec!["None".to_string()];
+        labels.extend(self.host_drives.iter().map(|d| d.name.clone()));
+        if let Some(dev) = self.host_drive.as_ref().filter(|p| !self.host_drives.iter().any(|d| &d.path == *p)) {
+            labels.push(format!("{} (not connected)", dev.display()));
+        }
+        labels
+    }
+
+    pub fn host_drive_index(&self) -> usize {
+        match &self.host_drive {
+            None => 0,
+            Some(p) => self.host_drives.iter().position(|d| &d.path == p).unwrap_or(self.host_drives.len()) + 1,
+        }
+    }
+
+    /// Row `index` of `host_drive_labels`. The last row of an unplugged
+    /// drive keeps it.
+    pub fn choose_host_drive(&mut self, index: usize) {
+        match index {
+            0 => self.host_drive = None,
+            i => {
+                if let Some(d) = self.host_drives.get(i - 1) {
+                    self.host_drive = Some(d.path.clone());
+                }
+            }
+        }
+    }
+
+    /// The drive at `path`, if this host has it (the headless verb).
+    pub fn choose_host_drive_path(&mut self, path: &Path) -> bool {
+        match self.host_drives.iter().position(|d| d.path == path) {
+            Some(i) => {
+                self.choose_host_drive(i + 1);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Whether the speed picker is: a real drive is chosen.
+    pub fn host_drive_speed_applies(&self) -> bool {
+        self.host_drive.is_some()
+    }
+
+    /// The speed picker's rows: Fastest, then `host_drive::SPEEDS`.
+    pub fn host_drive_speed_labels(&self) -> Vec<String> {
+        std::iter::once(None)
+            .chain(host_drive::SPEEDS.iter().map(|&x| Some(x)))
+            .map(host_drive::speed_label)
+            .collect()
+    }
+
+    pub fn host_drive_speed_index(&self) -> usize {
+        self.host_drive_speed.and_then(|x| host_drive::SPEEDS.iter().position(|&s| s == x)).map_or(0, |i| i + 1)
+    }
+
+    /// Row `index` of `host_drive_speed_labels`.
+    pub fn choose_host_drive_speed(&mut self, index: usize) {
+        self.host_drive_speed = index.checked_sub(1).and_then(|i| host_drive::SPEEDS.get(i).copied());
+    }
+
+    /// Whether the drive-order checkbox is: a real drive on one of the
+    /// era's families (Windows 11's drives are AHCI ports, with no order).
+    pub fn host_drive_first_applies(&self) -> bool {
+        self.host_drive.is_some() && !self.family.is_modern()
+    }
+
+    pub fn host_drive_first(&self) -> bool {
+        self.host_drive_first
+    }
+
+    pub fn choose_host_drive_first(&mut self, on: bool) {
+        self.host_drive_first = on;
+    }
+
+    /// Under the checkbox.
+    pub fn host_drive_first_note(&self) -> &'static str {
+        "Some copy-protected games look for their disc in the first CD drive only. Games installed from the other drive may then ask for their disc again."
+    }
+
+    /// Under the speed picker.
+    pub fn host_drive_speed_note(&self) -> &'static str {
+        "Slower is quieter and reads scratched discs better."
+    }
+
+    /// Under the picker.
+    pub fn host_drive_note(&self) -> &'static str {
+        "A second CD drive in the machine with the disc in your real drive. Change discs in it at any time."
     }
 
     /// Whether the floppy field is: Windows 11's machine (a q35) has no
@@ -1724,6 +1838,9 @@ impl Form {
                 soundfont: None,
                 mt32_roms: None,
                 shared_folder: None,
+                host_drive: None,
+                host_drive_speed: None,
+                host_drive_first: false,
                 clipboard: false,
                 pad: None,
                 board: edit.board.clone(),
@@ -1791,6 +1908,9 @@ impl Form {
         machine.shared_folder =
             Some(self.shared_folder.trim()).filter(|d| modern && !d.is_empty()).map(PathBuf::from);
         machine.clipboard = modern && self.clipboard;
+        machine.host_drive = self.host_drive.clone();
+        machine.host_drive_speed = self.host_drive.as_ref().and(self.host_drive_speed);
+        machine.host_drive_first = self.host_drive_first_applies() && self.host_drive_first;
         machine.shader_profile = self.shader_profile.clone();
         machine.shader_off = self.shader_off;
         // The single slot this form has is the machine's boot disc;

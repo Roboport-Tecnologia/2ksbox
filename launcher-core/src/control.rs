@@ -309,6 +309,11 @@ impl Control {
 /// medium change can name it.
 pub const CDROM_ID: &str = "ide1-cd0";
 
+/// The qdev id of the host's own drive, when the machine has one
+/// (`bundle::Machine::host_drive`). Nothing swaps its medium but the
+/// real drive.
+pub const HOST_CDROM_ID: &str = "hostcd";
+
 /// The host path behind a medium name from `query-block`, the inverse of
 /// `disc_library::qemu_medium`.
 fn medium_path(file: &str) -> PathBuf {

@@ -1132,6 +1132,12 @@ likewise. Flathub is not submitted to by the project
 (`docs/00-status.md`); the Flatpak manifest and its add-ons stay for
 whoever packages it.
 
+**Amendment (2026-11-29, user).** One exception: the disc ripper
+(`ripper-mitsuami/`, `2ksbox-rip`, track M5h) is to be published as a
+binary on GitHub, not in the stores, so no store sandbox stands between it
+and a drive; a store build of 2ksbox may then leave its live drive off
+and take the ripper's images. Parked on 2026-11-30 before a release.
+
 **Amendment (2026-11-29, user): Flathub after all.** Flathub is an app
 store, which the decision already allows ("and others that accept
 it"), so the project submits the Flatpak there: the app and the Wine

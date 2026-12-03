@@ -205,8 +205,8 @@ players, 2026-10-07). A shot that cannot be written is a line on stderr.
 **Ctrl+Alt+Shift+S** shoots what the window shows instead: the chain's
 last output drawn again, with the window's own blit, into a texture of
 the swapchain's size and format, then cropped to the viewport (what of
-it the window shows), so without the black bars (user, 2026-11-05),
-and the close prompt left out. Drawing it again rather than running the chain again
+it the window shows), so without the black bars (user, 2026-11-05).
+Drawing it again rather than running the chain again
 keeps an animated preset from being stepped by a shot. `PLAYER_DUMP_OUT`
 writes the chain's output alone, at the viewport's size.
 
@@ -224,7 +224,7 @@ sampling: …` at startup.
 
 ## The mode sweep
 
-`player --mode-sweep <dir>` (the `mode-sweep` check, ~2 s, no guest, no
+The player's `--mode-sweep <dir>` (the `mode-sweep` check, ~2 s, no guest, no
 QEMU) puts a geometry test image through the real chain at every mode in
 the table plus one unlisted size: a circle drawn in display space (round
 only when the aspect is applied), one-pixel lines and SMPTE bars. It
@@ -266,14 +266,13 @@ photons at 60 Hz, measured.
   each draw. The UI thread asks for a size, a scale or a shot; a resize
   waits up to 50 ms for the frame at the new size, so the old one is not
   shown stretched. The session is shared under a lock the draw holds only
-  while it samples and draws, never while it acquires. The winit player
-  still draws on its event loop.
+  while it samples and draws, never while it acquires.
 - **Refresh mismatch.** Guests run 70 Hz (VGA text/DOS) and 60/75/85 Hz
   SVGA on 60/120/144 Hz/ProMotion hosts. The newest complete guest frame
   is presented at host vsync, never resampled. VRR passthrough is for
   later.
-- **Acquire before sampling.** The QEMU refresh tick wakes the event loop
-  (`EventLoopProxy`; player-mitsuami's render thread); the redraw first acquires the swapchain image, then
+- **Acquire before sampling.** The QEMU refresh tick wakes the render
+  thread (`Session::start`'s waker); the redraw first acquires the swapchain image, then
   samples the newest guest frame, uploads and presents. Sampling first
   aged every frame by a vblank whenever the queue was saturated, which on
   Metal was always, since the 16 ms tick is slightly faster than 60 Hz
@@ -292,16 +291,22 @@ photons at 60 Hz, measured.
 
 ## Input path
 
-Window events go to QEMU's input injection directly on the event thread
-(`player-core/src/input.rs`, shared by both players). The per-platform
-grab below is the winit player's; the mitsuami player gets the keyboard
-grab and pointer lock from mitsuami's surface.
+Window events go to QEMU's input injection directly on the UI thread
+(`player-core/src/input.rs`, which also holds what the guest is
+holding). The keyboard grab, the pointer lock with raw motion and the
+keys a host keymap moved are mitsuami's `GpuSurface`'s.
 
 **Pointer.** Absolute (USB tablet) for the desktop, relative (PS/2 plus a
 host cursor grab) for mouselook, chosen by the bundle's `seamless_mouse`
 (doc 07's "Seamless mouse" checkbox). With the tablet the player never
 grabs and the guest's hardware cursor is the host cursor (one of the
-guest's standard cursors the host's own, doc 15 "Player"); without it a
+guest's standard cursors the host's own, doc 15 "Player"; a game's own
+shape at the picture's zoom. Known issue: Hyprland 0.57 with GTK 4.24
+draws a cursor image denser than its points at its pixel size, so at a
+fractional scale that shape comes out the display scale too big (1.6x on
+the user's screen). A plain texture at the points' size had the right
+size, but the user found it worse, a downscale upscaled again
+(2026-12-02), so the player keeps the sharp image); without it a
 click takes the pointer and Ctrl+Alt+G gives it back. The player follows
 the guest (`mouse_is_absolute`), so a machine can be switched without
 touching the player. And while it runs: Machine > Seamless Mouse
@@ -309,12 +314,14 @@ touching the player. And while it runs: Machine > Seamless Mouse
 PS/2 mouse (embed v19's `mouse_set_relative`), for one game's
 mouselook, without the settings; the bundle's setting stays the start.
 
-**Keyboard.** A key goes to the guest by **where it sits** (winit's
-physical key), since the guest has a layout of its own. The exception is
-the keys a host keymap option moves (xkb's `ctrl:swapcaps`, `ctrl:nocaps`,
-`caps:escape`, `altwin:swap_alt_win`). Control, Shift, Alt, AltGr, Super,
-Caps Lock and Escape go as the host reads them (`keymap::as_host_reads`),
-so a Caps Lock the host made Control is Control in the guest. The press's
+**Keyboard.** A key goes to the guest by **where it sits** (its W3C
+`code`, as mitsuami's `KeyCode` names it; `player-core/src/keys.rs` maps
+it to a scancode), since the guest has a layout of its own. The exception
+is the keys a host keymap option moves (xkb's `ctrl:swapcaps`,
+`ctrl:nocaps`, `caps:escape`, `altwin:swap_alt_win`): mitsuami's surface
+reports Control, Shift, Alt, AltGr, Super, Caps Lock and Escape as the
+host reads them, so a Caps Lock the host made Control is Control in the
+guest. The press's
 answer is kept for the release. When the window loses focus the player
 releases every key the guest still holds (`Input::lift_all`,
 `player-core/src/input.rs`); otherwise Cmd+Tab sends the Windows-key press to
@@ -377,6 +384,8 @@ blind under winit's window:
   and gives them back on drop. Cmd+Opt+Esc and the fn / Touch Bar media
   keys are not hot keys of the pane and stay the host's. The user
   confirmed Ctrl+Up and Cmd+Tab in a Win98 guest on the Air (2026-09-24).
+  (Cmd+H, Cmd+Opt+H and Cmd+Q above are the winit menu's; the mitsuami
+  player's menus are its own, and its Quit asks like every close, below.)
 
   **Two public roads were measured dead on macOS 26** (2026-09-24), so
   don't go back to them. The Carbon `PushSymbolicHotKeyMode`, public
@@ -393,23 +402,17 @@ blind under winit's window:
   and `disableHideApplication` (Cmd+H), which want the Dock auto-hidden
   while the app is active and cover nothing else, Ctrl+Up included.
 
-  **Cmd+Q asks, and never `exit()`s under the QEMU thread.** winit's Quit
-  item is `terminate:`, and its delegate answers no
-  `applicationShouldTerminate:`, so AppKit would `exit()` from inside the
-  run loop with the QEMU thread alive (the atexit race the player joins
-  the thread to avoid). The player adds that method to winit's delegate
-  class at start (`kbcapture::quit_closes_window`, verified with a quit
-  Apple event on the Air, 2026-09-24): it closes the key window instead
-  and cancels the terminate, so the menu's Quit, the Dock's and Cmd+Q
-  while the host has its shortcuts all end as the title bar's close does.
-  A `CloseRequested` with Cmd held is Cmd+Q from the keyboard and asks
-  like Alt+F4; while the guest has the shortcuts, Cmd+Q reaches the window
-  as a key and asks the same way (Win+Q means nothing to the guest, Quit
-  means everything to the hand); a second Cmd+Q is the answer.
+  **Cmd+Q asks, and never `exit()`s under the QEMU thread** (the atexit
+  race the player joins the thread to avoid). The winit player had to add
+  `applicationShouldTerminate:` to winit's delegate for that
+  (`kbcapture::quit_closes_window`, 2026-09-24). The mitsuami player's
+  Quit item (`MenuRole::Quit`) goes to the same close request as the
+  title bar's button.
 
-**Ctrl+Alt+K** toggles the capture for the rest of the run (off drops it
-outright, on builds a new one; the title bar says when the host has its
-shortcuts). `PLAYER_KEYBOARD_CAPTURE=0` starts a run with it off.
+**Ctrl+Alt+K** toggles the capture for the rest of the run (the platform
+also ends the grab at every focus loss, and the next key or click takes
+it again while the capture is on). `PLAYER_KEYBOARD_CAPTURE=0` starts a
+run with it off.
 
 **Checking it by hand** (there is no scripted test: posting keys to
 another app needs the Accessibility permission on macOS and a grab-aware
@@ -421,29 +424,44 @@ window stays in front. Ctrl+Alt+K, and the same keys go to the host.
 **The player's own chords.** Ctrl+Alt+Del is the host's everywhere, so
 **Ctrl+Alt+Shift+D** is the guest's (Shift let go, Delete pressed, and
 released with D). **Ctrl+Alt+Shift+F** toggles windowed full screen
-(borderless, on the window's monitor). **A close with Alt held asks
-first**, since Alt+F4 reaches the player whenever the host has its
-shortcuts and a window close stops the machine. The question is the
+(borderless, on the window's monitor). **A close asks first** once the
+guest has drawn something to lose, since a window close stops the
+machine: Alt+F4, the menu's Close or Quit and the title bar's button
+alike (user, 2026-10-07). Nothing reaches the guest while it asks: the
+pointer lock lets go and the held keys are lifted. The question is the
 platform's alert (the winit player drew its own over the picture, since
 Linux had no message box that worked in the Flatpak and over a
-full-screen window). The title bar's close button asks like the rest
-(user, 2026-10-07).
+full-screen window). The menus' chords, for when the grab sends the
+menus' shortcuts to the guest, are listed at `chord` in
+`player-mitsuami/src/main.rs` (Command for Ctrl on macOS).
 
 ## 3D and the pipeline
 
-Guest 3D (qemu-3dfx's GL, the Direct3D executor, the Voodoo
-2's VGA-surface frames) goes through the same librashader chain as 2D.
-The target is zero-copy: IOSurface on macOS, dma-buf into Vulkan on
-Linux (doc 12 §4). Windows, and a Linux host without the Vulkan
-extensions, read frames back instead; that works but is the path to
-leave. 2D correctness never depends on it.
+Guest 3D (the OpenGL pass-through, the Direct3D executor, the Voodoo
+2's VGA-surface frames) goes through the same librashader chain as 2D,
+and the chain samples a GPU image as it samples the uploaded texture.
+Two rings keep frames on the GPU:
+
+- **The OpenGL pass-through** renders into a ring of dma-bufs on Linux
+  and IOSurfaces on macOS (`dmabuf.rs`, `iosurface.rs`; doc 12 §4).
+  Windows reads its frames back.
+- **The Direct3D executor's flips** go into a scanout ring the player
+  makes (embed v17/v18, track M26, `docs/tracks/m26-zero-copy.md`):
+  shared Direct3D 12 textures on Windows (`d3d12ring.rs`), one Metal heap
+  each on macOS (`metalring.rs`), exported Vulkan images on Linux
+  (`vkring.rs`). The player holds the slot on show and the one the GPU
+  may still be drawing from; a frame with every slot held is read back.
+
+Whatever the guest's CPU draws (GDI, a VGA mode, a host without the
+extensions) still takes the copy path above. 2D correctness never
+depends on a ring.
 
 ## Testing
 
 - `--mode-sweep` (above) and `PLAYER_DUMP_OUT` (the shaded frame,
   headless, works while occluded); both are in `docs/testing.md`.
 - Real-CRT calibration: `build/crtcal-render` writes doc 09's patterns as
-  BMPs, and `player --shader <preset> --calib <dir>` shades them for
+  BMPs, and the player's `--shader <preset> --calib <dir>` shades them for
   holding against photographs of the rig's tube (doc 09 has the
   protocol).
 - Not built yet: golden-image boots to known screens compared pixel-exact

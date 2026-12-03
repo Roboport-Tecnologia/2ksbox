@@ -512,8 +512,16 @@ adds the sprite every card of the era had.
   DirectDraw heap, then writes CURSOR_ADDR / W / H / HOT_X / HOT_Y and
   CURSOR_DEFINE. For monochrome pointers, AND 1 + XOR 0 is transparent,
   AND 0 is black or white by XOR, and AND 1 + XOR 1 ("invert") becomes
-  black, since a sprite cannot invert. Colour pointers in another format
-  go through a 32 bpp engine bitmap and `EngCopyBits`. The driver
+  black, since a sprite cannot invert. A colour pointer in another format
+  is converted by the driver, pixel by pixel: read in its own format,
+  through the translation to the screen's format, then expanded by the
+  mode's masks (or the CLUT at 8 bpp, which `set_clut` keeps in
+  `pal[]`). It once went through a 32 bpp engine bitmap and
+  `EngCopyBits`, which is wrong whenever the screen is not 32 bpp: on a
+  16 bpp screen a 16 bpp pointer comes with win32k's trivial identity
+  translation, which has no palettes, and win32k's 16-to-32 copy read
+  the source palette through NULL (STOP 0x8E in `win32k.sys`, Age of
+  Mythology: The Titans at 1024×768×16). The driver
   declines (`SPS_DECLINE`) anything over `D3DPT_FB_CURSOR_MAX` (64), and
   GDI keeps those. `DrvMovePointer` writes CURSOR_X / Y and
   CURSOR_ENABLE (x = −1 hides). The driver sets `GCAPS_ASYNCMOVE`, and
@@ -571,7 +579,17 @@ adds the sprite every card of the era had.
   drawn over Moto Racer's own. The adapter hides the sprite from a flip
   chain's first page flip, whatever CURSOR_ENABLE says
   (`cur_flip_hidden`); a page-flipping game draws its own pointer, and
-  the first flip would wipe GDI's anyway. The sprite comes back at the
+  the first flip would wipe GDI's anyway. **Only Windows' own shapes
+  hide** (`fb_cursor_standard`): the sprite's fingerprint is the player's
+  (`CursorImage::hash`, FNV-1a over size, hot spot and pixels) against the
+  Windows 98 half of `player-core/src/cursor_shape.rs`, which the adapter
+  carries as a copy. A game that wants the system pointer over its frames
+  sets a shape of its own, which stays, as over a card's hardware cursor:
+  Age of Mythology draws no pointer and had none at all on 98 or XP until
+  2026-12-01. XP's standard pointers never reach the sprite (GDI draws
+  them into the frame, and the flips wipe them as on a card without a
+  hardware cursor). The log names every shape defined and every
+  CURSOR_ENABLE change behind a chain (32 lines). The sprite comes back at the
   next mode set, or after 2 s of guest time with no flip while the
   desktop's page is on screen, since a game at the desktop's own mode
   sets no mode on the way out (3DMark 99 left the pointer hidden for

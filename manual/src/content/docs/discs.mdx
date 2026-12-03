@@ -104,11 +104,44 @@ unpacks the game onto the shelf and puts its CD in the drive, or the
 game's folder when it has no CD. The Mac App Store version doesn't have
 these three: add the disc in the **Discs** window, then choose it here.
 
+## Play from your own CD or DVD drive
+
+Your computer's CD or DVD drive can be a second CD drive in a machine,
+beside the one the disc shelf fills. In the machine's settings, under
+**Storage**, pick it in **Real CD/DVD drive**. **Drive speed** under it
+sets how fast the drive reads: slower is quieter and reads scratched
+discs better.
+
+The machine then has two CD drives: the shelf's, and one with whatever
+disc is in your real drive. CD audio plays, and copy-protected originals
+see a real disc.
+
+**Real drive first** makes your real drive the machine's first CD drive
+(D: in Windows) and the shelf's the second. Some copy-protected games
+look for their disc in the first CD drive only and say there is no disc
+otherwise, as Master of Olympus: Zeus does on Windows 98. Games you
+installed from the other drive may then ask for their disc again, since
+its letter changed.
+
+Change discs in the real drive at any time: take one out and put another
+in. The machine notices within a second or two, as a real PC would.
+Ejecting that drive from inside the machine opens your drive's tray; on
+a Mac, eject the disc in Finder instead.
+
+<Aside>
+On Linux your user needs permission to read the drive (`/dev/sr0`). The
+desktop usually gives it to whoever is logged in; if not, add yourself to
+the `optical` group.
+
+On a Mac the drive is listed by its model, and a disc you put in stays
+on your desktop in Finder while the machine reads it.
+</Aside>
+
 ## Swap discs from inside the machine
 
 Games that span several CDs ask for the next disc in the middle of an
-install. You can swap from the launcher or the *Disc* menu, or from inside the machine with
-the disc shelf tool that the guest tools install:
+install. You can swap from the launcher or *Machine* > **Disc**, or from
+inside the machine with the disc shelf tool that the guest tools install:
 
 - On Windows, run `CDSHELF`. With no arguments it opens a window that
   lists the shelf.
@@ -120,7 +153,7 @@ the disc shelf tool that the guest tools install:
 <Aside type="tip">
 On Windows 98, the guest tools can also put an *MS-DOS mode* shortcut on
 the desktop with the CD drive and the Sound Blaster set up, for DOS games
-that won't run in a DOS box. Choose it from the `SETUP` menu.
+that won't run in a DOS box. Tick it in SETUP's window.
 </Aside>
 
 ## Install a game

@@ -146,6 +146,19 @@ out of range) pays a helper plus a TB exit per occurrence. The
 slow-block array (96 entries, shared with doc 16's SSE path) limits a TB
 to 94 inlined x87 + SSE instructions; the rest fall back to helpers.
 
+A slow block sits after the TB's last `insn_start`, so the unwinder maps
+any host address in it to the TB's last instruction. A fault inside one
+(the store of `fst`/`fist` m to a page not present, which Windows 98
+maps on first touch) therefore resumed the guest at the TB's last
+instruction and skipped every one between: Age of Mythology: The Titans
+returned through its `fstps m32; add $4,%esp; ret` with ESP 4 short.
+Since patch 105 a block records its TB and its instruction's eip and
+`cc_op` in `env->x87s_unwind_*` after writing the shadows back, clears
+the record before its exit, and `x86_restore_state_to_opc()` takes the
+record instead of `data[]` when the TB matches. The `x87-slow-unwind`
+check (`tools/x87-slow-unwind.asm`) runs that fault on bare metal with
+paging.
+
 **Deliberate deviation.** A popped register keeps its previous
 `fpregs[]` content instead of the popped value. Materializing every
 popped slot would cost ~20 host instructions per `fstp`, and only a read

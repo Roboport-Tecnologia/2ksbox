@@ -1541,7 +1541,7 @@ fn convert(input: &Path, out_cue: &Path, wavs: &[PathBuf]) -> Result<(), String>
 }
 
 fn usage() -> i32 {
-    eprintln!("usage: discx selftest <outdir> | info <image> | scan <image> [first] [count] | subscan <image> [first] [count] | repair <image> <outdir> | dump <image> <what> [args] | convert <in.iso> <out.cue> [--audio a.wav ...] | audio <image> <track> <out.pcm> [--shuffled]");
+    eprintln!("usage: discx drives | selftest <outdir> | info <image> | scan <image> [first] [count] | subscan <image> [first] [count] | repair <image> <outdir> | dump <image> <what> [args] | convert <in.iso> <out.cue> [--audio a.wav ...] | audio <image> <track> <out.pcm> [--shuffled] | rip <disc> <out-stem> [retries]");
     2
 }
 
@@ -1882,6 +1882,14 @@ fn check_dirdisc(dir: &Path) -> Result<(), String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // The host's optical drives, one per line, as `hostcd:` takes them
+    // (`/dev/sr0`, `\\.\D:`, a macOS drive's model): the hostcd check's pick.
+    if args.get(1).map(String::as_str) == Some("drives") {
+        for d in libdisc::drive::list() {
+            println!("{}", d.path);
+        }
+        std::process::exit(0);
+    }
     if args.len() < 3 {
         std::process::exit(usage());
     }
@@ -1934,6 +1942,47 @@ fn main() {
                 }
             }
         }
+        // A disc (a host drive's, hostcd:...) dumped to CloneCD or an .iso
+        // (libdisc::rip, what 2ksbox-rip does), with a line per 10 %.
+        "rip" if args.len() >= 4 => match Disc::open(Path::new(&args[2])) {
+            Ok(d) => {
+                let retries = args.get(4).and_then(|r| r.parse().ok()).unwrap_or(2);
+                let t0 = std::time::Instant::now();
+                let mut last = 0;
+                let mut show = |p: &libdisc::rip::Progress| {
+                    let tenth = p.done as u64 * 10 / p.total.max(1) as u64;
+                    if tenth != last {
+                        last = tenth;
+                        eprintln!("{}%  {} of {} sectors, {} unreadable, {:.0} s", tenth * 10, p.done, p.total, p.unreadable, t0.elapsed().as_secs_f64());
+                    }
+                    true
+                };
+                match libdisc::rip::rip(&d, Path::new(&args[3]), retries, &mut show) {
+                    Ok(Some(r)) => {
+                        println!("image {}", r.image.display());
+                        println!("sectors {}  unreadable {}  subchannel {}  data {}  in {:.0} s", r.sectors, r.unreadable.len(),
+                            if r.subchannel_from_disc { "from the disc" } else { "synthesized" },
+                            if r.data_raw { "raw" } else { "cooked" }, t0.elapsed().as_secs_f64());
+                        if r.reread_fixed > 0 || !r.reread_kept.is_empty() {
+                            println!("re-read {} sectors whose EDC/ECC failed in a run; {} kept as read: {:?}", r.reread_fixed, r.reread_kept.len(), &r.reread_kept[..r.reread_kept.len().min(16)]);
+                        }
+                        if !r.unreadable.is_empty() {
+                            println!("unreadable LBAs {:?}", &r.unreadable[..r.unreadable.len().min(64)]);
+                        }
+                        0
+                    }
+                    Ok(None) => 1,
+                    Err(e) => {
+                        eprintln!("rip: {e}");
+                        1
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                1
+            }
+        },
         "subscan" => match Disc::open(Path::new(&args[2])) {
             Ok(d) => {
                 let first = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(0);

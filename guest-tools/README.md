@@ -98,13 +98,19 @@ pass-through"). It is the one file a user edits per title, so `SETUP
 
 ## SETUP.EXE
 
-A console program on purpose: it is the one interface Windows 98, XP and
-a rescue command prompt all have, and every step is scriptable. It
-installs from its own folder, so it works from the CD, a copy on disk or
-a share.
+A Windows program (since 2026-12-03; the console kept freezing on Win98,
+`setup.c`'s header). With no arguments it is a window: a checkbox per
+component, Install, the per-game copy (set, folder, Browse...) and the
+log, with the work on a worker thread and a restart prompt at the end.
+With arguments it does the same with no window, writing `SETUP.LOG` and,
+when the caller redirected it, stdout. A 9x batch file runs it as
+`START /W SETUP ...` and reads the log: COMMAND.COM neither waits for a
+Windows program nor redirects one. It installs from its own folder, so
+it works from the CD, a copy on disk or a share. Only USER's own
+controls, themed on XP and 7 through the manifest's Common Controls 6; it fits Win98's 640x480.
 
 ```
-SETUP                  a menu
+SETUP                  the window
 SETUP /ALL             every component this Windows can use
 SETUP /I <n> [<n>...]  those components
 SETUP /LIST            the component and file-set lists
@@ -122,10 +128,10 @@ number moves.
 | 1 | 1 | Display adapter driver | NT: `DRVINST.EXE` on `DRIVER\D3DPTVID.INF`; on 32-bit Windows 7 with `WDDM\` on the disc and the adapter's interrupt (`irq=on`: an IRQ in its allocated resources or, on a fresh install with no driver of ours yet, in its boot configuration or requirements) on `WDDM\D3DPTKMD.INF` instead, then DWM's `CompositionPolicy=2` in HKLM and HKCU for Aero (track M18 finding 11), each choice and its reason in the log. 9x: the four `DRIVER9X\` files into `WINDOWS\INF` (and the three binaries into `SYSTEM`), where PnP installs them on the next boot (doc 19 §16). Restart required |
 | 2 | 2 | The device mapper | 9x: `FXMEMMAP.VXD` into the system folder (left alone where 3dfx's driver put one, and never replaced by our older 1.2 with no card present); NT: `FXPTL.SYS` and the `MAPMEM` service, checked running afterwards |
 | 3 | 3 | Disc shelf tool | `CDSHELF.EXE` into `WINDOWS`, on both families' search path |
-| 4 | 4 | Test programs | `TESTS\` into `C:\2KSBOX`; off in the menu, on with `/ALL` |
+| 4 | 4 | Test programs | `TESTS\` into `C:\2KSBOX`; unticked in the window, on with `/ALL` |
 | 5 | | Sound Blaster 16 device names | only where a translation made an SB16 wave name too long for DirectX 9: a shorter one in the override `SB16.VXD` reads (doc 20 §5.3) |
 | 6 | | Voodoo 2 start-up guard | only with a 3dfx card. 3dfx's `Voodoo2` Run entry moves to `HKLM\SOFTWARE\2ksbox\Voodoo2` and `V2START.EXE` takes its place (doc 21 §11) |
-| 7 | | MS-DOS mode: CD-ROM drive + Sound Blaster | off in the menu and not part of `/ALL`. Copies `DOSMODE\UIDE.SYS` to `C:\2KSBOX` and writes "2ksbox MS-DOS mode.pif" on the desktop, whose own CONFIG.SYS and AUTOEXEC.BAT load the CD driver, MSCDEX and the Sound Blaster settings (`README-ISO.txt`) |
+| 7 | | MS-DOS mode: CD-ROM drive + Sound Blaster | unticked in the window and not part of `/ALL`. Copies `DOSMODE\UIDE.SYS` to `C:\2KSBOX` and writes "2ksbox MS-DOS mode.pif" on the desktop, whose own CONFIG.SYS and AUTOEXEC.BAT load the CD driver, MSCDEX and the Sound Blaster settings (`README-ISO.txt`) |
 
 **File sets** (`/GAME <n> <dir>`) are copied next to one game, never into
 the system folder. Each set is self-contained, so two stacks never share

@@ -93,15 +93,19 @@ desktop at any resolution, and the disc shelf inside Windows.
 3. Click **Insert** next to it. The disc goes into the machine's drive.
 
 4. In Windows, open the Run box (*Start* > *Run*) and type
-   `D:\SETUP.EXE /ALL`. Use your CD drive's letter if it isn't D:.
+   `D:\SETUP.EXE`. Use your CD drive's letter if it isn't D:.
 
-5. Restart Windows when it asks.
+5. SETUP's window lists what it can install on this Windows, with the
+   usual choices ticked. Click **Install**.
+
+6. Restart Windows when it asks.
 
 </Steps>
 
-`SETUP` on its own shows a menu where you pick what to install.
-`SETUP /LIST` lists what's on the disc, and the disc's `README.TXT`
-explains every folder.
+The window's log shows each step, and `C:\2KSBOX\SETUP.LOG` keeps it.
+For a batch file, `SETUP /ALL` installs everything with no window (on
+Windows 98, `START /W D:\SETUP.EXE /ALL` waits for it to finish). The
+disc's `README.TXT` explains every folder.
 
 On Windows 7, confirm the prompt about an unsigned driver with *Install
 this driver software anyway*. SETUP also turns on Aero.
@@ -158,8 +162,9 @@ Machines Folder…** and *About*. Right-click a machine for the same
 commands.
 
 On KDE Plasma, the launcher lists the machines as on Windows, with
-**New**, **Shelf**, **Shaders**, a **?** button for this manual and an
-**i** button for *About* on its toolbar instead of menus.
+**Start** and a **More** menu beside the selected one. The toolbar has
+**New**, **Shelf** and **Shaders**, and the menu button at its other end
+has *File*, *Machine* and *Help*.
 
 </TabItem>
 </Tabs>

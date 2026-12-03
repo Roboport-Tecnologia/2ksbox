@@ -1,6 +1,6 @@
 [package]
 name = "launcher-mitsuami"
-version = "1.2.0"
+version = "1.3.0"
 # mitsuami is edition 2024 and needs Rust 1.95; the root workspace's
 # `stable` toolchain is newer than both.
 edition = "2024"

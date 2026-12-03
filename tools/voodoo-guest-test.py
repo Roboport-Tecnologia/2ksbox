@@ -599,22 +599,30 @@ d3dpt_linear:
     call puthex32
     call putnl
 
-    ; and a hardware cursor shown on it, as a Windows desktop has: a 2x2
-    ; white sprite at 100,100. While the Voodoo has the monitor it must not
+    ; and a hardware cursor shown on it, as a Windows desktop has: Windows
+    ; 98's own arrow with the hourglass (IDC_APPSTARTING, hot spot 0,0)
+    ; pixel for pixel, at 100,100, since only Windows' own shapes hide
+    ; behind a flip chain (the adapter knows them by the player's
+    ; fingerprint). While the Voodoo has the monitor it must not
     ; be published as visible (patch 66), and after the hand-back it must be
-    push edi
+    pushad
     mov edi, [d3d_vram]
     add edi, D3D_CUR_AT
-    mov ecx, 4
+    mov si, cur_std
+    mov cx, 32 * 32
 .cur:
-    mov dword [fs:edi], 0FFFFFFFFh
+    xor ebx, ebx
+    mov bl, [si]
+    mov eax, [cur_lut + ebx * 4]
+    mov [fs:edi], eax
+    inc si
     add edi, 4
-    dec ecx
+    dec cx
     jnz .cur
-    pop edi
+    popad
     mov dword [fs:edi + D3D_CUR_ADDR], D3D_CUR_AT
-    mov dword [fs:edi + D3D_CUR_W], 2
-    mov dword [fs:edi + D3D_CUR_H], 2
+    mov dword [fs:edi + D3D_CUR_W], 32
+    mov dword [fs:edi + D3D_CUR_H], 32
     mov dword [fs:edi + D3D_CUR_DEFINE], 1
     mov dword [fs:edi + D3D_CUR_X], 100
     mov dword [fs:edi + D3D_CUR_Y], 100
@@ -638,6 +646,30 @@ d3dpt_linear:
     mov cx, 55
     call delay_ticks
     pop edi
+    ; a game's own pointer (a 2x2 white sprite), then its flips: it stays,
+    ; as over a card's hardware cursor (Age of Mythology draws no pointer
+    ; of its own and had none behind the old rule), and a mode set ends
+    ; that chain
+    push edi
+    mov edi, [d3d_vram]
+    add edi, D3D_CUR_AT
+    mov ecx, 4
+.cur2:
+    mov dword [fs:edi], 0FFFFFFFFh
+    add edi, 4
+    dec ecx
+    jnz .cur2
+    pop edi
+    mov dword [fs:edi + D3D_CUR_W], 2
+    mov dword [fs:edi + D3D_CUR_H], 2
+    mov dword [fs:edi + D3D_CUR_DEFINE], 1
+    push edi
+    mov dword [fs:edi + D3D_OFFSET], 800 * 600 * 4
+    mov cx, 18
+    call delay_ticks
+    pop edi
+    mov dword [fs:edi + D3D_OFFSET], 0
+    mov dword [fs:edi + D3D_ENABLE], 1
     ; back on the desktop's page: the host takes its linear-mode screendump
     ; now, not at ENABLE (page 2 above is not the green one)
     mov si, str_d3d_ready
@@ -1492,6 +1524,9 @@ str_done:     db "DONE", 10, 0
 str_d3dpt:    db "D3DPT ", 0
 str_d3d_enable: db "D3DPT ENABLE ", 0
 str_d3d_ready:  db "D3DPT READY", 0
+align 4
+cur_lut:        dd 0, 0FF000000h, 0FFFFFFFFh    ; transparent, black, white
+cur_std:        ;@APPSTARTING@
 str_fifo1:    db "FIFO1 RDPTR ", 0
 str_fifo1_swapped: db "FIFO1 SWAPPED", 10, 0
 str_fifo2:    db "FIFO2 RDPTR ", 0
@@ -1519,6 +1554,36 @@ str_td_swapped: db "TD SWAPPED", 10, 0
 str_st_before: db "ST BEFORE ", 0
 str_st_after: db "ST AFTER ", 0
 """
+
+# Windows 98's IDC_APPSTARTING as the adapter receives it from our 9x driver
+# (32x32, hot spot 0,0; `#` black, `o` white), read out of VRAM on
+# base98-br. Its fingerprint is in the adapter's table of Windows' own
+# shapes (fb_cursor_standard) and player-core's cursor_shape.rs (Progress).
+APPSTARTING = [
+    "#",
+    "##..........##########",
+    "#o#.........##oooooo##",
+    "#oo#........##########",
+    "#ooo#........#oooooo#",
+    "#oooo#.......#oooooo#",
+    "#ooooo#......#ooo#oo#",
+    "#oooooo#.....##o#oo##",
+    "#ooooooo#.....##oo##",
+    "#oooooooo#.....##o#",
+    "#ooooo#####...##oo##",
+    "#oo#oo#......##oooo##",
+    "#o#.#oo#.....#oo#ooo#",
+    "##..#oo#.....#o#o#oo#",
+    "#....#oo#....##o#o#o#",
+    ".....#oo#...##########",
+    "......#oo#..##oooooo##",
+    "......#oo#..##########",
+    ".......##",
+]
+_codes = [".#o".index(ch) for row in APPSTARTING for ch in row.ljust(32, ".")]
+_codes += [0] * (32 * 32 - len(_codes))
+ASM = ASM.replace(";@APPSTARTING@", "\n".join(
+    "                db " + ",".join(str(c) for c in _codes[i:i + 32]) for i in range(0, 32 * 32, 32)))
 
 
 def sh(*cmd, **kw):
@@ -2045,6 +2110,13 @@ def main():
             ok = False
         if "the flip chain is gone" not in open(qlog, "rb").read().decode("latin-1"):
             print("FAIL d3dpt-vga did not log the idle flip chain it gave the cursor back from")
+            ok = False
+        # Windows' own shape hid (the sequence above), the game's own stayed:
+        # its flips added no hide to that sequence, and the device says so
+        qt = open(qlog, "rb").read().decode("latin-1")
+        if "Windows' own cursor hides" not in qt or "the game's cursor stays" not in qt:
+            print("FAIL d3dpt-vga did not tell Windows' own shape (hidden) from the game's (kept) "
+                  "behind a flip chain")
             ok = False
         print("    cursor published: before %s, during %s, after %s" % (
             last["before"] or "-", last["during"] or "-", last["after"] or "-"))

@@ -57,7 +57,10 @@ below), `GUEST_ISO` (newest `guest-tools/out/guest-tools-3dfx-*.iso`),
 `D3D_GOLDEN_BUDGET` (1200), `WIN98_PAD_MACHINE` (`claude98`),
 `WIN98_DX9_MACHINE` (`base98-br`: the launcher machine the Win98 checks
 copy), `WIN7_ISO` (the `win7-aero` check's install disc; unset, it
-skips).
+skips), `WIN11_FRAMES_MACHINE` (the library's `win11`) and `W11_PASSWORD`
+(`win11-frames`), `HOSTCD` / `HOSTCD_REF` (`hostcd`), `GAME_INSTALLER`
+(`installer`), `D3DPT_WINE` (`exec-wine`'s Wine; the suite's Wine prefix
+is `build/wine-prefix` unless `D3DPT_WINEPREFIX` says otherwise).
 
 Writing a check for a Mac: never start a program through `env(1)`.
 `/usr/bin/env` is protected by System Integrity Protection, so it strips
@@ -161,6 +164,8 @@ What differs from Linux, so a failure there reads right:
 | `x87-fast` | patch 05's x87 fast path equals the real x87 (`tools/x87-fast-test.c`; x86 hosts only) |
 | `libdisc` | `discx selftest`: synthetic cue/bin, CCD, ISO; reads, EDC/ECC, Q synthesis, MMC responders (doc 17) |
 | `cdimage` | the `cdimage` block driver (patch 50) through QEMU's block layer |
+| `hostcd-sim` | the whole host-drive path on a simulated drive (`hostcd:sim:<image>`, no drive needed): the TOC, sectors and subchannel the drive commands bring back equal the selftest image's, the pregap after the data track is found, the unreadable sector fails through the drive; SeaBIOS finds the model; and QEMU's watch: the image renamed away opens the guest's tray with no medium, renamed back closes it on the disc |
+| `hostcd` | the disc in a host drive (`hostcd:`, M5h): libdisc's model from the drive's TOC, SeaBIOS's ATAPI probe finding it through the raw node; with `HOSTCD_REF=<dump>` the same layout and raw data sectors as the dump. Runs only with a disc in a drive (`HOSTCD=/dev/srN`, on macOS the drive's model; else the first of `discx drives` that has one) |
 | `cueaudio` | a cue sheet's audio tracks as FLAC, OGG and MP3 files (libdisc `audio.rs`, made with ffmpeg, skipped without it or without its `libvorbis` encoder, as on the Air): each track reads the same bytes in order and in a scrambled order (`discx audio --shuffled`), exactly as long as the PCM it was made from, FLAC the very samples and a mono file on both channels; `BINARY` and `WAVE` typed `.ogg`s are read by content; GOG's own cue form (CRLF, `.ogg` typed `MP3`, only `INDEX 0` per track) opens; a FLAC cut short (its header claiming the whole length) reads silence past the cut; a 22050 Hz file is refused naming 44100 |
 | `dirdisc` | a folder served as `isodir:` reads back identical through xorriso/bsdtar, qemu-img and SeaBIOS's ATAPI probe (M5g) |
 | `dirshelf`, `shelforder`, `drive` | a folder on the disc shelf and on the boot drive; the shelf is one list in one order; the shelf's one drive: Insert and Eject set the boot disc, and on a running machine (a paused QEMU here) also swap the tray, which the card reads back through `query-block`, a folder disc included; the player's Disc menu (`--disc-menu`): the drive's disc checked, a boot disc off the shelf listed first, and a disc picked there on the shelf and in the running tray |
@@ -174,6 +179,7 @@ What differs from Linux, so a failure there reads right:
 | `mitsuami` | the launcher's real window, driven through its probes (`LAUNCHER_SCREEN`, `LAUNCHER_SHOT`; on a private Broadway display on Linux, for a moment on the desktop on a Mac or Windows): the machine window draws, `create:xp:Probe box` submits a fresh form and the machine lands in the library, `invalid:xp` saves one with no name and its Name field is marked invalid, `play:` starts a machine whose disc image is missing and the launcher tells it with QEMU's reason (`stopped: Couldn't start … | Could not open …`; on Linux that player runs on a private headless sway through a `LAUNCHER_PLAYER_BIN` wrapper, since it can't draw on Broadway, and the step is skipped without sway), `firstrun:no` asks with the shared model's headline and writes the marker, About and the Licences window draw (needs a built `launcher-mitsuami`; Linux also `gtk4-broadwayd`); a new launcher asks for the machines folder before the shader offer (Use Default Folder kept; on a Mac, a sandboxed start keeps the scripted pick) |
 | `host-check` | `launcherx --host-check`: no Vulkan reported unavailable, software Vulkan warned not refused, loader and floor always named (ADR-013/018) |
 | `optimizations` | the form's emulation switches land on `-cpu` / `-accel tcg` and our QEMU accepts all fourteen flipped; an untouched machine emits nothing; `pinned-regs` never reaches the command line |
+| `drive-order` | a machine with a real drive and `host_drive_first`: the real drive the secondary channel's master and the shelf's drive the slave, the default order without it, and the machine details saying which is first (`launcherx --print-args`, `--machine-details`; no real drive needed) |
 | `pointer` | "Seamless mouse": Windows gets `-usb -device usb-tablet`, DOS neither; toggling removes/restores both |
 | `voodoo2` | the form's Voodoo 2 switch (doc 21) |
 | `extra-args` | "Extra QEMU arguments": quoting round-trips, an open quote is refused, a `-global` reaches `info qtree` |
@@ -209,7 +215,7 @@ What differs from Linux, so a failure there reads right:
 | `exec-wine` | the same test through the Wine executor; its frame must equal the in-process one. An autogen texture's 1x1 level may be either average of its halves: Wine's d3d9 on Apple's OpenGL mixes in linear light (0xbc where DXVK gives 0x7f; D3D9 leaves the filter to the driver) |
 | `exec-no-device` | the dp2 test with both Vulkan loader variables at a missing file, so DXVK's constructor throws out of `Direct3DCreate9`; it must end in the test's own exit 77, never a signal (DXVK patches 09 and 16, the executor's once-per-library rule) |
 | `crtcal` | `build/crtcal-render`: every calibration pattern's circle round on its tube |
-| `mode-sweep` | `player --mode-sweep`: the display path without a guest |
+| `mode-sweep` | `player-mitsuami --mode-sweep`: the display path without a guest |
 | `mode-sweep-border` | from the same run: the player's log must not say `clamp-to-border sampling: off although` the adapter has it (our device descriptor dropped `ADDRESS_MODE_CLAMP_TO_BORDER`, and curved presets smear the tube's edge) |
 | `player-mitsuami` | `tools/player-mitsuami-test.sh`: the mitsuami player (M22) on a private headless sway, the mode sweep through it, its test pattern read back off the compositor, a key reaching its surface; skipped unless `player-mitsuami` is built and sway, grim and wtype are there |
 | `d3dgame9-nat`, `d3dfeat9-nat` | the reference scene / feature test natively on DXVK, against the rig golden; the guest stage's oracle. `d3dfeat9-nat` also needs the occlusion query resolved (`0x00000000` with pixels). A harness that does not build fails as `d3d-native` |
@@ -217,11 +223,23 @@ What differs from Linux, so a failure there reads right:
 
 ### Guest-stage checks
 
-First the DOS batteries, each a FreeDOS floppy under our QEMU. They need
-nasm, mtools and the floppy (run `tools/x87-guest-test.py` once to fetch
-it) and skip without them. Then XP (Linux and Windows; KVM when `/dev/kvm`
-exists):
-`tools/xp-dx9-test.sh` makes a fresh overlay on `WINXP_IMG`, installs the
+In the order they run:
+
+1. Two boot images of ours, `x87-slow-unwind` and `expdown-limit` (nasm
+   and our QEMU only).
+2. The DOS batteries, each a FreeDOS floppy under our QEMU. They need
+   nasm, mtools and the floppy (run `tools/x87-guest-test.py` once to
+   fetch it) and skip without them, one SKIP per battery.
+3. `win11-boot-prompt` and `win11-frames`, the Mac's: each skips itself
+   elsewhere.
+4. XP, on Linux and Windows only (KVM when `/dev/kvm` exists):
+   `guest-cdimage` and `guest-dirdisc`, `xp-clock` (own boot), the
+   Direct3D boot below, then `pad-guest-xp` and `pad-guest-98` (own
+   boots, last because they are the newest).
+5. The three Win98 checks, then `win7-aero` (below the table).
+
+The XP Direct3D boot needs the executor and the host stage's native
+frames. `tools/xp-dx9-test.sh` makes a fresh overlay on `WINXP_IMG`, installs the
 display driver from the newest guest-tools ISO (`xp-driver-test.sh
 install`; kept in `build/test/xpdx9-cache` and installed again only when
 the image, the driver files the install takes (hashed without their PE
@@ -237,6 +255,8 @@ scene that left no frame on the scratch disk fails as `guest-G9`,
 
 | Check | What it proves |
 |---|---|
+| `x87-slow-unwind` | a fault inside an x87 slow block resumes at its own instruction (patch 105): `tools/x87-slow-unwind.asm` runs protected mode with paging, a page mapped by the #PF handler on its first touch, and an `fstp m32` whose slow block stores to it with two instructions after it in the TB. The guest must come back at the `fstp` (one fault, both instructions run, 1.0f stored, the stack empty), under `-cpu pentium3` and the control `x87-fast=off`; before patch 105 it came back at the TB's last instruction |
+| `expdown-limit` | an expand-down data segment's limit faults under TCG (patch 106): `tools/expdown-limit.asm` loads DS with Windows 9x's Win32 kind of segment (base 0, limit 0xffff) and wants #GP at 0 and 0xffff, none at 0x10000; `expand-down-limits=off` is the control, which must see no fault |
 | `x87-guest`, `rep-guest`, `smc-guest`, `sse-guest` | the DOS CPU batteries |
 | `atapi-guest`, `atapi-read-error`, `atapi-cueaudio` | the ATAPI battery, with injected EIO, and on the selftest disc with its audio as one `.ogg` (ffmpeg with `libvorbis`, else skipped, as on the Air) |
 | `midi-guest`, `pit-guest`, `vbe-palette` | music devices, the PIT, VBE 4F09h from a DOS guest |
@@ -256,11 +276,12 @@ scene that left no frame on the scratch disk fails as `guest-G9`,
 | `win98-cursors` | Win98's standard cursors recognised by their pixels, so the player shows the host's own (`tools/win98-cursor-test.sh`, in the player in a private headless sway, about 5 minutes) |
 | `win7-aero` | Windows 7 from its install disc to Aero (M18 finding 14), `tools/win7-aero-test.sh $WIN7_ISO`: a machine of the launcher's Windows 7 family, Windows setup unattended once (the base, kept in `build/win7-aero-test`), then on an overlay SETUP, one restart, and five verdicts: SETUP chose the WDDM driver, the kernel driver started, `dwm.exe` has `d3dptumd.dll` (through d3d10level9) or `d3dpt11.dll` (Direct3D 10.1, M25) loaded, saying which (`d3dptumd.dll` while Windows 7 rates the kernel driver WDDM 1.0), the pointer was never hidden by a page flip (DWM's flips, finding 16), D3DGAME9's frame under composition within budget of the native one. Skipped without `WIN7_ISO` (a 32-bit Windows 7 disc of the user's) or without `WDDM\` on the guest-tools ISO. The `dwm` verdict is flaky: on 2026-10-09 it failed 2 runs of 9 (the first runs after a rebuild, DWM dropping its device after a display re-initialisation a minute into the session, before the check's `tasklist`), with the kernel driver of before and after that day's changes alike; a rerun passes |
 
-The two Win98 checks run after the XP stage, on a raw copy of
+The three Win98 checks run after the XP stage, on a raw copy of
 `WIN98_DX9_MACHINE` kept in `build/test/w98.raw` (never the machine's
 disk; delete the copy, or `FRESH=1`, after a run was killed), and skip
-where that machine does not exist or Wine's tests are not built
-(`guest-tools/build-winetests.sh`). About 5 minutes together.
+where that machine does not exist; `win98-dx9` and `win98-winetest` also
+where Wine's tests are not built (`guest-tools/build-winetests.sh`).
+About 5 minutes for those two, 5 more for `win98-cursors`.
 `win7-aero` runs last.
 
 ## Driving a guest
@@ -342,6 +363,7 @@ another.
 | `tools/x87-fast-test.c` | host oracle for `x87-fast` (above) |
 | `tools/x87-guest-test.py` | a DOS x87 battery, identical with the fast paths on and off; `QEMU_TCG_OPTS=<switch>` runs this and the other DOS batteries under an accelerator switch; `x87-guest`. Its results (and `sse-guest`'s) are hashed in the guest, one FNV-1a per 1024 lines (`hashed()`): printing all of them through the 16550 was 23 to 26 MB a run and most of the check's time (157 s and 169 s on the PC, now 28 s and 25 s, 2026-10-22). When the two runs' hashes differ, both run again with the whole output (X87FULL / SSEFULL) and the differing lines are printed as before |
 | `tools/x87-fuzz-guest-test.py [seed] [files]` | random straight-line x87 sequences (150 per DOS `.COM`, 8 files by default) with the fast path on and off: the control, status and tag words, the registers not tagged empty and a 64-byte memory area after each, the first differing ones shrunk to the lines that matter (`SHRINK=n` how many). `STRICT=1` keeps the stack from under- or overflowing, the shrinker too (`depth_ok`). Every sequence starts from eight zeroed registers, so none sees what the one before left. What only a sequence shows: stack and tag tracking, a store read back, `fldcw` between modes inside a block. Found `fcomp m32/m64`'s double pop (patch 06, 2026-10-25, Vice City's freeze). Not in `test.sh`: 13 strict sequences of 3600 (seeds 1–3) differ where upstream softfloat, not the fast path, is off from the x87 (`fi* m32` and `frndint` at PC=24; doc 13, "Follow-ups") |
+| `TESTS\NULLPAGE.EXE` (`guest-tools/src/nullpage.c`) | on a Windows guest, whether a Win32 program's read and write at address 0 fault, and whether a trap flag set from the handler single-steps (32 steps), with a `popf` control: SecuROM 4's start. Windows 98 under TCG said no fault before patch 106; into `C:\2KSBOX\NULLPAGE.LOG`, `NULLPAGE DONE` last (`win98-game-test.sh STAGE=... UNTIL=`) |
 | `tools/x87-unwind-test.asm` | the x87 shadows are materialised on a fault's unwind (qemu-user, patch 06); run line in its header |
 | `tools/sse-guest-test.py` | every SSE/SSE2 float op over edge-value pairs, `sse-fast` on/off identical, plus the SSEBENCH ratio (patch 11, doc 16); `sse-guest` |
 | `tools/rep-guest-test.py` | 536 `rep movs`/`stos` cases, `rep-fast` on/off identical and equal to a Python model (patch 17); `rep-guest` |
@@ -364,7 +386,7 @@ another.
 |---|---|
 | `player-mitsuami/target/release/player-mitsuami --mode-sweep <dir>` | every mode through mode analysis, geometry and a real CRT preset: aspect, integer vertical scale, the preset's parameters, the scanline count counted in the frame; `PLAYER_MODE_PARAMS=0` the control; `mode-sweep` |
 | `tools/player-mitsuami-test.sh [out]` | the mitsuami player (`player-mitsuami/`, M22, built from its own directory) on a private headless sway (`WLR_BACKENDS=headless`), so nothing opens on the desktop: `--mode-sweep` through it (player-core's session driven from mitsuami's loop), the test pattern on its `GpuSurface` read back with `grim` (five or more bright colours across the window's middle row), and a `wtype` Windows key arriving as `MetaLeft` down and up (`PLAYER_INPUT_LOG`). The headless seat has no pointer, so nothing here clicks; a guest run's recipe is in `tracks/m22-mitsuami-player.md`; `player-mitsuami` |
-| `build/crtcal-render <dir>` (`tools/crtcal-render.c`) | doc 09's eight calibration patterns (`guest-tools/src/crtcal.h`) at every era mode, circles round; `crtcal`. `TESTS\CRTCAL.EXE` shows them on a real tube, `TESTS\TEXTCAL.COM` the 720×400 text-mode ones, `player --shader <preset> --calib <bmp\|dir>` renders them through a preset at 3200×2400 |
+| `build/crtcal-render <dir>` (`tools/crtcal-render.c`) | doc 09's eight calibration patterns (`guest-tools/src/crtcal.h`) at every era mode, circles round; `crtcal`. `TESTS\CRTCAL.EXE` shows them on a real tube, `TESTS\TEXTCAL.COM` the 720×400 text-mode ones, `player-mitsuami --shader <preset> --calib <bmp\|dir>` renders them through a preset at 3200×2400 |
 | `tools/vga-dirty-guest-test.py [13h\|vesa] [std\|cirrus]` | the display sees what the guest wrote to video memory, page by page (patch 28): polls screendumps throughout (an idle display hides lost dirty bits), stripes `rep stosw` against a byte loop (`FLIP=1`), and the guest reads back its writes (`VERIFY_BAD=`) to separate a lost store from a missed redraw; `--refill`. Two traps that look like a QEMU bug: `c6_to_8()` expands the 6-bit DAC by replicating the low bit (33 reads back 135, not 132), and the VBE window granularity is 64 KiB on std, 16 KiB on the Cirrus (read it from the mode-info block). `VBEPAL=1 … vesa` is the `vbe-palette` check: our VGA BIOS's 4F09h (`patches/seabios/`, `scripts/build-vgabios.sh`, `firmware/vgabios-*.bin`) |
 | `tools/xp-driver-test.sh <image> <mode>` | the XP display-driver loop headless (doc 15), on Windows 7 too (track M18: `MEM=2048`; `install` then runs DRVINST in an administrator's console opened from the Start menu's search box and clicks the unsigned-driver prompt, the family read from `ver` on COM1): `install`, `ddtest` (8/16/32 bpp + windowed), `modes`, `vesa` (the inbox VGA driver's VESA mode change with no driver of ours installed, the patch 44 regression of 2026-09-24; PASS/FAIL from the screendump), `d3d7` (frame diffed against `d3dpt-dp2-test`'s), `d3dgame8` (XP's own d3d8.dll on the DX8 DDI), `shtest`, `cktest`, `ebtest [-rgb]`, `gamma`, `probe <NAME>`, `probes` (all ten DX8 probes, one boot), `cubetest`, `d3dgame9` (D3DGAME9 through XP's own d3d9.dll, M16), `d3dfeat9` (D3DFEAT9 the same way, its frame and query / getter lines against the native run's byte for byte, M16), `caps` (DX8CAPS + DX9CAPS), `winetest` (Wine's suites, M16), `cmd '<line>'`, `bat <file>` (staged as `E:\RUN.BAT`: the Run box truncates; `UNTIL=word` waits for the batch to echo it to COM1). Knobs: `CPU=pentium3`, `GAME_ISO=`, `SHOTS=n`, `SHOT_KEYS="12:esc"`, `QEMU_EXTRA=`, `VGA=cirrus` (inbox-driver control), `DRIVER_ISO=` (another build's driver), `NO_EXEC=1`, `EXEC=wine`, `FBVER=N` (the adapter reports another register-set version), `KEEP=1` (leave the guest up), `NO_KVM=1`, `OUT=`. `install` puts DRVINST's lines on COM1 and screendumps every 20 s |
 | `tools/win98-driver-test.sh <image> [boot\|install]` | the 9x display driver (doc 19): installs the binaries, boots `d3dpt-vga`, reports the BARs, the driver's DEBUG-register lines, the screendump's colour count (≤ 16 = fell back to VGA) and the VGA text page read from VRAM, where a fatal exception writes itself (doc 19 §15); believe it over the screendump. `PROG=<exe>` starts a program through WIN.INI `run=` (`ddprobe.exe` exercises DirectDraw). `NAME_IN_INI=1` names the driver in SYSTEM.INI instead of letting PnP pick it ("does this build work", not "does it install"), `NO_EXEC=1`, `DDFLAGS=` (9x reads the high half), `SHOTS=`, `SETTLE=`, `BOOT_WAIT=`. Raw copy; the `test98` machine, not `~/vms/win98.qcow2` |
@@ -423,7 +445,7 @@ another.
 | Tool | Proves / runs |
 |---|---|
 | `TESTS\GLPROBE.EXE` | whose OpenGL a program gets: `GL_RENDERER` (`GDI Generic` is Microsoft's), a clear read back, 120 frames; `C:\GLPROBE.LOG` |
-| `tools/voodoo-guest-test.py` | the Voodoo 2 device with no 3dfx code (doc 21): a FreeDOS program finds `121a:0002`, runs the init sequence, LFB fill, swap; the command FIFO as Glide drives it (JMP, read-pointer reads; under `ramfifo=on` only the device's packet walk can draw the frames); the dither phase (one 4x4 tile, patch 64; `RECOMP=off` interpreter, `DITHER_SUB=off` must fail); the partial packet (the read pointer never passes what was written); the swapped pair and its wrap (doc 21 §13); the teardown (status idle after the FIFO is switched off mid-ring); the stranded client (`FIFO_OFF_REGS=on` the control, doc 21 §11). The host's screendumps are the verdict. `VGA=d3dpt` also checks the hand-back to our adapter and the hardware cursor hidden while the Voodoo has the monitor (patch 66). `voodoo-guest`, `-mmiofifo` (`RAMFIFO=off`), `-d3dpt`, `-undither` (`UNDITHER=on`: one flat (130,130,130)) |
+| `tools/voodoo-guest-test.py` | the Voodoo 2 device with no 3dfx code (doc 21): a FreeDOS program finds `121a:0002`, runs the init sequence, LFB fill, swap; the command FIFO as Glide drives it (JMP, read-pointer reads; under `ramfifo=on` only the device's packet walk can draw the frames); the dither phase (one 4x4 tile, patch 64; `RECOMP=off` interpreter, `DITHER_SUB=off` must fail); the partial packet (the read pointer never passes what was written); the swapped pair and its wrap (doc 21 §13); the teardown (status idle after the FIFO is switched off mid-ring); the stranded client (`FIFO_OFF_REGS=on` the control, doc 21 §11). The host's screendumps are the verdict. `VGA=d3dpt` also checks the hand-back to our adapter, the hardware cursor hidden while the Voodoo has the monitor (patch 66), and the adapter's flip rule: Windows 98's own `IDC_APPSTARTING` (its pixels in the program) hidden by a flip chain and shown again by a mode set or an idle chain on the desktop's page, a game's own shape kept over its flips. `voodoo-guest`, `-mmiofifo` (`RAMFIFO=off`), `-d3dpt`, `-undither` (`UNDITHER=on`: one flat (130,130,130)) |
 
 ## CD-ROM
 
@@ -431,7 +453,7 @@ another.
 |---|---|
 | `target/release/discx` | the CD model (doc 17): `selftest <dir>` (`libdisc`), `info`/`dump`, `scan` (L-EC per sector, failures split into read-anyway / repaired / unreadable; a protection band must be all unreadable), `repair <image> <out>` (the negative-control copy), `subscan`, `convert`, `export`, `mktree` |
 | `tools/cdprobe.asm` | `CDPROBE.COM`: what a DOS CD driver answers through MSCDEX (drive count, drive check, the IOCTL INPUT subfunctions), for any DOS; build line in its header |
-| `tools/atapi-guest-test.py` | DOS drives the ATAPI drive by PIO on a cdimage disc (patch 51): replies identical to `discx dump`, MODE SENSE 2A's medium type (03h on the mixed disc, patch 56), sense, audio positions, both stops (after a stop the head stays where playback ended, patch 54); the audio status prints in *decimal* (`21` is `0x15`, play completed); the shelf (patch 52) with `CDSHELF.COM`, the boot disc listed as in the drive before any LOAD. `ATAPI_READ_ERROR=1` (Linux, `tools/read-error-inject.c`) makes audio sectors fail with EIO and play must continue as silence (patch 55); `ATAPI_AUDIO=ogg|flac|mp3` runs the battery with the disc's audio tracks in one compressed file under a cue sheet typing it WAVE, as GOG's are (libdisc `audio.rs`); `atapi-guest`, `atapi-read-error`, `atapi-cueaudio` |
+| `tools/atapi-guest-test.py` | DOS drives the ATAPI drive by PIO on a cdimage disc (patch 51): replies identical to `discx dump`, MODE SENSE 2A's medium type (03h on the mixed disc, patch 56), sense, audio positions, both stops (after a stop the head stays where playback ended, patch 54), a SEEK to data during a play leaving it playing and one into the audio stopping it (M5h); MODE SELECT(6) setting a 2352-byte block, the READ(10) at it equal to READ CD 0xF8's sector, and 2048 back (patch 107); the audio status prints in *decimal* (`21` is `0x15`, play completed); the shelf (patch 52) with `CDSHELF.COM`, the boot disc listed as in the drive before any LOAD. `ATAPI_READ_ERROR=1` (Linux, `tools/read-error-inject.c`) makes audio sectors fail with EIO and play must continue as silence (patch 55); `ATAPI_AUDIO=ogg|flac|mp3` runs the battery with the disc's audio tracks in one compressed file under a cue sheet typing it WAVE, as GOG's are (libdisc `audio.rs`); `atapi-guest`, `atapi-read-error`, `atapi-cueaudio` |
 | `tools/cd-rate-guest-test.py [image]` | what the guest reads does not depend on how fast it asks: PIO and bus-master DMA, several request sizes, byte-count limits and paces, checksummed against the host; `.iso` vs `.cue` is the driver A/B; `SCAN=1`. The guest must set PCI bus-master enable itself or DMA "succeeds" and writes nothing |
 | `tools/xp-cdimage-test.sh <image> <disc> <ref>` | XP copies a whole disc (`.cue/.ccd/.mds/.iso` or `isodir:<dir>`) through cdrom.sys and every file matches; `CDTEST=` also plays track 2 through MCI into the drive's wav. Runs on macOS (mtools). `guest-cdimage`, `guest-dirdisc` |
 | `tools/xp-clock-test.sh <image> <guest-tools.iso>` | XP's clock against its performance counter and DirectSound's play cursor: DSCLOCK for 20 s on an overlay, an AC'97 on the `none` backend, the batch and the disc found by drive letter; PASS/FAIL from its log. `ACCEL_ARGS="-accel whpx"` for WHPX, `QEMU_HIRES_WAIT=0` the A/B (patch 102 on Windows, 103 on a Mac), `SECS=`. `xp-clock` |
@@ -439,6 +461,7 @@ another.
 | `tools/cdaudio-guest-test.sh <image> [win98\|xp]` | CD-DA through the guest's MCI with `CDIMAGE_TRACE=1`, printing the commands each family sends (Win9x stops with a SEEK, doc 17 §5.4); the drive and the wav are the verdict, not MCI's `status mode`. `PLAY=`, `DISC=`, `WAIT_SECS=` |
 | `tools/cdshelf-guest-test.sh <image> [xp\|win98]` | `CDSHELF.EXE` in Windows: the machine boots with the ISO in the drive and the first listing must say so; then load it and read it with `dir`/`type`, refuse a missing disc, eject; SWAPTEST swaps in one step. The verbs' stdout goes to COM1, which XP's `cmd` passes; no `win98` pass recorded |
 | `TESTS\CDTEST.EXE` | CD audio through MCI: tracks, play, positions while playing / paused / resumed |
+| `GAMEFIX\GAMEFIX.EXE` | per-game fixes for installed games (a game's own data file that makes it accept our machine; Age of Mythology's card list entry for `1234:3d00`), from `GAMEFIX\FIXES.INI` beside it; `GAMEFIX /LIST`, `/APPLY <id>\|ALL`, `/UNDO <id>\|ALL`; log `C:\2KSBOX\GAMEFIX.LOG`. Checked on Windows 98 (`GUEST_CMD='start /w D:\GAMEFIX\GAMEFIX.EXE /APPLY ALL' CDS=<guest-tools.iso> PULL='2KSBOX\GAMEFIX.LOG' tools/win98-game-test.sh <image with AoM> gamefix`, then `/UNDO ALL`) and in XP's window (2026-11-30) |
 | `CDSHELF\CDSHELF.EXE` / `.COM` | the disc shelf from inside the guest (doc 07); `CDSHELF LIST`, `CDSHELF <n>`, `CDSHELF E`; log `C:\2KSBOX\CDSHELF.LOG` |
 
 ## Audio and music
@@ -469,7 +492,7 @@ another.
 | Tool | Proves / runs |
 |---|---|
 | `launcher-capi/examples/smoke.c` | a C front end over the same models: a DOS machine's defaults, what the family picker does to fields under it, the shelf, the library, the profile editor, on a scratch library; `capi` |
-| `SETUP.EXE` (ISO root) | the guest-tools installer (`guest-tools/README.md`); `SETUP /ALL`, `/LIST`, `/I <n>`, `/GAME <n> <dir>`; writes `SETUP.LOG` |
+| `SETUP.EXE` (ISO root) | the guest-tools installer (`guest-tools/README.md`): a window with no arguments; `SETUP /ALL`, `/LIST`, `/I <n>`, `/GAME <n> <dir>` with none; writes `SETUP.LOG`. A Windows program, so a 9x batch runs it with `START /W` and reads the log (`setup-guest-test.sh` types it to COM1) |
 | `tools/setup-guest-test.sh <image> [xp\|win98]` | SETUP in a real guest on both families: `/LIST`, `/ALL`, `/GAME 3`, `/GAME 2`, `/GAME 1` (retired: says so, copies nothing), then Windows' own `dir` (and `net start MAPMEM` on NT) over COM1, because the exit code is not evidence. XP on `d3dpt-vga` (`d3dptvid: adapter found`); Win98 on cirrus checks the four INF files, and the second `/ALL` must stage the driver files with `WININIT.INI` renames. `REBOOT=1` adds `/REBOOT` (a second SeaBIOS banner; on Win98 the staged copies gone). `VOODOO=1` plants markers under 3dfx's Glide names that must survive and a `Voodoo2` Run entry that must move to our key. On Win98 `/I 7` (MS-DOS mode) runs twice: the driver copied and the desktop PIF written both times, and Windows' own `dir` finds the PIF. `NO_NET=1`/`NO_USB=1` for images installed without them; `ISO=` tests another guest-tools ISO than the newest in `guest-tools/out`, such as the Flatpak's (`share/2ksbox/guest-tools` in its installed files) |
 | `scripts/package-linux.sh` | stages the relocatable prefix and asks the staged launcher (`--paths`, its GTK 4 through `ldd`, and its window through `LAUNCHER_SHOT` on a private Broadway display), player (`--companions`, `ldd`), `qemu-img` and the AppStream/desktop files whether everything resolves inside it; `package` |
 | `scripts/package-macos.sh` | the app: the dylib closure rewritten to `@rpath`, then every image the loader touches under `DYLD_PRINT_LIBRARIES=1` must be inside the app, for the player and for the launcher drawing its window (`LAUNCHER_SHOT`; AppKit, nothing deployed); `LSMinimumSystemVersion` measured, and every Mach-O's architecture checked; on Apple Silicon a Windows 11 on Arm machine made by the staged launcher runs its firmware under HVF in the staged aarch64 player (the hypervisor entitlement, our EDK2, the drivers disc); `package` on a Mac (`docs/build-macos.md` "The app"). `--x86_64` is the Intel app from `scripts/build.sh --x86_64`, checked the same way under Rosetta; `package-x86_64` |

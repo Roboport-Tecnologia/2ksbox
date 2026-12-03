@@ -125,6 +125,8 @@ struct D3dptVgaState {
     uint32_t cur_defines, cur_moves;
     bool cur_shown;             /* the visibility last published */
     bool cur_flip_hidden;       /* a flip chain has the screen: see fb_cursor_move */
+    bool cur_standard;          /* the shape is one of Windows' own: see fb_cursor_standard */
+    uint32_t cur_chain_logs;    /* defines / enables logged behind flip chains */
     uint32_t cur_flags;         /* CURSOR_FLAGS (v8): CURSOR_OWNED turns the flip hiding off */
     uint32_t cur_flip_desktop;  /* the scanout offset before the chain's first flip */
     QEMUTimer *cur_flip_timer;  /* no flip for D3DPT_FB_FLIP_IDLE_MS: see fb_cursor_flip_idle */
@@ -1683,9 +1685,53 @@ static void fb_cursor_clear(D3dptVgaState *s)
     cursor_unref(c);
 }
 
+/*
+ * Whether a shape is one of Windows 98's standard cursors (IDC_*), by the
+ * player's fingerprint: FNV-1a over width, height, hot spot and the ARGB
+ * pixels as little-endian words (`CursorImage::hash`; the table is the
+ * Windows 98 half of player-core/src/cursor_shape.rs, measured with
+ * CURSORS.EXE). Only those hide behind a flip chain (fb_cursor_move): the
+ * arrow Windows left on the screen when a game took it. A game's own shape
+ * stays, as over a card's hardware cursor (Age of Mythology draws no
+ * pointer and had none). XP's standard pointers never reach the sprite
+ * (GDI draws them), so on XP nothing here matches.
+ */
+static bool fb_cursor_standard(uint32_t w, uint32_t h, uint32_t hx, uint32_t hy,
+                               const uint32_t *argb, uint64_t *hash)
+{
+    static const uint64_t known[] = {
+        0x984da16fa6dcbd68ull, 0xb59729596b28259aull, 0xb1879b419d698715ull,
+        0x97f2cfff4e34f633ull, 0x2e53d702cf678678ull, 0x214be6562e124f78ull,
+        0x312a97dcd6f1f878ull, 0x4d5a4f2bd4bde2d2ull, 0x7b54855c36c46b33ull,
+        0x62b7c0cf5ba10c7dull, 0xc6a8e15fb1578addull, 0x1cb5254f45e72939ull,
+        0x591ff902d1656cffull,
+    };
+    const uint32_t head[4] = { w, h, hx, hy };
+    uint64_t f = 0xcbf29ce484222325ull;
+    size_t i, n = (size_t)w * h;
+    int b;
+
+    for (i = 0; i < 4 + n; i++) {
+        uint32_t v = i < 4 ? head[i] : argb[i - 4];
+        for (b = 0; b < 4; b++) {
+            f = (f ^ ((v >> (8 * b)) & 0xff)) * 0x100000001b3ull;
+        }
+    }
+    *hash = f;
+    for (i = 0; i < ARRAY_SIZE(known); i++) {
+        if (known[i] == f) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void fb_cursor_move(D3dptVgaState *s);
+
 static void fb_cursor_define(D3dptVgaState *s, bool on)
 {
     QEMUCursor *c;
+    uint64_t hash;
     uint32_t w = s->cur_w, h = s->cur_h;
     uint64_t bytes = (uint64_t)w * h * 4;
 
@@ -1704,11 +1750,20 @@ static void fb_cursor_define(D3dptVgaState *s, bool on)
     memcpy(c->data, memory_region_get_ram_ptr(&s->vga.vram) + s->cur_addr, bytes);
     c->hot_x = s->cur_hot_x;
     c->hot_y = s->cur_hot_y;
+    s->cur_standard = fb_cursor_standard(w, h, c->hot_x, c->hot_y, c->data, &hash);
     qemu_console_set_cursor(s->vga.con, c);
     cursor_unref(c);
     s->cur_defined = true;
     if (s->cur_defines++ < 4) {
-        info_report("d3dpt-vga: cursor %ux%u hot %u,%u defined", w, h, s->cur_hot_x, s->cur_hot_y);
+        info_report("d3dpt-vga: cursor %ux%u hot %u,%u at %u defined%s hash %016" PRIx64, w, h,
+                    s->cur_hot_x, s->cur_hot_y, s->cur_addr, s->cur_standard ? " (a standard one)" : "", hash);
+    }
+    if (s->cur_flip_hidden) {
+        if (s->cur_chain_logs++ < 32) {
+            info_report("d3dpt-vga: cursor %ux%u hot %u,%u defined behind a flip chain%s", w, h,
+                        s->cur_hot_x, s->cur_hot_y, s->cur_standard ? " (a standard one)" : "");
+        }
+        fb_cursor_move(s);      /* a new shape behind a flip chain: shown or not by its kind */
     }
 }
 
@@ -1721,6 +1776,9 @@ static void fb_cursor_define(D3dptVgaState *s, bool on)
  * it, so a page-flipping game draws its own), and this device's sprite
  * put Windows' arrow beside Moto Racer's in its menus. No
  * guest driver learns of exclusive mode on 9x, so the flip is the signal.
+ * Only Windows' own shapes hide (fb_cursor_standard): a game that wants
+ * the system pointer over its frames sets a shape of its own, and Age of
+ * Mythology, which draws none, had no pointer at all on 98 or XP.
  *
  * A VGA screen has no hardware cursor. While ENABLE is off (a full-screen
  * DOS box, a blue screen, the moments of a mode switch) the sprite stays
@@ -1738,8 +1796,6 @@ static void fb_cursor_define(D3dptVgaState *s, bool on)
  * time, so a slow TCG frame or a paused VM does not count; long enough that
  * a game at a few frames a second keeps the sprite hidden. */
 #define D3DPT_FB_FLIP_IDLE_MS 2000
-
-static void fb_cursor_move(D3dptVgaState *s);
 
 /* The other way a flip chain gives the screen back: it stops flipping, on
  * the page the desktop was on before its first flip, which is where
@@ -1769,7 +1825,7 @@ static void fb_cursor_flip_idle(void *opaque)
 
 static void fb_cursor_move(D3dptVgaState *s)
 {
-    bool on = s->cur_on && s->r_enable && !s->cur_flip_hidden;
+    bool on = s->cur_on && s->r_enable && !(s->cur_flip_hidden && s->cur_standard);
 
     /* the first moves, and then every show / hide: a pointer that should
      * not be on the screen (a game drawing its own) is a question of when
@@ -2098,7 +2154,8 @@ static void d3dpt_vga_regs_write(void *opaque, hwaddr addr, uint64_t val,
                     s->cur_flip_desktop = s->r_offset;  /* the page GDI was on */
                     if (s->cur_flip_idles < 64) {
                         info_report("d3dpt-vga: page flip from offset %u: a flip chain has the screen, "
-                                    "the cursor hides", s->r_offset);
+                                    "%s", s->r_offset, s->cur_standard ?
+                                    "Windows' own cursor hides" : "the game's cursor stays");
                     }
                     s->r_offset = val;
                     if (s->cur_defined && s->cur_on) {
@@ -2176,6 +2233,10 @@ static void d3dpt_vga_regs_write(void *opaque, hwaddr addr, uint64_t val,
         fb_cursor_move(s);
         break;
     case D3DPT_FB_REG_CURSOR_ENABLE:
+        if (s->cur_flip_hidden && s->cur_on != (val != 0) && s->cur_chain_logs++ < 32) {
+            info_report("d3dpt-vga: cursor %s by the guest behind a flip chain",
+                        val ? "enabled" : "disabled");
+        }
         s->cur_on = val != 0;
         fb_cursor_move(s);
         break;

@@ -3,8 +3,9 @@ title: Keys and the player window
 description: Keyboard shortcuts, the mouse, screenshots and closing a machine.
 ---
 
-Each machine runs in its own player window. On macOS, Ctrl+Alt in the
-tables below is ⌥⌘ (Option+Command).
+Each machine runs in its own player window. It opens where you left it,
+at the same size. On macOS, Ctrl+Alt in the tables below is ⌥⌘
+(Option+Command).
 
 ## The machine
 
@@ -21,7 +22,7 @@ The *Machine* menu also has **Reset** and **Power Button**. The power
 button asks Windows to shut down, as on a real PC. It's the clean way to
 turn a machine off.
 
-The *Disc* menu swaps the disc in the machine's CD drive. See
+*Machine* > **Disc** swaps the disc in the machine's CD drive. See
 [Discs and the disc shelf](../discs/).
 
 ## The view

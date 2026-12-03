@@ -1,0 +1,157 @@
+MODE SELECT(6), and a 2352-byte block for READ(10)/(12).
+
+ATAPI needs only MODE SELECT(10), and XP's ATAPI driver turns a 6-byte
+command into it, but Windows 98 passes MODE SELECT(6) to the drive
+unchanged, and the drives of the time took it. SecuROM's Windows 9x
+probe sends one (with a block descriptor asking for 2352-byte blocks),
+reads a sector with READ(10), and sets 2048 back; refused as an invalid
+opcode, it left the drive. Now the 6-byte command takes the same
+parameter list behind a 4-byte header (atapi_mode6), and a block
+descriptor's length of 2048 or 2352 becomes READ(10)/(12)'s block
+(atapi_block_len): at 2352 they return whole sectors, through the disc
+model's READ CD 0xF8 path. A reset or a disc change sets 2048 back.
+Other lengths are logged and not taken. Test: the atapi-guest battery's
+MODE SELECT(6) cases (the raw read compared with READ CD's).
+
+diff --git a/hw/ide/atapi.c b/hw/ide/atapi.c
+index 0086aa6..33c1b35 100644
+--- a/hw/ide/atapi.c
++++ b/hw/ide/atapi.c
+@@ -468,6 +468,7 @@ void ide_atapi_medium_changed(IDEState *s)
+     }
+     s->atapi_audio_frame_len = 0;
+     s->atapi_audio_status = 0x15;
++    s->atapi_block_len = 0;         /* patch 107: a new disc reads 2048-byte blocks */
+     s->atapi_last_lba = 0;
+     s->atapi_play_lba = 0;
+     s->atapi_play_end = 0;
+@@ -1860,11 +1861,12 @@ static void cmd_read(IDEState *s, uint8_t* buf)
+         }
+         s->atapi_disc_read = true;
+         s->atapi_rc_type = 0;
+-        s->atapi_rc_b9 = 0x10;
++        /* user data, or the whole sector at a 2352-byte block (patch 107) */
++        s->atapi_rc_b9 = s->atapi_block_len == 2352 ? 0xf8 : 0x10;
+         s->atapi_rc_b10 = 0;
+     }
+ #endif
+-    ide_atapi_cmd_read(s, lba, nb_sectors, 2048);
++    ide_atapi_cmd_read(s, lba, nb_sectors, s->atapi_block_len == 2352 ? 2352 : 2048);
+ }
+ 
+ /* READ CD (BE) and READ CD MSF (B9) share bytes 1, 9 and 10 */
+@@ -2366,19 +2368,45 @@ static void cmd_pause_resume(IDEState *s, uint8_t *buf)
+     ide_atapi_cmd_ok(s);
+ }
+ 
+-/* the parameter list of MODE SELECT(10) has arrived in io_buffer */
++/*
++ * The parameter list of MODE SELECT has arrived in io_buffer: after the
++ * 10-byte command an 8-byte header, after the 6-byte one (patch 107) a
++ * 4-byte header, then the block descriptors and the pages either way.
++ */
+ static void atapi_mode_select_apply(IDEState *s)
+ {
+     uint8_t *buf = s->io_buffer;
+     int len = s->packet_transfer_size;
++    int hdr = s->atapi_mode6 ? 4 : 8;
+     int bdl, off;
+ 
+-    if (len < 8) {
++    if (len < hdr) {
+         ide_atapi_cmd_error(s, ILLEGAL_REQUEST, 0x1a); /* parameter list length error */
+         return;
+     }
+-    bdl = lduw_be_p(buf + 6);
+-    off = 8 + bdl;
++    bdl = s->atapi_mode6 ? buf[3] : lduw_be_p(buf + 6);
++    if (bdl >= 8 && hdr + 8 <= len) {
++        /*
++         * A block descriptor: density code and block length. 2048 and
++         * 2352 are what drives of the time took: at 2352 READ(10) and
++         * READ(12) return whole sectors (sync, header, user data, EDC/ECC)
++         * until the length is set back. SecuROM's 9x check reads one sector
++         * that way between two MODE SELECT(6). Any other length is kept at
++         * what it was, and said.
++         */
++        uint32_t blen = ldl_be_p(buf + hdr + 4) & 0xffffff;
++        bool ok = blen == 2048 || blen == 2352;
++
++        if (ok) {
++            s->atapi_block_len = blen;
++        }
++        if (s->atapi_mode6_logs++ < 8) {
++            info_report("atapi: MODE SELECT(%d) block descriptor: density 0x%02x, "
++                        "block length %u%s", s->atapi_mode6 ? 6 : 10, buf[hdr],
++                        blen, ok || !blen ? "" : " (not taken)");
++        }
++    }
++    off = hdr + bdl;
+     while (off + 2 <= len) {
+         int code = buf[off] & 0x3f;
+         int plen = buf[off + 1];
+@@ -2418,10 +2446,29 @@ static void atapi_mode_select_dma_cb(void *opaque, int ret)
+     ide_set_inactive(s, false);
+ }
+ 
++static void mode_select_start(IDEState *s, int len);
++
+ static void cmd_mode_select(IDEState *s, uint8_t *buf)
+ {
+-    int len = lduw_be_p(buf + 7);
++    s->atapi_mode6 = false;
++    mode_select_start(s, lduw_be_p(buf + 7));
++}
++
++/*
++ * MODE SELECT(6) (patch 107). ATAPI needs only the 10-byte form, and XP's
++ * ATAPI driver turns a 6-byte one into it, but Windows 98 passes the
++ * 6-byte command to the drive unchanged, and the drives of the time took
++ * it. SecuROM's Windows 9x check sends one; refused (invalid opcode), it
++ * gave up on the drive and said "No disc inserted".
++ */
++static void cmd_mode_select6(IDEState *s, uint8_t *buf)
++{
++    s->atapi_mode6 = true;
++    mode_select_start(s, buf[4]);
++}
+ 
++static void mode_select_start(IDEState *s, int len)
++{
+     if (len == 0) {
+         ide_atapi_cmd_ok(s);
+         return;
+@@ -2788,6 +2835,7 @@ static const struct AtapiCmd {
+     [ 0x48 ] = { cmd_play_audio_track_index,        CHECK_READY | NONDATA },
+     [ 0x4b ] = { cmd_pause_resume,                  CHECK_READY | NONDATA },
+     [ 0x4e ] = { cmd_stop_play_scan,                CHECK_READY | NONDATA },
++    [ 0x15 ] = { cmd_mode_select6, /* (6) */        CONDDATA },
+     [ 0x55 ] = { cmd_mode_select, /* (10) */        CONDDATA },
+     [ 0x46 ] = { cmd_get_configuration,             ALLOW_UA },
+     [ 0x4a ] = { cmd_get_event_status_notification, ALLOW_UA },
+diff --git a/hw/ide/core.c b/hw/ide/core.c
+index a4788e3..2fdcceb 100644
+--- a/hw/ide/core.c
++++ b/hw/ide/core.c
+@@ -1368,6 +1368,7 @@ static void ide_reset(IDEState *s)
+         s->mult_sectors = 0;
+     else
+         s->mult_sectors = MAX_MULT_SECTORS;
++    s->atapi_block_len = 0;     /* 2ksbox (patch 107): a reset reads 2048-byte blocks */
+     /* ide regs */
+     s->feature = 0;
+     s->error = 0;
+diff --git a/include/hw/ide/ide-dev.h b/include/hw/ide/ide-dev.h
+index f7bdd67..67d20d7 100644
+--- a/include/hw/ide/ide-dev.h
++++ b/include/hw/ide/ide-dev.h
+@@ -160,6 +160,9 @@ struct IDEState {
+     uint32_t atapi_play_lba, atapi_play_end, atapi_play_start_lba;
+     int64_t atapi_play_start_ns;
+     uint8_t atapi_audio_port[4], atapi_audio_vol[4];
++    bool atapi_mode6;               /* 2ksbox (patch 107): the MODE SELECT under way is the 6-byte one */
++    uint32_t atapi_mode6_logs;      /* its block descriptors logged */
++    uint16_t atapi_block_len;       /* patch 107: READ(10)/(12)'s block, 2048 or 2352 (0 = 2048) */
+     QEMUTimer *atapi_play_timer;
+     AudioBackend *atapi_be;         /* the ide-cd device's, when audiodev= is set */
+     SWVoiceOut *atapi_voice;        /* 44100 Hz stereo S16, opened at realize */

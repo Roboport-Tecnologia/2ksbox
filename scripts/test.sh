@@ -419,8 +419,97 @@ dirdisc_check() { # a host directory served as a disc, read back by someone else
   return $rc
 }
 
-atapi_disc_packets() { # disc, log -> packets the cdimage disc path saw while SeaBIOS probed the drive
-  local disc="$1" out="$2" pid i
+hostcd_check() { # the disc in a host's drive (M5h): the model, the dump it should match, SeaBIOS probing it
+  local dev="$1" rc=0 l
+  $DISCX info "hostcd:$dev" >"$OUT/hostcd-info.txt" 2>&1 || { echo "discx could not open the disc in $dev"; cat "$OUT/hostcd-info.txt"; return 1; }
+  grep -q "^  track 01 " "$OUT/hostcd-info.txt" || { echo "no track 1 in the drive's model"; return 1; }
+  if [ -n "${HOSTCD_REF:-}" ]; then
+    # same layout (the pregap search included), same data sectors
+    $DISCX info "$HOSTCD_REF" >"$OUT/hostcd-ref.txt" 2>&1 || { echo "discx could not open $HOSTCD_REF"; return 1; }
+    diff <(grep -v "^    extent" "$OUT/hostcd-info.txt") <(grep -v "^    extent" "$OUT/hostcd-ref.txt") >"$OUT/hostcd-layout.diff" \
+      || { echo "the drive's layout differs from $HOSTCD_REF:"; cat "$OUT/hostcd-layout.diff"; rc=1; }
+    for l in 0 16 17 1000 5000; do
+      [ "$($DISCX dump "hostcd:$dev" readraw $l | md5sum)" = "$($DISCX dump "$HOSTCD_REF" readraw $l | md5sum)" ] \
+        || { echo "raw sector $l differs from $HOSTCD_REF"; rc=1; }
+    done
+  fi
+  if [ -x $QSYS ]; then
+    local n
+    # 30 s, not 10: QEMU opens the disc before the machine starts, and a
+    # drive that has spun down takes seconds to read its TOC and pregaps
+    n="$(atapi_disc_packets "hostcd:$dev" "$OUT/hostcd-probe.log" 120)"
+    [ "${n:-0}" -gt 0 ] || { echo "the drive saw no disc model for hostcd:$dev (cdimage_disc found nothing)"; rc=1; }
+  fi
+  return $rc
+}
+
+hostcd_sim_check() { # the whole hostcd path on a simulated drive (no real one needed): model, probe, swaps
+  local d="$OUT/hostcd-sim" rc=0 w
+  rm -rf "$d"; mkdir -p "$d"
+  cp "$OUT/disc/lec.cue" "$OUT/disc/lec.bin" "$d/" || { echo "no selftest disc to simulate"; return 1; }
+  local img="$d/lec.cue" sim="hostcd:sim:$d/lec.cue"
+  # the model: the TOC, sectors and subchannel the drive commands bring back
+  # are the image's; the pregap after the data track is found, and the
+  # unreadable sector fails through the drive as on a real one
+  for w in "toc 0" "toc 1" "toc 2" "readraw 16" "readraw 2500" "readcooked 1010" "subq 2200" "discinfo"; do
+    # shellcheck disable=SC2086
+    [ "$($DISCX dump "$img" $w 2>&1 | md5sum)" = "$($DISCX dump "$sim" $w 2>&1 | md5sum)" ] || { echo "$w differs from the image's"; rc=1; }
+  done
+  $DISCX info "$sim" | grep -q "^  track 02 audio .*indices 00@2000 01@2150" || { echo "the pregap of track 2 was not found"; $DISCX info "$sim"; rc=1; }
+  $DISCX dump "$sim" readcooked 1000 >/dev/null 2>&1 && { echo "the unreadable sector 1000 read"; rc=1; }
+  [ -x $QSYS ] || return $rc
+  local n
+  n="$(atapi_disc_packets "$sim" "$OUT/hostcd-sim-probe.log")"
+  [ "${n:-0}" -gt 0 ] || { echo "SeaBIOS saw no disc model through $sim"; rc=1; }
+  # the watch: the image renamed away is the disc taken out, back is put in
+  rm -f "$d/q.sock"
+  $QSYS -L qemu/pc-bios -machine pc -m 64 -display none -net none \
+    -drive "if=none,id=cd0,media=cdrom,readonly=on,file=$sim" -device ide-cd,bus=ide.1,id=ide1-cd0,drive=cd0 \
+    -qmp "unix:$d/q.sock,server=on,wait=off" >"$d/qemu.log" 2>&1 &
+  local pid=$!
+  python3 - "$d/q.sock" "$img" >"$d/swap.log" 2>&1 <<'PY' || rc=1
+import json, os, socket, sys, time
+sock, img = sys.argv[1], sys.argv[2]
+s = socket.socket(socket.AF_UNIX)
+for _ in range(100):
+    try:
+        s.connect(sock); break
+    except OSError:
+        time.sleep(0.1)
+f = s.makefile("rw"); f.readline()
+def q(c):
+    f.write(json.dumps({"execute": c}) + "\n"); f.flush()
+    while True:
+        r = json.loads(f.readline())
+        if "return" in r or "error" in r:
+            return r
+q("qmp_capabilities")
+def state():
+    d = [b for b in q("query-block")["return"] if "cd0" in b.get("qdev", "")][0]
+    ins = d.get("inserted") or {}
+    return d.get("tray_open"), ins.get("image", {}).get("virtual-size", 0)
+def wait(want, what):
+    for _ in range(100):
+        if state() == want:
+            print("ok:", what); return True
+        time.sleep(0.1)
+    print("FAIL:", what, "is", state(), "not", want); return False
+ok = wait((False, 6800 * 2048), "the disc in at start")
+os.rename(img, img + ".out")
+ok &= wait((True, 0), "taken out: the tray opens, no medium")
+os.rename(img + ".out", img)
+ok &= wait((False, 6800 * 2048), "put back: the tray closes on the disc")
+sys.exit(0 if ok else 1)
+PY
+  kill $pid 2>/dev/null; wait $pid 2>/dev/null
+  cat "$d/swap.log"
+  grep -q "the disc was taken out" "$d/qemu.log" && grep -q "a disc was put in" "$d/qemu.log" \
+    || { echo "QEMU's log does not report the swap"; cat "$d/qemu.log"; rc=1; }
+  return $rc
+}
+
+atapi_disc_packets() { # disc, log [polls] -> packets the cdimage disc path saw while SeaBIOS probed the drive
+  local disc="$1" out="$2" polls="${3:-40}" pid i
   # Both logs are markers this function waits on: a stale one from an
   # earlier run reads as "already finished" and the machine gets killed
   # before it has probed anything.
@@ -433,7 +522,7 @@ atapi_disc_packets() { # disc, log -> packets the cdimage disc path saw while Se
   pid=$!
   # SeaBIOS says this once it has probed every drive; it takes well under
   # a second, and the machine would otherwise sit there with no disk.
-  for i in $(seq 1 40); do
+  for i in $(seq 1 "$polls"); do
     grep -q "No bootable device" "$out.bios" 2>/dev/null && break
     kill -0 "$pid" 2>/dev/null || break
     sleep 0.25
@@ -2558,6 +2647,105 @@ whpx_mmio_push() { # whpx-i386's second half: PUSH from MMIO under WHPX (patch 9
   return 1
 }
 
+x87_slow_unwind_check() { # a fault inside an x87 slow block resumes at its own instruction (patch 105)
+  # tools/x87-slow-unwind.asm: protected mode with paging, a page mapped on
+  # its first touch, an fstp m32 whose slow block stores to it, two
+  # instructions after it in the TB. Before patch 105 the guest resumed at
+  # the TB's last instruction (Age of Mythology: The Titans on Win98).
+  # x87-fast=off is the control: the same verdict without the shadow.
+  local img="$OUT/x87-slow-unwind.img" log rc=0 p cpu
+  nasm -f bin -o "$img" tools/x87-slow-unwind.asm || return 1
+  truncate -s 1440K "$img"
+  for cpu in pentium3 pentium3,x87-fast=off; do
+    log="$OUT/x87-slow-unwind-${cpu#*,}.log"; rm -f "$log"
+    $QSYS -L qemu/pc-bios -accel tcg -cpu "$cpu" -machine pc -m 64 -display none -net none \
+      -monitor none -drive "file=$img,format=raw,if=floppy" \
+      -chardev "file,id=dbg,path=$log" -device isa-debugcon,iobase=0x402,chardev=dbg \
+      >"$OUT/x87-slow-unwind-qemu.log" 2>&1 & p=$!
+    for _ in $(seq 40); do
+      grep -q "X87 SLOW UNWIND" "$log" 2>/dev/null && break
+      kill -0 $p 2>/dev/null || break
+      sleep 0.5
+    done
+    kill $p 2>/dev/null; wait $p 2>/dev/null
+    if grep -q "X87 SLOW UNWIND OK" "$log" 2>/dev/null; then
+      echo "-cpu $cpu: the fault in fstp's slow block came back to the fstp"
+    elif grep -q "X87 SLOW UNWIND BAD" "$log" 2>/dev/null; then
+      echo "-cpu $cpu: after the fault the guest skipped instructions or lost the store"; rc=1
+    else
+      echo "-cpu $cpu: the boot image never reported"; tail -3 "$OUT/x87-slow-unwind-qemu.log"; rc=1
+    fi
+  done
+  return $rc
+}
+
+expdown_limit_check() { # an expand-down data segment's limit faults (patch 106)
+  # tools/expdown-limit.asm: DS loaded with Windows 9x's Win32 kind of
+  # segment (expand-down, base 0, limit 0xffff); reads at 0 and 0xffff must
+  # raise #GP, one at 0x10000 must not. Before patch 106 TCG checked no
+  # limit: Windows 98's null-pointer protection never fired and SecuROM
+  # (Master of Olympus: Zeus) waited for ever. expand-down-limits=off is
+  # the control, which must see no fault at all.
+  local img="$OUT/expdown-limit.img" log rc=0 p cpu want
+  nasm -f bin -o "$img" tools/expdown-limit.asm || return 1
+  truncate -s 1440K "$img"
+  for cpu in pentium3 pentium3,expand-down-limits=off; do
+    case $cpu in *off) want="EXPDOWN NONE";; *) want="EXPDOWN OK";; esac
+    log="$OUT/expdown-limit-${cpu#*,}.log"; rm -f "$log"
+    $QSYS -L qemu/pc-bios -accel tcg -cpu "$cpu" -machine pc -m 64 -display none -net none \
+      -monitor none -drive "file=$img,format=raw,if=floppy" \
+      -chardev "file,id=dbg,path=$log" -device isa-debugcon,iobase=0x402,chardev=dbg \
+      >"$OUT/expdown-limit-qemu.log" 2>&1 & p=$!
+    for _ in $(seq 40); do
+      grep -q "EXPDOWN" "$log" 2>/dev/null && break
+      kill -0 $p 2>/dev/null || break
+      sleep 0.5
+    done
+    kill $p 2>/dev/null; wait $p 2>/dev/null
+    if grep -q "$want" "$log" 2>/dev/null; then
+      echo "-cpu $cpu: $want"
+    else
+      echo "-cpu $cpu: wanted $want, got $(grep -o 'EXPDOWN [A-Z]*' "$log" 2>/dev/null || echo nothing)"
+      tail -3 "$OUT/expdown-limit-qemu.log"; rc=1
+    fi
+  done
+  return $rc
+}
+
+drive_order_check() { # which CD drive is first with a real drive (host_drive_first)
+  # SecuROM's Windows 98 check (Master of Olympus: Zeus) reads only the
+  # first CD drive, and a machine with a real drive put the shelf's first.
+  # `host_drive_first` makes the real drive the secondary channel's master
+  # (D:) and the shelf's the slave; off, the order of before. Windows 11's
+  # AHCI ports have no order and keep theirs. Written into the machine
+  # file by hand, so no real drive is needed.
+  local rc=0 dir="$OUT/drive-order" bundle args fam
+  rm -rf "$dir"; mkdir -p "$dir/library"
+  export LAUNCHER_LIBRARY_DIR="$dir/library" LAUNCHER_DISC_LIBRARY="$dir/discs.toml"
+  export LAUNCHER_SHADER_PROFILES_DIR="$dir/profiles"
+  : >"$dir/disk.qcow2"
+  bundle="$($LAUNCHERX --new win98 order "$dir/disk.qcow2")" || { echo "--new failed"; return 1; }
+  { echo 'host_drive = "/dev/sr-test"'; cat "$bundle"; } >"$bundle.tmp" && mv "$bundle.tmp" "$bundle"
+  args="$($LAUNCHERX --print-args "$bundle")"
+  case "$args" in
+    *"ide-cd,bus=ide.1,id=ide1-cd0,"*"ide-cd,bus=ide.1,unit=1,id=hostcd,"*) echo "the shelf's drive first, the real drive the slave (the default)";;
+    *) echo "the default order is not the shelf's drive then the real drive as the slave"; echo "$args" | tr ' ' '\n' | grep ide-cd; rc=1;;
+  esac
+  grep -q '^host_drive_first' "$bundle" && { echo "a default machine wrote host_drive_first"; rc=1; }
+  { echo 'host_drive_first = true'; cat "$bundle"; } >"$bundle.tmp" && mv "$bundle.tmp" "$bundle"
+  args="$($LAUNCHERX --print-args "$bundle")"
+  case "$args" in
+    *"ide-cd,bus=ide.1,id=ide1-cd0,"*"unit=1"*"ide-cd,bus=ide.1,unit=0,id=hostcd,"*) echo "host_drive_first: the real drive the master, the shelf's drive the slave";;
+    *) echo "host_drive_first did not make the real drive the master"; echo "$args" | tr ' ' '\n' | grep ide-cd; rc=1;;
+  esac
+  # into a variable first: `| grep -q` under pipefail fails whenever grep
+  # quits before launcherx has written the rest (SIGPIPE)
+  local details; details="$($LAUNCHERX --machine-details "$bundle" 2>/dev/null)"
+  grep -q "First CD drive.*Real drive" <<<"$details" \
+    || { echo "the machine's details do not say the real drive is first"; rc=1; }
+  return $rc
+}
+
 optimizations_check() { # the wizard's fast-path switches, all the way to a real QEMU
   local rc=0 dir="$OUT/opt-switches" bundle args o
   rm -rf "$dir"; mkdir -p "$dir/library"
@@ -2770,6 +2958,21 @@ host_stage() {
     run_check dirdisc dirdisc.log dirdisc_check || true
     run_check cueaudio cueaudio.log cueaudio_check || true
   else skip dirdisc "needs $DISCX"; skip cueaudio "needs $DISCX"; fi
+  if [ -x $DISCX ] && [ -f "$OUT/disc/lec.cue" ]; then
+    run_check hostcd-sim hostcd-sim.log hostcd_sim_check || true
+  else skip hostcd-sim "needs $DISCX and the libdisc check's images"; fi
+  # A host drive with a disc in it: HOSTCD=/dev/sr0 (on macOS the drive's
+  # model, `discx drives`) picks one, else the first drive that has a
+  # disc. Nothing to check without one.
+  hostcd_dev="${HOSTCD:-}"
+  if [ -z "$hostcd_dev" ] && [ -x $DISCX ] && want hostcd; then
+    while IFS= read -r d; do
+      $DISCX info "hostcd:$d" >/dev/null 2>&1 && { hostcd_dev="$d"; break; }
+    done < <($DISCX drives)
+  fi
+  if [ -x $DISCX ] && [ -n "$hostcd_dev" ]; then
+    run_check hostcd hostcd.log hostcd_check "$hostcd_dev" || true
+  else skip hostcd "no host drive with a disc in it (HOSTCD=, discx drives)"; fi
   if [ -x $LAUNCHERX ]; then
     run_check dirshelf dirshelf.log dirshelf_check || true
     run_check shelforder shelforder.log shelforder_check || true
@@ -2841,6 +3044,7 @@ host_stage() {
   "${TOOL_CARGO[@]}" build --release -p launcher-core --bin launcherx -q 2>"$OUT/optimizations-build.log" \
     && run_check optimizations optimizations.log optimizations_check \
     || { [ -x $LAUNCHERX ] || { fail_note optimizations "(build)"; }; }
+  [ -x $LAUNCHERX ] && { run_check drive-order drive-order.log drive_order_check || true; }
 
   # the wizard's pointer switch: a new Windows machine gets the USB tablet
   # (absolute: the host pointer is the guest cursor and the window never
@@ -3237,6 +3441,13 @@ guest_stage() {
   # Windows: a launcher machine of the user's (only read, through an overlay)
   [ "$OS" = Windows ] && img="${WINXP_IMG:-$DATA_DIR/machines/${WINXP_MACHINE:-basexp-br}/disk.qcow2}"
   local iso="${GUEST_ISO:-$(ls -t guest-tools/out/guest-tools-3dfx-*.iso 2>/dev/null | head -1)}"
+  if command -v nasm >/dev/null && [ -x $QSYS ]; then
+    run_check x87-slow-unwind x87-slow-unwind.log x87_slow_unwind_check || true
+    run_check expdown-limit expdown-limit.log expdown_limit_check || true
+  else
+    skip x87-slow-unwind "needs nasm and build/qemu"
+    skip expdown-limit "needs nasm and build/qemu"
+  fi
   if command -v nasm >/dev/null && command -v mcopy >/dev/null && [ -x $QSYS ]; then
     if [ -f build/images/144m/x86BOOT.img ]; then
       run_check x87-guest x87-guest.log python3 tools/x87-guest-test.py || true
@@ -3420,12 +3631,12 @@ win98_checks() { # the Win98 driver's Direct3D (M16 step 5): its own boots, what
   # `win98-cursors`: the guest's standard cursors recognised by their
   # pixels, so the player shows the host's own (tools/win98-cursor-test.sh,
   # in a private headless sway; about 5 minutes more).
-  if [ -f "$d98" ] && [ -x "$TREL/player" ]; then
+  if [ -f "$d98" ] && [ -x "$PLAYER" ]; then
     run_check win98-cursors win98-cursors.log env RAW="$OUT/w98.raw" OUT="$OUT/w98cursor" \
       tools/win98-cursor-test.sh "$d98" || true
     want win98-cursors && grep "^recognised" "$OUT/win98-cursors.log" | sed 's/^/     /'
   elif [ -f "$d98" ]; then
-    skip win98-cursors "needs $TREL/player"
+    skip win98-cursors "needs $PLAYER"
   else
     skip win98-cursors "no launcher machine '$m98' (WIN98_DX9_MACHINE)"
   fi

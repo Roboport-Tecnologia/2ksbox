@@ -1,0 +1,299 @@
+Expand-down data segments' limits checked under TCG.
+
+TCG checks no segment limit. Windows 9x's Win32 DS, ES and SS are
+expand-down 32-bit segments with base 0 and limit 0xffff, so their first
+64 KiB fault: that is Windows 98's null-pointer protection, with page 0
+mapped user-writable underneath (the real-mode interrupt table). Under
+TCG a null write went through. SecuROM 4 starts its decryption with
+`movb $0,(0)` and single-steps the loop from the access violation's
+handler; with no fault, Master of Olympus: Zeus (and by the user's
+account Diablo II) waited for ever before any window on Windows 98.
+
+Which of ES, SS and DS hold such a segment is kept in env->seg_expdown
+by cpu_x86_load_seg_cache() (and refreshed at cpu_exec entry), and is
+part of the TB key in cs_base's upper half (patch 20's inline lookup
+ORs it in from env). The translator checks only those segments: in
+gen_lea_v_seg_dest, offset <= limit branches to an out-of-line slow
+block that raises #GP(0) (#SS(0) for SS) through helper_expdown_fault,
+unwound by patch 105's record; a TB with its slow blocks nearly full
+checks inline. A segment load in a TB with checks ends the TB. Code
+without expand-down segments (XP, every other guest) is translated as
+before. -cpu expand-down-limits=off is the A/B.
+
+diff --git a/target/i386/cpu.c b/target/i386/cpu.c
+index beda716..eff94fa 100644
+--- a/target/i386/cpu.c
++++ b/target/i386/cpu.c
+@@ -10791,6 +10791,7 @@ static const Property x86_cpu_properties[] = {
+     DEFINE_PROP_BOOL("check", X86CPU, check_cpuid, true),
+     DEFINE_PROP_BOOL("enforce", X86CPU, enforce_cpuid, false),
+     DEFINE_PROP_BOOL("x87-fast", X86CPU, x87_fast, true),
++    DEFINE_PROP_BOOL("expand-down-limits", X86CPU, expdown_limits, true),
+     DEFINE_PROP_BOOL("x87-pc64-as-53", X86CPU, x87_pc64_as_53, false),
+     DEFINE_PROP_BOOL("sse-fast", X86CPU, sse_fast, true),
+     DEFINE_PROP_BOOL("simd-fast", X86CPU, simd_fast, true),
+diff --git a/target/i386/cpu.h b/target/i386/cpu.h
+index 24e8d87..d065e88 100644
+--- a/target/i386/cpu.h
++++ b/target/i386/cpu.h
+@@ -2076,6 +2076,15 @@ typedef struct CPUArchState {
+     uint64_t x87s_unwind_tb;
+     target_ulong x87s_unwind_eip;
+     int32_t x87s_unwind_cc;
++    /*
++     * Patch 106: which of ES, SS and DS (bits 0, 2 and 3: 1 << R_ES/R_SS/R_DS)
++     * hold an expand-down 32-bit data segment, whose limit the translator
++     * checks (TCG checks no other segment limit). Windows 9x's Win32
++     * selectors are such segments with limit 0xffff: their first 64 KiB
++     * fault, which is the null-pointer protection there. Part of the TB key
++     * through cs_base's upper half; kept by cpu_x86_load_seg_cache().
++     */
++    uint32_t seg_expdown;
+     /* shadow doubles of the x87 stack, relative slots (tcg/x87-shadow.c.inc) */
+     uint64_t x87_sd[8];
+     /* the same as binary32 at PC=24 (x87_fast_mode 2) */
+@@ -2408,6 +2417,8 @@ struct ArchCPU {
+     bool enforce_cpuid;
+     /* x87 host-FPU fast path (target/i386/tcg/x87-fast.h) */
+     bool x87_fast;
++    /* expand-down data segments' limits checked (patch 106; TCG only) */
++    bool expdown_limits;
+     /* x87 at PC=64 run at 53 bits (patch 47): off by default, not exact */
+     bool x87_pc64_as_53;
+     /* SSE host-FPU inline path (target/i386/tcg/sse-fast.c.inc) */
+@@ -2661,6 +2672,23 @@ void cpu_sync_bndcs_hflags(CPUX86State *env);
+ 
+ /* this function must always be used to load data in the segment
+    cache: it synchronizes the hflags with the segment cache values */
++/*
++ * Patch 106: whether the segment cached in ES, SS or DS is an expand-down
++ * 32-bit data segment in protected mode, whose limit the translator then
++ * checks; recorded in env->seg_expdown.
++ */
++static inline void cpu_x86_update_expdown(CPUX86State *env, int seg_reg)
++{
++    uint32_t f = env->segs[seg_reg].flags;
++    bool on = env_archcpu(env)->expdown_limits &&
++              (env->cr[0] & CR0_PE_MASK) && !(env->eflags & VM_MASK) &&
++              (f & DESC_P_MASK) && (f & DESC_S_MASK) && !(f & DESC_CS_MASK) &&
++              (f & DESC_E_MASK) && (f & DESC_B_MASK);
++
++    env->seg_expdown = (env->seg_expdown & ~(1u << seg_reg)) |
++                       ((uint32_t)on << seg_reg);
++}
++
+ static inline void cpu_x86_load_seg_cache(CPUX86State *env,
+                                           X86Seg seg_reg, unsigned int selector,
+                                           target_ulong base,
+@@ -2732,6 +2760,9 @@ static inline void cpu_x86_load_seg_cache(CPUX86State *env,
+         env->hflags = (env->hflags &
+                        ~(HF_SS32_MASK | HF_ADDSEG_MASK)) | new_hflags;
+     }
++    if (seg_reg == R_ES || seg_reg == R_SS || seg_reg == R_DS) {
++        cpu_x86_update_expdown(env, seg_reg);
++    }
+ }
+ 
+ static inline void cpu_x86_load_seg_cache_sipi(X86CPU *cpu,
+diff --git a/target/i386/helper.h b/target/i386/helper.h
+index ce78a1d..54b3d22 100644
+--- a/target/i386/helper.h
++++ b/target/i386/helper.h
+@@ -57,6 +57,7 @@ DEF_HELPER_2(sysret, void, env, int)
+ DEF_HELPER_FLAGS_1(pause, TCG_CALL_NO_WG, noreturn, env)
+ DEF_HELPER_FLAGS_3(raise_interrupt, TCG_CALL_NO_WG, noreturn, env, int, int)
+ DEF_HELPER_FLAGS_2(raise_exception, TCG_CALL_NO_WG, noreturn, env, int)
++DEF_HELPER_FLAGS_2(expdown_fault, TCG_CALL_NO_WG, noreturn, env, int)
+ DEF_HELPER_FLAGS_1(icebp, TCG_CALL_NO_WG, noreturn, env)
+ DEF_HELPER_3(boundw, void, env, tl, int)
+ DEF_HELPER_3(boundl, void, env, tl, int)
+diff --git a/target/i386/tcg/seg_helper.c b/target/i386/tcg/seg_helper.c
+index 6d42434..1794439 100644
+--- a/target/i386/tcg/seg_helper.c
++++ b/target/i386/tcg/seg_helper.c
+@@ -1401,6 +1401,18 @@ void helper_ltr(CPUX86State *env, int selector)
+ }
+ 
+ /* only works if protected mode and not VM86. seg_reg must be != R_CS */
++/*
++ * Patch 106: an access below an expand-down segment's limit (the
++ * translator's check, gen_expdown_check). #SS for the stack segment, #GP
++ * otherwise, error code 0; unwound to the instruction by GETPC (through the
++ * slow block's record, patch 105, when the check sits in one).
++ */
++void helper_expdown_fault(CPUX86State *env, int seg_reg)
++{
++    raise_exception_err_ra(env, seg_reg == R_SS ? EXCP0C_STACK : EXCP0D_GPF,
++                           0, GETPC());
++}
++
+ void helper_load_seg(CPUX86State *env, int seg_reg, int selector)
+ {
+     uint32_t e1, e2;
+diff --git a/target/i386/tcg/tcg-cpu.c b/target/i386/tcg/tcg-cpu.c
+index b6741ac..c4d62e8 100644
+--- a/target/i386/tcg/tcg-cpu.c
++++ b/target/i386/tcg/tcg-cpu.c
+@@ -41,6 +41,10 @@ static void x86_cpu_exec_enter(CPUState *cs)
+     CC_OP = CC_OP_EFLAGS;
+     env->eflags &= ~(DF_MASK | CC_O | CC_S | CC_Z | CC_A | CC_P | CC_C);
+     env->x87s_unwind_tb = 0;    /* never left set across a longjmp out (patch 105) */
++    /* state from a snapshot or another accelerator: the bits again (patch 106) */
++    cpu_x86_update_expdown(env, R_ES);
++    cpu_x86_update_expdown(env, R_SS);
++    cpu_x86_update_expdown(env, R_DS);
+ }
+ 
+ static void x86_cpu_exec_exit(CPUState *cs)
+@@ -75,7 +79,15 @@ static TCGTBCPUState x86_get_tb_cpu_state(CPUState *cs)
+         pc = (uint32_t)(cs_base + env->eip);
+     }
+ 
+-    return (TCGTBCPUState){ .pc = pc, .flags = flags, .cs_base = cs_base };
++    /*
++     * Patch 106: the expand-down segments whose limits the TB checks, in
++     * cs_base's upper half (an i386 guest's CS base is 32 bits). Every
++     * other user of tb->cs_base truncates it to 32 bits.
++     */
++    return (TCGTBCPUState){
++        .pc = pc, .flags = flags,
++        .cs_base = cs_base | ((uint64_t)env->seg_expdown << 32),
++    };
+ }
+ 
+ static void x86_cpu_synchronize_from_tb(CPUState *cs,
+diff --git a/target/i386/tcg/translate.c b/target/i386/tcg/translate.c
+index 8089aee..2c73590 100644
+--- a/target/i386/tcg/translate.c
++++ b/target/i386/tcg/translate.c
+@@ -172,6 +172,7 @@ typedef struct DisasContext {
+     int x87s_mode;              /* env->x87_fast_mode this TB is for */
+     bool x87s_pe_sticky;        /* TB_FLAG_X87_PE: no inexact bookkeeping */
+     bool x87s_mode_dynamic;     /* a control word changed: the lookup reads the mode from env (patch 43) */
++    uint32_t expdown;           /* ES/SS/DS hold expand-down segments: limits checked (patch 106) */
+     bool x87s_prec24;           /* mode 2: PC=24, shadows hold 24-bit values */
+     bool x87s_x80;              /* mode 3: PC=64, shadows are the x80 values (patch 48) */
+     bool x87s_guarded;          /* runtime mode guard emitted */
+@@ -328,6 +329,7 @@ static void x87s_boundary(DisasContext *s);
+ static void x87s_emit_slow_blocks(DisasContext *s);
+ static void gen_x87_fip_fdp(DisasContext *s);
+ static void sses_emit_slow_block(DisasContext *s, struct X87SlowBlock *b);
++static void gen_expdown_check(DisasContext *s, MemOp aflag, TCGv a0, int seg);
+ static void gen_jmp_rel_csize(DisasContext *s, int diff, int tb_num);
+ static void gen_exception_gpf(DisasContext *s);
+ 
+@@ -681,6 +683,7 @@ static void gen_lea_v_seg_dest(DisasContext *s, MemOp aflag, TCGv dest, TCGv a0,
+     if (ovr_seg < 0) {
+         ovr_seg = def_seg;
+     }
++    gen_expdown_check(s, aflag, a0, ovr_seg);
+ 
+     has_base = ovr_seg >= R_FS || (ovr_seg >= 0 && ADDSEG(s));
+     easize = CODE64(s) ? MO_64 : MO_32;
+@@ -1989,6 +1992,10 @@ static void gen_movl_seg(DisasContext *s, X86Seg seg_reg, TCGv src, bool inhibit
+         if (seg_reg == R_SS || (CODE32(s) && seg_reg < R_FS)) {
+             s->base.is_jmp = DISAS_EOB_NEXT;
+         }
++        /* the expand-down set is this TB's own (patch 106): it may change */
++        if (s->expdown && seg_reg <= R_DS) {
++            s->base.is_jmp = DISAS_EOB_NEXT;
++        }
+     } else {
+         gen_op_movl_seg_real(s, seg_reg, src);
+     }
+@@ -2296,6 +2303,15 @@ static void gen_lookup_and_goto_ptr(DisasContext *s)
+ 
+     tcg_gen_ld_i32(t, tcg_env, offsetof(CPUX86State, segs[R_CS].base));
+     tcg_gen_extu_i32_i64(cs_base, t);
++    {
++        /* the expand-down set in the key's upper half (patch 106), from env:
++         * a segment load or a far transfer before this exit may change it */
++        TCGv_i64 ed = tcg_temp_new_i64();
++
++        tcg_gen_ld32u_i64(ed, tcg_env, offsetof(CPUX86State, seg_expdown));
++        tcg_gen_shli_i64(ed, ed, 32);
++        tcg_gen_or_i64(cs_base, cs_base, ed);
++    }
+     tcg_gen_add_i32(t, t, cpu_eip);
+     tcg_gen_extu_i32_i64(pc, t);
+ 
+@@ -3938,7 +3954,8 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
+     int cpl = (flags >> HF_CPL_SHIFT) & 3;
+     int iopl = (flags >> IOPL_SHIFT) & 3;
+ 
+-    dc->cs_base = dc->base.tb->cs_base;
++    dc->cs_base = (uint32_t)dc->base.tb->cs_base;
++    dc->expdown = dc->base.tb->cs_base >> 32;    /* patch 106 */
+     dc->pc_save = dc->base.pc_next;
+     dc->flags = flags;
+     /* decided per block in tb_gen_code, from how often a write threw it away */
+diff --git a/target/i386/tcg/x87-shadow.c.inc b/target/i386/tcg/x87-shadow.c.inc
+index fc861a3..dc6368f 100644
+--- a/target/i386/tcg/x87-shadow.c.inc
++++ b/target/i386/tcg/x87-shadow.c.inc
+@@ -112,6 +112,7 @@ enum {
+     X87S_SLOW_FSQRT,
+     X87S_SLOW_FRNDINT,
+     X87S_SLOW_FILD,
++    X87S_SLOW_EXPDOWN,          /* an access below an expand-down limit (patch 106) */
+     /* sse-fast.c.inc */
+     SSES_SLOW_FIRST,
+     SSES_SLOW_GUARD = SSES_SLOW_FIRST,
+@@ -1094,6 +1095,46 @@ static void x87s_begin(DisasContext *s)
+     x87s_frame(s);
+ }
+ 
++/*
++ * Patch 106: an access through an expand-down segment (Windows 9x's Win32
++ * DS, ES and SS: base 0, limit 0xffff, expand-down, 32-bit) faults when its
++ * offset is at or below the limit. TCG checks no segment limit, so Windows
++ * 98's null-pointer protection never fired: SecuROM's `movb $0,(0)`, whose
++ * access violation starts its decryption, went through, and Master of
++ * Olympus: Zeus waited for ever. Only segments the TB was keyed with
++ * (s->expdown) are checked: one compare against the cached limit and a
++ * branch to an out-of-line block that raises the fault. 32-bit (B=1)
++ * segments only, whose upper bound is 4 GiB, so the lower bound is the
++ * whole check; a TB whose slow blocks are nearly full checks inline.
++ */
++static void gen_expdown_check(DisasContext *s, MemOp aflag, TCGv a0, int seg)
++{
++    TCGv off = a0, lim;
++
++    if (seg < 0 || seg > R_DS || !(s->expdown & (1u << seg))) {
++        return;
++    }
++    if (aflag < MO_32) {
++        off = tcg_temp_new();
++        tcg_gen_ext_tl(off, a0, aflag);
++    }
++    lim = tcg_temp_new();
++    tcg_gen_ld32u_tl(lim, tcg_env, offsetof(CPUX86State, segs[seg].limit));
++    /* leave the two slots an x87 or SSE instruction may have counted on */
++    if (s->x87s_nslow + 3 <= X87S_MAX_SLOW) {
++        X87SlowBlock *b = x87s_new_slow(s, X87S_SLOW_EXPDOWN);
++
++        b->opreg = seg;
++        tcg_gen_brcond_tl(TCG_COND_LEU, off, lim, b->label);
++    } else {
++        TCGLabel *ok = gen_new_label();
++
++        tcg_gen_brcond_tl(TCG_COND_GTU, off, lim, ok);
++        gen_helper_expdown_fault(tcg_env, tcg_constant_i32(seg));
++        gen_set_label(ok);
++    }
++}
++
+ /*
+  * Patch 105. A slow block runs after the TB's last insn_start, so an
+  * exception inside it (fst/fist m to a page not present: Windows 98 maps
+@@ -1281,6 +1322,10 @@ static void x87s_emit_slow_blocks(DisasContext *s)
+                 gen_helper_fildl_ST0(tcg_env, m32);
+             }
+             break;
++        case X87S_SLOW_EXPDOWN:
++            /* raises #GP / #SS, unwound through the record above */
++            gen_helper_expdown_fault(tcg_env, tcg_constant_i32(b->opreg));
++            break;
+         default:
+             g_assert_not_reached();
+         }

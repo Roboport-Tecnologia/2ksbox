@@ -165,7 +165,8 @@ Detail in each one's ADR (`docs/10-decisions.md`) or design doc.
 - **The display adapter is our `d3dpt-vga` + real drivers** (ADR-008,
   ADR-012; doc 15 for XP, doc 19 for 9x), the default on Windows 98, XP
   and 7 (`bundle::video_choices`; Cirrus or the standard VGA one pick
-  away; Windows 11 gets only the standard VGA). Register set
+  away; Windows 11 starts on the standard VGA, with `d3dpt-vga` an
+  experimental pick). Register set
   `d3dpt/d3dpt_fb.h`. **A `D3DPT_FB_VERSION` bump only ever adds
   registers** (drivers accept any version at or above their own); a
   change that must reinterpret a register is a new `D3DPT_FB_MAGIC`.
