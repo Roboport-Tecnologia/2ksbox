@@ -64,15 +64,13 @@ add-extensions:
     autodelete: true
 
 finish-args:
-  # A machine is the point of the app: KVM when the host has it, the GPU
-  # for the shader chain and the guest's 3D.
-  - --device=kvm
-  - --device=dri
-  # A gamepad (M13). `--device=dri` does not cover /dev/input. Without
-  # this the player's gilrs source silently sees no controller, which
-  # looks the same as a host with nothing plugged in. `player --pads`
-  # inside the sandbox tells the two apart.
-  - --device=input
+  # Every device: KVM when the host has it, the GPU for the shader chain
+  # and the guest's 3D, gamepads (M13; `--device=dri` does not cover
+  # /dev/input, and the player's gilrs source would silently see none),
+  # and the host's own CD/DVD drive as a machine's second CD-ROM (M5h,
+  # `hostcd:/dev/sr0`), which no narrower permission reaches (user,
+  # 2026-12-03). `all` covers the first three as well.
+  - --device=all
   # Wayland first, X11 as the fallback GTK takes without it.
   # On a wlroots compositor the sandbox's socket never offers the
   # shortcut-inhibit protocol (doc 03 "Input path"), so host shortcuts

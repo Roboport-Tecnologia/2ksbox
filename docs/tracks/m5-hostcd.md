@@ -196,7 +196,8 @@ two drives.
   (`docs/build-macos.md` "The real drive in the sandbox"); the guest's
   eject while macOS has the disc mounted (DiskArbitration the
   candidate); the drive's button, which did nothing in the user's run.
-- The Flatpak needs `--device=all` for `/dev/sr*`.
+- The Flatpak grants `--device=all` for `/dev/sr*` since 2026-12-03
+  (user); the drive through the sandbox is still to be tried.
 - A copy-protected original (SafeDisc 1: Crimson Skies) through the
   drive.
 - The guest's tray lock is not passed to the real drive.
