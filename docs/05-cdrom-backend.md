@@ -85,6 +85,10 @@ and `GET CONFIGURATION` and mode page 0x2A describing a period drive
   snapshotted when the tray closes: a CD while it fits on one, a DVD-ROM
   up to a dual-layer DVD-9 above that. It gets files into a guest with
   no image to burn and no network stack.
+- A **host's own drive** can be a second drive, beside the shelf's
+  (`hostcd:/dev/sr0`, doc 17 §9): the original disc, read through SCSI pass-through, its audio
+  and its unreadable sectors included. A disc swapped in the real drive
+  is a disc change in the guest.
 
 ## Acceptance tests (M5 exit criteria)
 
@@ -99,7 +103,7 @@ sectors made good, nothing else changed) is the negative control (doc 17
 | SafeDisc 1.x | launch check passes from a raw dump whose weak sectors fail to read, as on a drive | **Pass**, the one check seen to fail and then pass on the drive model alone. Crimson Skies (1.50.020) reads its 579-sector band raw and refused the disc until a raw read of an unreadable sector failed with `03/11/05`. NFS Porsche Unleashed (1.x, no band) works. Doc 17 §2.6c |
 | SafeDisc 2.x | launch check passes from a raw dump with its error sectors | **Inconclusive: the title runs, the check never reads the band.** FIFA 2002 reaches its menus from the dump and from the repaired copy alike. A passing launch makes 0 of 781 reads in the 584-sector band. Doc 17 §2.6b |
 | VOB ProtectCD | launch check passes from a dump with the data and Q anomalies | **Inconclusive, the same way.** Settlers 3 plays from `.ccd`, `.cue` and the repaired copy. Its launch reads nothing above LBA 191776, below the band, and one READ SUB-CHANNEL. Doc 17 §2.6b |
-| SecuROM (early, 4.x) | launch check passes from a dump with subchannel | Not tested. Early needs a `.sub` (replay exists); 4.x needs DPM, which `mds.rs` ignores |
+| SecuROM (early, 4.x) | launch check passes from a dump with subchannel | **Pass from the live drive** (`hostcd:`, M5h): Master of Olympus: Zeus (SecuROM 4, `.cms_t` / `.cms_d` in the EXE) reaches its start screen on XP and Windows 98 (2026-12-02; on 98 after QEMU patch 106, with the real drive as the first CD drive, since its 9x path checks only that one). Zeus and Diablo II play from their original CDs on Windows 98 (user, 2026-12-02). From a dump: not tested. Early needs a `.sub` (replay exists); 4.x needs DPM, which `mds.rs` ignores |
 | StarForce (stretch) | a documented result with a DPM-carrying MDS | Not started |
 | Multisession | both sessions visible, TOC right | Not tested |
 | Multi-disc title | the guest sees the change and the game takes the new disc | **Pass.** Settlers 3's campaign asked for CD2 and took it (user, 2026-09-05) |

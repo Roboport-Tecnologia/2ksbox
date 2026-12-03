@@ -101,10 +101,11 @@ property, so its command line also runs on a stock QEMU.
 
 | Switch | Where | Patches it gates | Default |
 |---|---|---|---|
-| `x87-fast` | `-cpu` | 05, 06, 37, 45, 48, 49 | on |
+| `x87-fast` | `-cpu` | 05, 06, 37, 45, 48, 49, 105 | on |
 | `sse-fast` | `-cpu` | 11, 36, 39 | on |
 | `simd-fast` | `-cpu` | 12 | on |
 | `rep-fast` | `-cpu` | 17 | on |
+| `expand-down-limits` | `-cpu` | 106 (a correctness check, not an optimization) | on |
 | `x87-pc64-as-53` | `-cpu` | 47 (inexact) | **off** |
 | `tb-invalidate-fast` | `-accel tcg` | 15, 35 | on |
 | `tlb-floor` | `-accel tcg` | 16 | on |
@@ -659,7 +660,11 @@ SEEKs for a whole play/pause/stop session, so a SEEK now ends playback
 (data reads do not: Win98's CDFS re-reads the volume descriptors
 throughout a play). Position replies no longer fall back to the last data
 sector read after a stop. Symptom: on Win98 the disc played on behind a
-stopped MCI (doc 17 §5.4). **Test:** `tools/cdaudio-guest-test.sh`.
+stopped MCI (doc 17 §5.4). Only a SEEK into the audio stops it (since
+2026-11-27, M5h): MCI seeks inside the tracks it plays, the CD file
+system to the data sector it is about to read, and Moto Racer's race music
+from a real drive stopped at every one of the game's reads. **Test:**
+`tools/cdaudio-guest-test.sh`; the DOS battery's two seek cases (`atapi-guest`).
 **Drop:** never.
 
 ### 055-atapi-audio-read-error
@@ -1320,6 +1325,80 @@ deleted after every wait, fired or not. Measured alone it ends a wait
 (on a Mac it needs Homebrew's `mtools`, a build tool). **Drop:** when
 upstream's POSIX main loop waits in finer units than a millisecond
 without `ppoll`.
+
+### 104-atapi-disc-async-read
+A host drive's sectors (`hostcd:`, track M5h, doc 17 §9) are read off
+the main loop. Patch 51's model reads were synchronous, and on a real
+drive one waits out a seek (2.7 s when a USB drive spins up from audio to
+data speed), which froze the whole machine whenever a game loaded data.
+For a disc `libdisc_is_host_drive` names, READ(10) and READ CD, PIO and
+DMA, read on the thread pool into the request's own buffer with its own
+reference to the disc (`libdisc_ref`: the disc can be swapped meanwhile);
+the completion carries on on the main loop, and a reset in between
+(`atapi_disc_pending` cleared) drops it. READ(10) and PLAY AUDIO check the
+first sector with `libdisc_sector_kind`, from the layout, not
+`libdisc_sector_info`, which reads it. Images keep the synchronous path.
+`LIBDISC_DRIVE_SYNC=1` is the A/B. **Test:** XP copying the Moto Racer CD
+from the drive with QMP answered every 100 ms (the longest reply 3 ms,
+against 2.0 s with `LIBDISC_DRIVE_SYNC=1`); the `hostcd` check (SeaBIOS'
+probe through the async PIO path). **Drop:** never; with patch 51.
+
+### 105-x87-slow-unwind
+Patch 06's slow blocks are emitted after the TB's last `insn_start`, so a
+fault inside one unwound to the TB's last instruction and the guest
+resumed there, skipping every instruction between. It takes a slow
+`fst`/`fist` m (an x80 that is no double, as after `fyl2x`) storing to a
+page that is not present: Windows 98 maps pages on first touch, and Age
+of Mythology: The Titans returned through `fstps m32; add $4,%esp; ret`
+with ESP 4 short (a jump to 1001.0f, doc 13 "Slow blocks"). A block now
+records its TB and its instruction's eip and `cc_op` in
+`env->x87s_unwind_*` once its shadows are written back and clears them
+before its exit; `x86_restore_state_to_opc()` takes the record when the
+TB matches, and `x86_cpu_exec_enter` clears a stale one. SSE slow blocks
+(patch 11) call no helper that raises and touch no memory, so they
+record nothing. **Switch:** `x87-fast` (no slow blocks without it).
+**Test:** the `x87-slow-unwind` check (`tools/x87-slow-unwind.asm`, which
+fails without this patch). **Drop:** with 06.
+
+### 106-expand-down-limits
+TCG checks no segment limit, and Windows 9x protects the null page with
+one: a Win32 program's DS, ES and SS are expand-down 32-bit segments
+with base 0 and limit 0xffff, so offsets 0 to 0xffff fault, while page 0
+stays mapped user-writable underneath (the real-mode interrupt table).
+Under TCG a null access went through. SecuROM 4 starts its decryption
+with `movb $0,(0)` and single-steps the loop from its access violation
+handler; with no fault, Master of Olympus: Zeus waited for ever before
+any window on Windows 98 (and, by the user's account, Diablo II). XP
+protects the null page with paging and was never affected.
+`cpu_x86_load_seg_cache()` keeps which of ES, SS and DS hold such a
+segment in `env->seg_expdown` (refreshed at `cpu_exec` entry, for state
+from a snapshot), and that is part of the TB key in `cs_base`'s upper
+half (an i386 guest's CS base is 32 bits; patch 20's inline lookup ORs
+it in from env). The translator checks only those segments: in
+`gen_lea_v_seg_dest`, offset <= limit branches to an out-of-line slow
+block that raises #GP(0) (#SS(0) for SS) through `helper_expdown_fault`,
+unwound by patch 105's record; a TB with its slow blocks nearly full
+checks inline. A segment load in a TB with checks ends it. Code without
+expand-down segments (XP, every other guest) translates as before.
+**Switch:** `expand-down-limits`. **Test:** the `expdown-limit` check
+(`tools/expdown-limit.asm`; the switch off is its control);
+`TESTS\NULLPAGE.EXE` on a Windows 98 guest. **Drop:** upstream checks
+segment limits.
+
+### 107-atapi-mode-select-6
+MODE SELECT(6), and a 2352-byte block for READ(10)/(12). ATAPI needs
+only MODE SELECT(10), and XP's ATAPI driver turns a 6-byte one into it,
+but Windows 98 passes the 6-byte command to the drive unchanged, and the
+drives of the time took it. SecuROM's Windows 9x probe of a second drive
+sends one with a block descriptor asking for 2352-byte blocks, reads a
+sector with READ(10), and sets 2048 back; refused as an invalid opcode,
+it left the drive. The 6-byte command now takes the same parameter list
+behind a 4-byte header (`atapi_mode6`), and a block descriptor's length
+of 2048 or 2352 becomes READ(10)/(12)'s block (`atapi_block_len`): at
+2352 they return whole sectors, through the disc model's READ CD 0xF8
+path. A reset or a disc change sets 2048 back; other lengths are logged
+and not taken. **Test:** the `atapi-guest` battery's MODE SELECT(6)
+cases (the raw READ(10) compared with READ CD's). **Drop:** with 51.
 
 ## Dropped in M21
 

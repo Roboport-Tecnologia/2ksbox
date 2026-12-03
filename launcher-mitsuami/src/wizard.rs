@@ -14,7 +14,7 @@ use launcher_core::bundle::{Accel, Boot, CpuSpeed, Family, Optimization};
 use launcher_core::shader_library::{self, ProfileEntry};
 use launcher_core::wizard::{
     AccelNote, DISK_FILTER, FLOPPY_FILTER, Field, Form, MEDIA_FILTER, SOUNDFONT_FILTER, Section,
-    VOODOO2_LABEL, VOODOO2_UNDITHER_LABEL,
+    VOODOO2_LABEL, VOODOO2_UNDITHER_LABEL, HOST_DRIVE_FIRST_LABEL,
 };
 use launcher_core::library;
 use mitsuami::core::{CurrentWindow, Ui};
@@ -745,6 +745,35 @@ fn StoragePage() -> impl View {
                 value=get(wiz, |f| f.install_media.clone())
                 @edit=move |p| wiz.edit(|f| f.install_media = p)
             />
+            <Show when=get(wiz, Form::host_drive_applies)>
+                <Column gap=Spacing::Md>
+                    <Picker
+                        label="Real CD/DVD drive"
+                        resettable=false
+                        options=get(wiz, Form::host_drive_labels)
+                        selected=get(wiz, Form::host_drive_index)
+                        @choose=move |i| wiz.edit(|f| f.choose_host_drive(i))
+                    />
+                    <Note text=get(wiz, |f| f.host_drive_note().to_owned())/>
+                    <Show when=get(wiz, Form::host_drive_speed_applies)>
+                        <Picker
+                            label="Drive speed"
+                            resettable=false
+                            options=get(wiz, Form::host_drive_speed_labels)
+                            selected=get(wiz, Form::host_drive_speed_index)
+                            @choose=move |i| wiz.edit(|f| f.choose_host_drive_speed(i))
+                        />
+                        <Note text=get(wiz, |f| f.host_drive_speed_note().to_owned())/>
+                    </Show>
+                    <Show when=get(wiz, Form::host_drive_first_applies)>
+                        <Checkbox
+                            checked=get(wiz, Form::host_drive_first)
+                            @change=move |on| wiz.edit(|f| f.choose_host_drive_first(on))
+                        >{HOST_DRIVE_FIRST_LABEL}</Checkbox>
+                        <Note text=get(wiz, |f| f.host_drive_first_note().to_owned())/>
+                    </Show>
+                </Column>
+            </Show>
             <Show when=get(wiz, Form::floppy_applies)>
                 <PathField
                     label_width=LABEL_W

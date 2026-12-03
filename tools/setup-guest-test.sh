@@ -89,9 +89,18 @@ ISO="$(ls -t "$ROOT"/guest-tools/out/guest-tools-3dfx-*.iso 2>/dev/null | head -
 # fresh CMD.EXE can be relied on to set a variable inside a FOR. So every
 # command is written once per candidate letter behind `if exist`, which
 # both shells do the same thing with.
+#
+# SETUP is a Windows program (since 2026-12-03), and COMMAND.COM neither
+# waits for one nor redirects its output: START /W waits (on both
+# families), and its log goes to the serial afterwards. The old log is
+# deleted first, so a SETUP that never ran cannot pass on the last one's.
 setup_line() {  # $1 = arguments to SETUP.EXE
   local d
-  for d in D E F G; do printf 'if exist %s:\\SETUP.EXE %s:\\SETUP.EXE %s > COM1\n' "$d" "$d" "$1"; done
+  echo 'if exist C:\2KSBOX\SETUP.LOG del C:\2KSBOX\SETUP.LOG'
+  for d in D E F G; do
+    printf 'if exist %s:\\SETUP.EXE start /w %s:\\SETUP.EXE %s\n' "$d" "$d" "$1"
+    printf 'if exist %s:\\SETUP.EXE type C:\\2KSBOX\\SETUP.LOG > COM1\n' "$d"
+  done
 }
 if [ -n "${REBOOT:-}" ]; then
   # /REBOOT only: SETUP returns as soon as it has handed the restart off, so

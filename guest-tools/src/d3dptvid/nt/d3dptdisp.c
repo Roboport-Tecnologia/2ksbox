@@ -61,7 +61,7 @@ typedef struct _PDEV {
     ULONG hz;
     ULONG rmask, gmask, bmask;
     BOOL device_surface;        /* EngCreateDeviceSurface took: DirectDraw possible */
-    ULONG pal[256];             /* 8 bpp: GDI's default palette (PALETTEENTRY form) */
+    ULONG pal[256];             /* 8 bpp: the palette set_clut last loaded (PALETTEENTRY form) */
 
     ULONG refusals;             /* pixel formats logged by DdCanCreateSurface */
     ULONG gamma_lines;          /* gamma ramps logged by DrvIcmSetDeviceGammaRamp */
@@ -265,6 +265,11 @@ static void set_clut(PPDEV p, ULONG start, ULONG n, const ULONG *rgb)
     }
     if (n > 256 - start) {
         n = 256 - start;
+    }
+    if (rgb != p->pal + start) {
+        for (i = 0; i < n; i++) {
+            p->pal[start + i] = rgb[i];     /* a colour pointer's colours (pointer_rgb) */
+        }
     }
     if (p->core.regs) {
         for (i = 0; i < n; i++) {
@@ -676,6 +681,58 @@ static ULONG mask_bit(const SURFOBJ *so, ULONG row, ULONG x)
     return (b[x >> 3] >> (7 - (x & 7))) & 1;
 }
 
+/* one channel of a screen pixel, by its mask, scaled to 8 bits */
+static ULONG chan8(ULONG v, ULONG mask)
+{
+    ULONG bits = 0, c;
+
+    if (!mask) {
+        return 0;
+    }
+    while (!(mask & 1)) {
+        mask >>= 1;
+        v >>= 1;
+    }
+    c = v & mask;
+    while (mask) {
+        bits++;
+        mask >>= 1;
+    }
+    return bits >= 8 ? c >> (bits - 8) : c * 255 / ((1u << bits) - 1);
+}
+
+/* Pixel (x, y) of a colour pointer as 0x00RRGGBB. pxlo takes the pointer's
+ * own format to the screen's, so the value is read in the pointer's format,
+ * translated, then expanded from the screen's (the mode's masks, or the
+ * CLUT at 8 bpp). The driver does this itself because EngCopyBits into a
+ * 32 bpp bitmap with that translation is wrong: on a 16 bpp screen a
+ * 16 bpp pointer comes with win32k's trivial identity XLATEOBJ, which has
+ * no palettes, and the 16-to-32 copy read its source palette through a
+ * NULL pointer (STOP 0x8E in win32k.sys, Age of Mythology: The Titans). */
+static ULONG pointer_rgb(PPDEV p, SURFOBJ *so, XLATEOBJ *pxlo, ULONG x, ULONG y)
+{
+    const UCHAR *b = (const UCHAR *)so->pvScan0 + (LONG)y * so->lDelta;
+    ULONG v;
+
+    switch (so->iBitmapFormat) {
+    case BMF_1BPP:  v = (b[x >> 3] >> (7 - (x & 7))) & 1; break;
+    case BMF_4BPP:  v = (b[x >> 1] >> ((x & 1) ? 0 : 4)) & 0xf; break;
+    case BMF_8BPP:  v = b[x]; break;
+    case BMF_16BPP: v = ((const USHORT *)b)[x]; break;
+    case BMF_24BPP: v = b[3 * x] | (b[3 * x + 1] << 8) | ((ULONG)b[3 * x + 2] << 16); break;
+    case BMF_32BPP: v = ((const ULONG *)b)[x]; break;
+    default:        return 0;
+    }
+    if (pxlo && !(pxlo->flXlate & XO_TRIVIAL)) {
+        v = XLATEOBJ_iXlate(pxlo, v);
+    }
+    if (p->core.bpp == 8) {
+        ULONG c = p->pal[v & 0xff];         /* PALETTEENTRY form: red in the low byte */
+        return ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff);
+    }
+    return (chan8(v, p->rmask) << 16) | (chan8(v, p->gmask) << 8) | chan8(v, p->bmask);
+}
+
 ULONG APIENTRY DrvSetPointerShape(SURFOBJ *pso, SURFOBJ *psoMask, SURFOBJ *psoColor, XLATEOBJ *pxlo,
                                   LONG xHot, LONG yHot, LONG x, LONG y, RECTL *prcl, FLONG fl)
 {
@@ -711,8 +768,7 @@ ULONG APIENTRY DrvSetPointerShape(SURFOBJ *pso, SURFOBJ *psoMask, SURFOBJ *psoCo
 
     if (psoColor) {
         /* The colour pointer as 32 bpp. Copy it directly when it already
-         * is, otherwise go through a 32 bpp engine bitmap and the
-         * translation. */
+         * is, otherwise convert it pixel by pixel (pointer_rgb). */
         if (psoColor->iBitmapFormat == BMF_32BPP) {
             for (j = 0; j < h; j++) {
                 const ULONG *row = (const ULONG *)((const UCHAR *)psoColor->pvScan0 + (LONG)j * psoColor->lDelta);
@@ -721,31 +777,11 @@ ULONG APIENTRY DrvSetPointerShape(SURFOBJ *pso, SURFOBJ *psoMask, SURFOBJ *psoCo
                 }
             }
         } else {
-            SIZEL sz;
-            HBITMAP hb;
-            SURFOBJ *so;
-            RECTL r;
-            POINTL pt;
-
-            sz.cx = w;
-            sz.cy = h;
-            hb = EngCreateBitmap(sz, w * 4, BMF_32BPP, BMF_TOPDOWN, NULL);
-            so = hb ? EngLockSurface((HSURF)hb) : NULL;
-            if (!so) {
-                if (hb) EngDeleteSurface((HSURF)hb);
-                return SPS_DECLINE;
-            }
-            r.left = 0; r.top = 0; r.right = w; r.bottom = h;
-            pt.x = 0; pt.y = 0;
-            EngCopyBits(so, psoColor, NULL, pxlo, &r, &pt);
             for (j = 0; j < h; j++) {
-                const ULONG *row = (const ULONG *)((const UCHAR *)so->pvScan0 + (LONG)j * so->lDelta);
                 for (i = 0; i < w; i++) {
-                    img[j * w + i] = row[i] | 0xff000000u;
+                    img[j * w + i] = pointer_rgb(p, psoColor, pxlo, i, j) | 0xff000000u;
                 }
             }
-            EngUnlockSurface(so);
-            EngDeleteSurface((HSURF)hb);
             alpha = FALSE;
         }
         if (psoMask && !alpha) {

@@ -63,7 +63,9 @@ mkfs.fat -F 32 --offset 2048 "$STICK" >/dev/null
 FAT="$STICK@@1048576"
 DRW='C:\Documents and Settings\All Users\Dados de aplicativos\Microsoft\Dr Watson'
 [ -n "${DRW_DIR:-}" ] && DRW="$DRW_DIR"      # a non-Portuguese XP: "Application Data"
-PRE="rem"
+# a no-op the extra commands follow with "&": not `rem`, which makes the
+# rest of the line a comment, so PRE_CMD and PAGEHEAP never ran
+PRE="cd ."
 [ -n "${PRE_CMD:-}" ] && PRE="$PRE & $PRE_CMD"
 # full page heap for the EXE (ntdll honours the IFEO flags without gflags.exe): every
 # heap overrun faults at the guilty instruction instead of corrupting a neighbour

@@ -1,0 +1,130 @@
+x87 slow blocks unwind to their own instruction.
+
+Patch 06's slow blocks are emitted out of line after the TB's last
+insn_start, so an exception inside one (an fst/fist m whose page is not
+present: Windows 98 maps a page on first touch) unwound to the TB's last
+instruction and skipped every instruction between. Age of Mythology: The
+Titans' `fstps m32; add $4,%esp; ret` resumed at the ret with ESP 4 short
+and returned to 1001.0f. While a slow block runs, env holds its TB and
+its instruction's eip and cc_op (x87s_unwind_*), and
+x86_restore_state_to_opc() takes those instead of data[]. The shadows are
+already written back when anything in the block can fault.
+
+diff --git a/target/i386/cpu.h b/target/i386/cpu.h
+index f33f302..24e8d87 100644
+--- a/target/i386/cpu.h
++++ b/target/i386/cpu.h
+@@ -2067,6 +2067,15 @@ typedef struct CPUArchState {
+     /* slow-path counters (info registers): guard, hand-over, helper, cvt/comis */
+     uint64_t sses_stat[4];
+     uint64_t x87s_stat[1];      /* x87 inline guard exits (mode byte or sticky PE) */
++    /*
++     * An x87 slow block running (patch 105): its TB, and the eip and
++     * cc_op of the instruction it belongs to, for x86_restore_state_to_opc.
++     * The block sits after the TB's last insn_start, so a fault inside it
++     * would otherwise unwind to the TB's last instruction. 0 = none.
++     */
++    uint64_t x87s_unwind_tb;
++    target_ulong x87s_unwind_eip;
++    int32_t x87s_unwind_cc;
+     /* shadow doubles of the x87 stack, relative slots (tcg/x87-shadow.c.inc) */
+     uint64_t x87_sd[8];
+     /* the same as binary32 at PC=24 (x87_fast_mode 2) */
+diff --git a/target/i386/tcg/tcg-cpu.c b/target/i386/tcg/tcg-cpu.c
+index cc4693b..b6741ac 100644
+--- a/target/i386/tcg/tcg-cpu.c
++++ b/target/i386/tcg/tcg-cpu.c
+@@ -40,6 +40,7 @@ static void x86_cpu_exec_enter(CPUState *cs)
+     env->df = 1 - (2 * ((env->eflags >> 10) & 1));
+     CC_OP = CC_OP_EFLAGS;
+     env->eflags &= ~(DF_MASK | CC_O | CC_S | CC_Z | CC_A | CC_P | CC_C);
++    env->x87s_unwind_tb = 0;    /* never left set across a longjmp out (patch 105) */
+ }
+ 
+ static void x86_cpu_exec_exit(CPUState *cs)
+@@ -101,6 +102,26 @@ static void x86_restore_state_to_opc(CPUState *cs,
+     int cc_op = data[1];
+     uint64_t new_pc;
+ 
++    /*
++     * A fault inside an x87 slow block (patch 105). The block is emitted
++     * after the TB's last insn_start, so data[] is that last instruction's,
++     * not the one the block belongs to: take the block's own eip and
++     * cc_op. Every slow block has written its shadows back before anything
++     * in it can fault, so there is nothing to materialize.
++     */
++    if (env->x87s_unwind_tb) {
++        bool mine = env->x87s_unwind_tb == (uintptr_t)tb;
++
++        env->x87s_unwind_tb = 0;
++        if (mine) {
++            env->eip = env->x87s_unwind_eip;
++            if (env->x87s_unwind_cc != CC_OP_DYNAMIC) {
++                env->cc_op = env->x87s_unwind_cc;
++            }
++            return;
++        }
++    }
++
+     if (tb_cflags(tb) & CF_PCREL) {
+         /*
+          * data[0] in PC-relative TBs is also a linear address, i.e. an address with
+diff --git a/target/i386/tcg/x87-shadow.c.inc b/target/i386/tcg/x87-shadow.c.inc
+index a1d0c36..fc861a3 100644
+--- a/target/i386/tcg/x87-shadow.c.inc
++++ b/target/i386/tcg/x87-shadow.c.inc
+@@ -1094,6 +1094,38 @@ static void x87s_begin(DisasContext *s)
+     x87s_frame(s);
+ }
+ 
++/*
++ * Patch 105. A slow block runs after the TB's last insn_start, so an
++ * exception inside it (fst/fist m to a page not present: Windows 98 maps
++ * a page on first touch) unwound to the TB's *last* instruction, skipping
++ * every one between: Age of Mythology's `fstps m32; add $4,%esp; ret`
++ * resumed at the ret with ESP 4 short. While the block runs, env holds
++ * its TB and its instruction's eip and cc_op, and
++ * x86_restore_state_to_opc() takes those. Call after x87s_flush_code().
++ */
++static void x87s_slow_unwind_begin(DisasContext *s, X87SlowBlock *b)
++{
++    TCGv eip = tcg_temp_new();
++
++    if (tb_cflags(s->base.tb) & CF_PCREL) {
++        tcg_gen_addi_tl(eip, cpu_eip, b->pc_insn - s->pc_save);
++    } else if (CODE64(s)) {
++        tcg_gen_movi_tl(eip, b->pc_insn);
++    } else {
++        tcg_gen_movi_tl(eip, (uint32_t)(b->pc_insn - s->cs_base));
++    }
++    tcg_gen_st_tl(eip, tcg_env, offsetof(CPUX86State, x87s_unwind_eip));
++    tcg_gen_st_i32(tcg_constant_i32(s->cc_op_dirty ? s->cc_op : CC_OP_DYNAMIC),
++                   tcg_env, offsetof(CPUX86State, x87s_unwind_cc));
++    tcg_gen_st_i64(tcg_constant_i64((uintptr_t)s->base.tb),
++                   tcg_env, offsetof(CPUX86State, x87s_unwind_tb));
++}
++
++static void x87s_slow_unwind_end(void)
++{
++    tcg_gen_st_i64(tcg_constant_i64(0), tcg_env, offsetof(CPUX86State, x87s_unwind_tb));
++}
++
+ /* Emit the slow blocks of this TB (called from tb_stop, after the exit). */
+ static void x87s_emit_slow_blocks(DisasContext *s)
+ {
+@@ -1134,6 +1166,7 @@ static void x87s_emit_slow_blocks(DisasContext *s)
+             continue;
+         }
+         x87s_flush_code(s);
++        x87s_slow_unwind_begin(s, b);
+         switch (b->kind) {
+         case X87S_SLOW_ARITH_MEM:
+             if (b->m64) {
+@@ -1252,6 +1285,7 @@ static void x87s_emit_slow_blocks(DisasContext *s)
+             g_assert_not_reached();
+         }
+         gen_x87_fip_fdp(s);
++        x87s_slow_unwind_end();
+         x87s_exit_to(s, b->pc_next);
+         x87s_free_tmps(s);
+     }

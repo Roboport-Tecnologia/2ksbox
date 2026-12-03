@@ -301,7 +301,13 @@ grab and pointer lock from mitsuami's surface.
 host cursor grab) for mouselook, chosen by the bundle's `seamless_mouse`
 (doc 07's "Seamless mouse" checkbox). With the tablet the player never
 grabs and the guest's hardware cursor is the host cursor (one of the
-guest's standard cursors the host's own, doc 15 "Player"); without it a
+guest's standard cursors the host's own, doc 15 "Player"; a game's own
+shape at the picture's zoom. Known issue: Hyprland 0.57 with GTK 4.24
+draws a cursor image denser than its points at its pixel size, so at a
+fractional scale that shape comes out the display scale too big (1.6x on
+the user's screen). A plain texture at the points' size had the right
+size, but the user found it worse, a downscale upscaled again
+(2026-12-02), so the player keeps the sharp image); without it a
 click takes the pointer and Ctrl+Alt+G gives it back. The player follows
 the guest (`mouse_is_absolute`), so a machine can be switched without
 touching the player. And while it runs: Machine > Seamless Mouse

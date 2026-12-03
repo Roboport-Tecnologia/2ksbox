@@ -629,7 +629,11 @@ rustup toolchain install stable-x86_64-pc-windows-msvc stable-x86_64-pc-windows-
 
 # 3. Open Watcom: the same ow-snapshot.tar.xz as on Linux (binaries in binnt64),
 #    open-watcom-v2's Last-CI-build release, unpacked where build-driver9x.sh
-#    looks by default (or anywhere, with WATCOM= naming it):
+#    looks by default (or anywhere, with WATCOM= naming it). ~ is MSYS2's
+#    /home/<user> or, when that has none, %USERPROFILE%: scripts\win.ps1's
+#    login shell and Git Bash disagree on HOME, and both are tried. Without
+#    it the ISO has no DRIVER9X\ (SETUP tells a Win98 guest "not on this
+#    disc"), and package-windows.sh refuses such an ISO:
 curl -LO https://github.com/open-watcom/open-watcom-v2/releases/download/Last-CI-build/ow-snapshot.tar.xz
 mkdir -p ~/.local/opt/open-watcom && tar -C ~/.local/opt/open-watcom -xf ow-snapshot.tar.xz
 

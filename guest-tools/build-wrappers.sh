@@ -270,6 +270,13 @@ i686-w64-mingw32-gcc -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os \
 i686-w64-mingw32-gcc -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os \
   -march=pentium3 -mtune=generic -mwindows -o "$T/cursors.exe" \
   "$ROOT/guest-tools/src/cursors.c"
+# NULLPAGE.EXE: whether a Win32 program's access to address 0 faults and a
+# trap flag set from the handler single-steps, into C:\2KSBOX\NULLPAGE.LOG:
+# SecuROM 4's start (QEMU patch 106: Windows 9x's null page is a segment
+# limit, which TCG did not check).
+i686-w64-mingw32-gcc -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os \
+  -march=pentium3 -mtune=generic -o "$T/nullpage.exe" \
+  "$ROOT/guest-tools/src/nullpage.c"
 
 # WAITFILE.EXE: wait for a file, then start something. A CHOICE loop in a
 # DOS box polls: it pegged the guest and made 3dfx's card initialisation
@@ -297,9 +304,23 @@ cp "$OUT/iso/TESTS/glprobe.exe" "$OUT/glprobe.exe"
 # the drive by PIO, for a DOS box that has neither. -mwindows: run with no
 # arguments it is a window (a disc swap is a thing you do, not a command line
 # you retype); its verbs still write to a redirected stdout.
+# Its manifest (cdshelf.manifest) gives the window XP's look there.
+( cd "$ROOT/guest-tools/src" && i686-w64-mingw32-windres cdshelf.rc -O coff -o "$OUT/cdshelf-res.o" )
 i686-w64-mingw32-gcc -O2 -Wall -mwindows -o "$OUT/iso/CDSHELF/cdshelf.exe" \
-  "$ROOT/guest-tools/src/cdshelf.c" -I"$ROOT/cdshelf"
+  "$ROOT/guest-tools/src/cdshelf.c" "$OUT/cdshelf-res.o" -I"$ROOT/cdshelf" -lcomctl32
 nasm -f bin -o "$OUT/iso/CDSHELF/cdshelf.com" "$ROOT/guest-tools/src/cdshelf.asm"
+
+# GAMEFIX: per-game fixes for games already installed in the machine (a file
+# a game wants in its own folder, such as Age of Mythology's card list entry
+# for our adapter). One EXE for 98 and XP; the fixes are data beside it
+# (guest-tools/gamefix: FIXES.INI and a folder per fix), so another fix is
+# data, not a build. Run after installing a game; nothing to install itself.
+mkdir -p "$OUT/iso/GAMEFIX"
+# Its manifest (gamefix.manifest): XP's look, and an administrator on 7.
+( cd "$ROOT/guest-tools/src" && i686-w64-mingw32-windres gamefix.rc -O coff -o "$OUT/gamefix-res.o" )
+i686-w64-mingw32-gcc -O2 -Wall $MSVCRT_FLAGS $ARCH_FLAGS -mwindows -o "$OUT/iso/GAMEFIX/gamefix.exe" \
+  "$ROOT/guest-tools/src/gamefix.c" "$OUT/gamefix-res.o" -luser32 -lgdi32 -ladvapi32 -lcomctl32
+cp -r "$ROOT/guest-tools/gamefix/." "$OUT/iso/GAMEFIX/"
 
 # VOODOO2\: V2START.EXE, the start-up guard for the emulated Voodoo 2's own
 # 3dfx driver (doc 21 §11). Its login helper initialises the card from
@@ -361,10 +382,12 @@ fi
 # SETUP.EXE at the root: the installer that reads the folders above and
 # knows which of them this guest's Windows wants (guest-tools/src/setup.c).
 # Its manifest (setup.manifest) asks Vista and 7 for an administrator and
-# keeps their Program Compatibility Assistant quiet afterwards.
+# keeps their Program Compatibility Assistant quiet afterwards. A Windows
+# program (-mwindows), not a console one: the console froze on Win98
+# (setup.c's header).
 ( cd "$ROOT/guest-tools/src" && i686-w64-mingw32-windres setup.rc -O coff -o "$OUT/setup-res.o" )
-i686-w64-mingw32-gcc -O2 -Wall -o "$OUT/iso/setup.exe" "$ROOT/guest-tools/src/setup.c" "$OUT/setup-res.o" \
-  -ladvapi32 -luser32 -lwinmm -lshell32
+i686-w64-mingw32-gcc -O2 -Wall -mwindows -o "$OUT/iso/setup.exe" "$ROOT/guest-tools/src/setup.c" "$OUT/setup-res.o" \
+  -ladvapi32 -luser32 -lgdi32 -lwinmm -lshell32 -lole32 -lcomctl32
 
 # Every binary on the disc, however deep and whatever case it was staged
 # in (the per-game folders carry the names a game loads).

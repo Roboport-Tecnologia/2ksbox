@@ -1,0 +1,18 @@
+// 2ksbox: the d3dpt-vga adapter (PCI 1234:3d00), a DirectX 9 card with
+// hardware T&L, set up as a GeForce 3, the newest card this game knew.
+
+[config]
+Vendor=2ksbox
+defaultDevice=geforce3.gfx
+
+[knownGoodDriver]
+Month=0
+Day=0
+Year=0
+Product=0
+Version=0
+SubVersion=0
+Build=0
+
+[device]
+0x3d00=2ksbox d3dpt-vga,geforce3.gfx

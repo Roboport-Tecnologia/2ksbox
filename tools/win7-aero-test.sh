@@ -160,7 +160,7 @@ elevated() {  # an administrator's console: the Start menu's search, Ctrl+Shift+
 gw_poke_until "$SOCK" xp 'cmd /c echo DESK1 > COM1' "${BOOT_WAIT:-900}" grep -q DESK1 "$SER" \
   || { Q screendump "$OUT/nodesk1.png" || true; power_off; echo "no desktop (OUT/nodesk1.png)"; exit 1; }
 say "the desktop, before SETUP"
-elevated 'mkdir C:\2KSBOX & D:\SETUP.EXE /ALL & type C:\2KSBOX\SETUP.LOG > COM1 & echo SETUPDONE > COM1'
+elevated 'mkdir C:\2KSBOX & start /wait D:\SETUP.EXE /ALL & type C:\2KSBOX\SETUP.LOG > COM1 & echo SETUPDONE > COM1'
 # the unsigned-driver prompt never has the keyboard: "Install this driver
 # software anyway" is 18 px right of and 48 px below the centre of the screen
 for k in $(seq 1 30); do
@@ -201,7 +201,7 @@ if grep -aq "d3dptkmd: StartDevice" "$LOG"; then ok driver "StartDevice"; else n
 if tr -d '\r' < "$SER" | grep -q "^dwm.exe .*d3dpt11.dll"; then ok dwm "dwm.exe has d3dpt11.dll loaded: Direct3D 10.1"
 elif tr -d '\r' < "$SER" | grep -q "^dwm.exe .*d3dptumd.dll"; then ok dwm "dwm.exe has d3dptumd.dll loaded (d3d10level9)"
 else no dwm "no dwm.exe with d3dptumd.dll or d3dpt11.dll"; fi
-flips=$(grep -ac "a flip chain has the screen, the cursor hides" "$LOG" || true)
+flips=$(grep -ac "a flip chain has the screen" "$LOG" || true)
 if ! grep -aq "d3dpt-vga: cursor shown" "$LOG"; then no cursor "the pointer was never shown"
 elif [ "$flips" != 0 ]; then no cursor "hidden by page flips $flips times"
 else ok cursor "shown, never hidden by a flip"; fi

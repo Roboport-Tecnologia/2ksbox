@@ -1,11 +1,13 @@
 2ksbox guest tools, built from qemu-3dfx commit @REV@
 (it must match the sign_commit stamp of the host's QEMU build)
 
-Run SETUP.EXE. It knows which of these files your Windows wants, copies
-them, registers what needs registering, and writes SETUP.LOG. From a
-command prompt or the Run box:  D:\SETUP.EXE
+Run SETUP.EXE. Its window knows which of these files your Windows
+wants: tick what to install and click Install, or copy a file set next
+to a game's EXE. It registers what needs registering and writes
+C:KSBOX\SETUP.LOG. With arguments it works with no window (on Windows
+98 in a batch file, START /W D:\SETUP.EXE /ALL waits for it):
   SETUP /ALL             install everything this Windows can use
-  SETUP /LIST            print the lists below and exit
+  SETUP /LIST            write the lists below to the log
   SETUP /GAME <n> <dir>  copy one file set next to a game's EXE
 
 Every program on this disc writes its log, and any BMP it dumps, to
@@ -115,6 +117,15 @@ CDSHELF\  the host's disc shelf, from inside the machine. CDSHELF.EXE on
           An insert always empties the drive first and waits for it.
           Otherwise Windows and MSCDEX keep showing the old disc.
 
+GAMEFIX\  fixes for games already installed in the machine: files a game
+          wants in its own folder before it accepts 2ksbox's machine (Age of
+          Mythology: our graphics card in its list of known cards). Run
+          GAMEFIX.EXE after installing a game; it shows the games it knows,
+          and Apply / Undo. A file it replaces is kept as .2ksbox-orig.
+            GAMEFIX /LIST          print the fixes and their state
+            GAMEFIX /APPLY ALL     apply every fix to the games installed
+            GAMEFIX /UNDO ALL      take them out again
+
 VOODOO2\  V2START.EXE, for Windows 98/Me with the emulated Voodoo 2 and
           3dfx's own driver. That driver initialises the card from a
           start-up program for a few seconds after every login, and a
@@ -130,7 +141,7 @@ DOSMODE\  UIDE.SYS, FreeDOS's CD/DVD driver, and UIDE.ASM, its source
           (its terms are "free with sources"). For Windows 98/Me's
           MS-DOS mode, which has no CD-ROM drive and no BLASTER
           variable of its own. SETUP's MS-DOS mode component (off by
-          default; pick it from the menu or SETUP /I 7) copies the driver
+          default; tick it in SETUP's window or SETUP /I 7) copies the driver
           to C:\2KSBOX and writes "2ksbox MS-DOS mode.pif" on the desktop,
           a program information file with its own CONFIG.SYS (this
           machine's lines, HIMEM, the driver CD-only with no cache) and

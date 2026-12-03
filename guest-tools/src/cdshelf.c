@@ -38,6 +38,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <windows.h>
+#include <commctrl.h>
 #include <ntddscsi.h>
 #include <ctype.h>
 #include <stdarg.h>
@@ -924,6 +925,8 @@ static int run_gui(Drive *drive, BYTE *buf, int buflen)
     MSG msg;
     char title[96];
 
+    /* Common Controls 6 (the manifest, cdshelf.manifest): XP's look */
+    InitCommonControls();
     memset(&gui, 0, sizeof gui);
     gui.drive = drive;
     gui.buf = buf;

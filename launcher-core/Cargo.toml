@@ -19,6 +19,9 @@ download = ["dep:ureq"]
 installer = ["dep:inno", "dep:md-5"]
 
 [dependencies]
+# The host's optical drives (`host_drive`, `libdisc::drive::list`). No C
+# API (`capi`): the player links launcher-core and QEMU's own libdisc.
+libdisc = { path = "../libdisc", default-features = false }
 # The Vulkan probe (`host_gpu.rs`, ADR-013), loaded dynamically, so a host
 # with no `libvulkan` still starts the launcher. That host is the one the
 # probe has to warn. Same crate and version the player uses for its

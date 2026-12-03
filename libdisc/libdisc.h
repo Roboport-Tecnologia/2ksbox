@@ -10,14 +10,15 @@
  * names one file per shared file) is behind a lock.
  *
  * libdisc_open also takes a *directory*: it is then served as a generated
- * ISO 9660 + Joliet volume over that tree (isodir, docs/17-cdrom-implementation.md §8).
+ * ISO 9660 + Joliet volume over that tree (isodir, docs/17-cdrom-implementation.md §8),
+ * and `hostcd:<device>`: the disc in a host's optical drive (§9).
  */
 #ifndef LIBDISC_H
 #define LIBDISC_H
 #include <stddef.h>
 #include <stdint.h>
 
-#define LIBDISC_API_VERSION 1
+#define LIBDISC_API_VERSION 4
 
 typedef struct libdisc libdisc;                /* opaque */
 
@@ -28,6 +29,7 @@ enum {
     LIBDISC_EMODE   = -3,   /* wrong sector kind for the request       → sense 05/64/00 */
     LIBDISC_EINVAL  = -4,   /* bad parameter / CDB field               → sense 05/24/00 */
     LIBDISC_EIO     = -5,   /* host file read failed                   → sense 04/xx: report and fail */
+    LIBDISC_EAGAIN  = -6,   /* read_raw_nowait: a host drive is still fetching it; call again */
 };
 
 /* sector kinds, as LibdiscSectorInfo.kind */
@@ -54,7 +56,22 @@ uint32_t libdisc_api_version(void);
 int      libdisc_probe(const uint8_t *head, size_t len, const char *filename);
 /* opens the image and every payload file; on failure returns NULL and writes a message into err */
 libdisc *libdisc_open(const char *path, char *err, size_t errlen);
-void     libdisc_close(libdisc *d);
+void     libdisc_close(libdisc *d);          /* drops one reference; the last closes */
+/* One more reference, for a read on another thread that may outlive the
+ * medium (a host drive's disc swapped meanwhile); libdisc_close drops it. */
+libdisc *libdisc_ref(libdisc *d);
+int      libdisc_is_host_drive(const libdisc *d); /* 1: reads can take seconds */
+/* the sector's kind from the layout alone (the track's mode), never read */
+int      libdisc_sector_kind(const libdisc *d, uint32_t lba);
+
+/*
+ * A host's optical drive (`hostcd:`, §9), by device path with or without
+ * the prefix. ready: 1 a readable disc, 0 none (or spinning up),
+ * LIBDISC_EIO the drive cannot be opened or asked. eject opens the tray.
+ * Neither needs an open disc; the hostcd driver's watch thread polls ready.
+ */
+int      libdisc_drive_ready(const char *path);
+int      libdisc_drive_eject(const char *path);
 
 uint32_t libdisc_sector_count(const libdisc *d);          /* lead-out LBA of the last session */
 uint8_t  libdisc_session_count(const libdisc *d);
@@ -64,6 +81,9 @@ int      libdisc_sector_info(const libdisc *d, uint32_t lba, LibdiscSectorInfo *
 
 int      libdisc_read_cooked(const libdisc *d, uint32_t lba, uint8_t out[2048]);  /* L-EC verified user data */
 int      libdisc_read_raw(const libdisc *d, uint32_t lba, uint8_t out[2352]);
+/* read_raw that never waits for a host drive (hostcd:, §9): LIBDISC_EAGAIN
+ * while the drive fetches the sector; CD audio calls it from QEMU's main loop */
+int      libdisc_read_raw_nowait(const libdisc *d, uint32_t lba, uint8_t out[2352]);
 int      libdisc_read_sub(const libdisc *d, uint32_t lba, uint8_t out[96]);      /* deinterleaved P..W */
 
 /* MMC responders: write the reply into out (capacity cap), return its length or a LIBDISC_E* code.

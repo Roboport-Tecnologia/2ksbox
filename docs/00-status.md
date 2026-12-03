@@ -18,6 +18,7 @@ is the index.
 | **M4** paravirtual Direct3D device | `tracks/m4-d3d-device.md` | `d3dpt/exec/`, `scripts/test.sh`, doc 14 | Done; its guest DLLs and SysBus device retired by M16 step 7 (2026-09-27). The executor and its host harness stay |
 | **M5** CD-ROM backend | `tracks/m5-cdrom-backend.md` | `libdisc/`, patches 50–59, `tools/atapi-guest-test.py`, `guest-tools/src/cdtest.c`, docs 05, 17 | Done (steps 1–8); cue sheets with OGG / FLAC / MP3 audio tracks, as GOG's CD games ship them (2026-11-24, `audio.rs`, doc 17 §2.3) · FIFA 2002's no-match, a second SafeDisc 2 title, SecuROM, multisession, CHD |
 | **M5g** a host folder as a CD (`isodir:`) | `tracks/m5-dirdisc.md` | `libdisc/src/isodir.rs`, `libdisc/qemu/cdimage.c` | Done |
+| **M5h** the host's own optical drive (`hostcd:`) | `tracks/m5-hostcd.md` | `libdisc/src/drive.rs`, the `hostcd` driver in `libdisc/qemu/cdimage.c`, `launcher-core/src/host_drive.rs`, `Machine::host_drive` | Opened 2026-11-23 on `track/m5-hostcd`, squash-merged to main 2026-12-03 and continuing there: on Linux a real drive is a second CD-ROM in the guest, beside the shelf's (the machine's Real CD/DVD drive setting; the model from the drive's TOC, sectors through `SG_IO`; the Moto Racer CD matches its `.mds`), and a disc taken out of the drive reaches the guest as its tray opening (`hostcd` check); since 2026-11-26 every read of the drive is off QEMU's main loop (CD audio through a read-ahead thread, data through patch 104), which froze the machine for seconds with each seek · Age of Mythology's SafeDisc 2 passes from the live drive on XP (2026-11-30); its card check needs the guest tools' new GAMEFIX; The Titans' blue screen on XP was the display driver's colour pointer at 16 bpp, and its crash at start on Win98 a fault inside an x87 slow block resuming at the wrong instruction (QEMU patch 105), both fixed; its pointer was hidden by the adapter's flip rule on both (now only Windows' own shapes hide behind a flip chain, doc 15); on Hyprland at a fractional scale the seamless pointer is the display scale too big (a Hyprland/GTK issue, doc 03, left as it is); Master of Olympus: Zeus (SecuROM 4) froze on Windows 98 because TCG checked no segment limit and Windows 9x's null page is one (QEMU patch 106; patch 107 the drive's MODE SELECT(6)), and its 9x check found the disc only with the real drive the first CD drive (the machine's new Real drive first, `host_drive_first`); Zeus and Diablo II play from their original CDs on Win98 (user, 2026-12-02); the rip tool (`2ksbox-rip`) parked · macOS reads the drive (2026-12-03, the App Store build too: the sandbox lets the disc's node through; the CD driver's `DKIOCCDREAD` on the disc's raw node, no root or unmount; the drive named by model; `discx info`/`scan` clean on the Air; the user's run works, an audio CD and a sandboxed app included) · a disc put in by hand, a guest playing from it, TestFlight with the drive, Windows hosts |
 | **M6** launcher and packaging | `tracks/m6-launcher.md` | `launcher-core/`, `launcher-capi/`, `shader-chain/`, `scripts/package-*.sh`, doc 07 | Shipped (the front end is M19's since 2026-10-02, ADR-023), continues on `main`; the AppImage and an installer dropped (ADR-028); the shelf unpacks a game's installer (GOG's) on the host into a folder disc (2026-11-23, `installer.rs`, doc 07) · a snapshot from the player (its menus have pause, the disc and the shader since M22), thumbnails, bundle import/export, `CDSHELF.EXE`'s Win98 run |
 | **M7** XP display driver | `tracks/m7-display-driver.md` | `d3dpt/hw/d3dpt_vga.c`, `d3dpt/hw/d3dpt_exec_load.[ch]`, `d3dpt/d3dpt_fb.h`, `d3dpt/exec/d3dpt_exec_ddi.cpp`, `guest-tools/src/d3dptvid/nt/`, `tools/xp-*.sh`, `tools/d3dpt-dp2-test.cpp`, doc 15 | Done through protocol v13 · a title for each probe-only DX8 feature, more 8 bpp titles, a driver stage in `scripts/test.sh` |
 | **M8** x87 / SSE fast paths | `tracks/m8-tcg-fastpaths.md` | patches 05, 06, 11, 12, `tools/x87-*`, `tools/sse-guest-test.py`, docs 13, 16 | Done · a real Direct3D workload with and without `*-fast=off` |
@@ -387,6 +388,9 @@ tracks, plus the items no track owns.
     as a second SafeDisc 2 title. SecuROM (needs DPM in `mds.rs`).
     Multisession. CHD. Win98's CD Player by ear. M5g: an MSCDEX run and El Torito
     (the stale-file rule is checked on the host only; a guest check would be flaky).
+    M5h: a disc put into the drive by hand reaching a running guest, a
+    game installed and played from the drive (CD audio, a SafeDisc
+    original), the drive on TestFlight, then Windows hosts (`tracks/m5-hostcd.md`).
 10a. **M20 step 5, our WDDM driver on Windows 11** (`tracks/m20-win11.md`,
     "Resumed with M24's lessons", 2026-10-10; the video driver on hold,
     user 2026-10-10: "forget the video driver for now", and carried on
@@ -624,6 +628,15 @@ to one subsystem lives in its design doc; pointers are at the end.
   KosmicKrisp is `libvulkan_kosmickrisp_2ksbox.dylib`; check which one
   loaded (`vulkaninfo --summary`'s `driverInfo`) before trusting a run
   on a hand-built driver (2026-11-29, track M25).
+- **On Windows, `scripts\win.ps1`'s MSYS2 login shell has
+  `HOME=/home/<user>`, Git Bash `C:\Users\<user>`.** A tool found under
+  `~` is in one or the other: Open Watcom was in the profile, so a
+  `win.ps1 build` made a guest-tools ISO without `DRIVER9X\`, and SETUP
+  told a Win98 guest "not on this disc" (2026-12-03).
+  `build-driver9x.sh` now tries both, and `package-windows.sh` refuses
+  an ISO without the Win98 driver. Likewise `build-windows.sh` now
+  rebuilds libdisc and libsynth before QEMU's link, which ninja does not
+  track (`undefined symbol: libdisc_read_raw_nowait`).
 - **The repository moved to `github.com/Roboport-Tecnologia/2ksbox`
   (2026-10-05).** GitHub redirects the old `davidrios/2ksbox` URL, but
   a checkout made before the move (the Mac, the PC) should run `git
@@ -858,9 +871,16 @@ to one subsystem lives in its design doc; pointers are at the end.
   switch before it is a device.
 - **`ExitWindowsEx` from a console program never returns on 9x** and
   holds the Win16Mutex; a worker thread makes it worse. Call it from a
-  process with no console: `SETUP` re-execs itself detached as `SETUP
-  /REBOOTNOW`. `rundll32 krnl386.exe,exitkernel` restarts with a dirty
-  FAT. The proof of a restart is a second SeaBIOS banner.
+  process with no console. Since 2026-12-03 `SETUP` is a Windows
+  program (a window with no arguments, windowless with them), because
+  the console kept freezing on Win98, so it calls it itself (no more
+  `/REBOOTNOW` re-exec). A 9x batch runs it as `START /W SETUP …` and
+  reads `C:\2KSBOX\SETUP.LOG`: COMMAND.COM neither waits for a Windows
+  program nor redirects it. The window, its install and its restart
+  were run by hand on Windows 98 and XP (user, 2026-12-03);
+  `setup-guest-test.sh` and `win7-aero-test.sh` have not run since the
+  `START /W` change. `rundll32 krnl386.exe,exitkernel` restarts
+  with a dirty FAT. The proof of a restart is a second SeaBIOS banner.
 - **Never overwrite a loaded 9x driver file in place.** KERNEL reloads
   discarded segments from the new file at the old addresses. Stage it as
   `NAME.EX_` and rename it through `WININIT.INI` on the restart

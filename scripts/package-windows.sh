@@ -166,6 +166,12 @@ iso=$(ls -t guest-tools/out/guest-tools-*.iso 2>/dev/null | head -1 || true)
 if [ -n "$iso" ]; then
   mkdir -p "$STAGE/guest-tools"
   install -m644 "$iso" "$STAGE/guest-tools/"
+  # build-wrappers.sh leaves DRIVER9X\ out with only a note when Open
+  # Watcom is missing, and SETUP then tells a Win98 guest "not on this
+  # disc". A package is the target: refuse it. The ISO 9660 directory
+  # entry (";1"), not SETUP.EXE's own copy of the path.
+  grep -aq 'D3DPT9X.INF;1' "$iso" \
+    || { echo "package-windows.sh: $iso has no DRIVER9X\\ (the Win98 display driver): guest-tools/build-driver9x.sh failed, usually no Open Watcom (docs/build-windows.md)" >&2; exit 1; }
 else
   echo "package-windows.sh: no guest-tools ISO in guest-tools/out (guest-tools/build-wrappers.sh); packaging without it"
 fi

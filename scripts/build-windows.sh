@@ -246,6 +246,14 @@ if want qemu-msvc; then
     else
       echo "    $QM is configured - skipping configure"
     fi
+    # block/cdimage.c and hw/audio link libdisc's and libsynth's Rust
+    # staticlibs from target/x86_64-pc-windows-msvc/release, which only
+    # configure-qemu.sh builds and ninja does not track (cc.find_library),
+    # so a change under libdisc/src that skips configure linked the old
+    # .lib ("undefined symbol: libdisc_read_raw_nowait"). Rebuilt on every
+    # run, as build.sh does; a no-op when nothing changed.
+    say "qemu-msvc: cargo build --release -p libdisc -p libsynth (linked into qemu)"
+    scripts/cargo-msvc.sh build --release ${JOBS[@]+"${JOBS[@]}"} -p libdisc -p libsynth
     say "qemu-msvc: ninja"
     ninja -C $QM ${JOBS[@]+"${JOBS[@]}"} \
       qemu-system-i386.exe qemu-img.exe qemu-io.exe libqemu-embed-i386.dll \

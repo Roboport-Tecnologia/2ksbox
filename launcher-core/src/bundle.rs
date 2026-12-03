@@ -1383,6 +1383,24 @@ pub struct Machine {
     /// (`share_folder`). Absent = none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_folder: Option<PathBuf>,
+    /// The host's own CD/DVD drive (`/dev/sr0`) as a second CD-ROM in
+    /// the guest, beside the drive the shelf fills (track M5h). QEMU opens
+    /// it as `hostcd:`, and a disc put into or taken out of the real drive
+    /// is a disc change in the guest (doc 17 §9). Absent = none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_drive: Option<PathBuf>,
+    /// The real drive's read speed in CD x (`hostcd:<n>x:`); absent = its
+    /// fastest. A slower drive is quieter and reads a scratched disc better.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_drive_speed: Option<u16>,
+    /// The real drive as the first CD-ROM (the secondary channel's master,
+    /// D: in Windows) and the shelf's drive second, on the era's families.
+    /// SecuROM's Windows 98 check (Master of Olympus: Zeus) found the
+    /// shelf's empty drive first and said there was no disc. Off = the
+    /// shelf's drive first, as before; a game installed from it keeps its
+    /// letter.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub host_drive_first: bool,
     /// Windows 11 (M23): the clipboard shared with the host, through
     /// QEMU's `qemu-vdagent` and our agent in the guest (doc 24 §3-4).
     #[serde(default)]
@@ -1628,6 +1646,9 @@ impl Machine {
             soundfont: None,
             mt32_roms: None,
             shared_folder: None,
+            host_drive: None,
+            host_drive_speed: None,
+            host_drive_first: false,
             clipboard: family.is_modern(),
             pad: Some(default_pad(family)),
             extra_qemu_args: Vec::new(),
@@ -2211,6 +2232,9 @@ impl Machine {
             drive.push_str(&format!(",file={}", opt_value(&crate::disc_library::qemu_medium(disc))));
         }
         let mut cd = format!("ide-cd,bus=ide.1,id={},drive=cd0,audiodev=embed0", crate::control::CDROM_ID);
+        if self.host_drive_leads() {
+            cd.push_str(",unit=1");     // the real drive is the master (`host_drive_first`)
+        }
         if self.family.is_modern() {
             // after the disk (`boot_prompt_args`): the firmware's own
             // order is whatever drives held media on its first start
@@ -2224,7 +2248,41 @@ impl Machine {
             // `player` gets.
             cd.push_str(&format!(",shelf={}", opt_value(&shelf.display().to_string())));
         }
-        vec!["-drive".into(), drive, "-device".into(), cd]
+        let mut args = vec!["-drive".into(), drive, "-device".into(), cd];
+        args.extend(self.host_drive_args());
+        args
+    }
+
+    /// The host's own drive (`host_drive`), a second CD-ROM: the secondary
+    /// channel's slave on the era's IDE (its master with `host_drive_first`), a port of its own on Windows 11's
+    /// AHCI (after the drivers disc on `ide.2`). No shelf: the disc in it
+    /// is whatever is in the real drive.
+    fn host_drive_args(&self) -> Vec<String> {
+        let Some(dev) = &self.host_drive else { return Vec::new() };
+        let medium = match self.host_drive_speed {
+            Some(x) => format!("{}{x}x:{}", crate::host_drive::PREFIX, dev.display()),
+            None => format!("{}{}", crate::host_drive::PREFIX, dev.display()),
+        };
+        let bus = if self.family.is_modern() {
+            "bus=ide.3"
+        } else if self.host_drive_leads() {
+            "bus=ide.1,unit=0"
+        } else {
+            "bus=ide.1,unit=1"
+        };
+        vec![
+            "-drive".into(),
+            format!("if=none,id=hostcd0,media=cdrom,readonly=on,file={}", opt_value(&medium)),
+            "-device".into(),
+            format!("ide-cd,{bus},id={},drive=hostcd0,audiodev=embed0", crate::control::HOST_CDROM_ID),
+        ]
+    }
+
+    /// Whether the real drive is the first CD-ROM (`host_drive_first`): only
+    /// with one, and only on the era's IDE (Windows 11's AHCI ports have no
+    /// master and slave).
+    pub fn host_drive_leads(&self) -> bool {
+        self.host_drive_first && self.host_drive.is_some() && !self.family.is_modern()
     }
 
     /// Which QEMU runs this machine: `i386` for the era's families,

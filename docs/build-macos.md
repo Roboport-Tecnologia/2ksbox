@@ -535,6 +535,33 @@ restart of the app too: the player opens the launcher's pick, kept as a
 bookmark, and the swap goes through the machine's QMP socket under the
 container.
 
+### The real drive in the sandbox
+
+The App Store build offers the real CD/DVD drive (M5h; user,
+2026-12-03) with no entitlement beyond the ones above: the App Sandbox
+lets a process open a disc's node (`/dev/rdiskN`, which macOS gives the
+console user while the disc is in) and read IOKit's drives. A probe
+signed ad hoc with the launcher's App Store entitlements (the Air, macOS
+26, the GT50N) opened the disc's node and read its TOC, while the same
+probe was refused a file in the home folder and `/dev/rdisk0` (EPERM,
+the sandbox's answer); the whole app signed that way played a data disc
+and an audio CD from the drive (user, 2026-12-03). Unchecked: the
+store's own signature (the App ID and team added), on the next
+TestFlight build, and App Review. The eject is the driver's alone
+(`DKIOCEJECT`, refused while macOS has a volume of the disc mounted):
+the `diskutil` fallback was removed, since the store build starts no
+such tool (user). DiskArbitration (`DADiskUnmount`, `DADiskEject`)
+works in-process from a sandboxed probe, if the guest's eject is wanted
+back.
+
+To try a sandboxed app locally: package unsigned (`package-macos.sh
+--no-build --no-sign --no-dmg --out build/macos-sandbox`) and sign every
+executable ad hoc with the `app-store*.entitlements`, the launcher's
+without the App ID and team, which an ad hoc signature cannot carry.
+macOS kills a sandboxed binary with no `CFBundleIdentifier` in its
+signature, so a bare probe needs an embedded Info.plist (`-sectcreate
+__TEXT __info_plist`). The app shares the store build's container.
+
 ### The Intel build
 
 **Status (2026-09-24): builds and packages end to end on the Air.** The

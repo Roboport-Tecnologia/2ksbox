@@ -34,6 +34,12 @@ SRC="$ROOT/guest-tools/src/d3dptvid/w9x"
 DDK="$ROOT/guest-tools/src/d3dptvid/ddk9x"
 OUT="$ROOT/guest-tools/out/driver9x"
 WATCOM="${WATCOM:-$HOME/.local/opt/open-watcom}"
+# MSYS2's login shell (scripts/win.ps1) has HOME=/home/<user>, Git Bash
+# the Windows profile: the same ~/.local/opt/open-watcom is either one.
+# The ISO built from win.ps1 silently lost DRIVER9X\ over this.
+if [ ! -d "$WATCOM" ] && [ -n "${USERPROFILE:-}" ] && command -v cygpath >/dev/null; then
+  WATCOM="$(cygpath -u "$USERPROFILE")/.local/opt/open-watcom"
+fi
 
 # The snapshot carries a host directory per platform, and the same tarball
 # has all of them: Linux x86-64 (binl64), macOS arm64 (armo64) and macOS

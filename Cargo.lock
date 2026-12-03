@@ -1291,6 +1291,7 @@ dependencies = [
  "image",
  "inno",
  "libc",
+ "libdisc",
  "librashader",
  "md-5 0.11.0",
  "pollster",

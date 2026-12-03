@@ -3,8 +3,8 @@
 How the drive emulation of doc 05 is built: the `libdisc` disc model,
 the image formats, error correction and subchannel, the C API, the MMC
 reply layouts, the QEMU block driver and ATAPI patches, CD-DA, the
-tests, what the protections we own actually read, and a host folder as
-a disc (§8). Doc 05 has the problem and the acceptance table; the track
+tests, what the protections we own actually read, a host folder as
+a disc (§8) and a host's own drive (§9). Doc 05 has the problem and the acceptance table; the track
 records are `docs/tracks/m5-cdrom-backend.md` and `m5-dirdisc.md`; the
 disc shelf is doc 07 and patch 52. QEMU function names are exact for the
 pinned tree (v11.1.2; the patches were ported from 9.2.4 in track M21).
@@ -71,6 +71,7 @@ libsynth, the other staticlib in QEMU, set the precedent.
 | `src/cue.rs`, `ccd.rs`, `mds.rs`, `iso.rs` | the image formats (§2.3–2.4b) |
 | `src/audio.rs` | audio tracks stored compressed, decoded as read (§2.3) |
 | `src/isodir.rs` | a host folder as an ISO 9660 + Joliet volume (§8) |
+| `src/drive.rs` | a host's optical drive as the disc, through SCSI pass-through (§9) |
 | `src/sector.rs` | raw ⇄ cooked: sync, header, subheader, EDC placement, sector-kind detection |
 | `src/ecc.rs` | EDC and RSPC P/Q parity, verification and correction (§2.5) |
 | `src/subq.rs` | Q-channel synthesis and CRC-16, P channel (§2.6) |
@@ -477,8 +478,8 @@ disc.
 ## 3. The C API (`libdisc/libdisc.h`)
 
 One hand-written header for the crate, the block driver and `atapi.c`,
-like `d3dpt/d3dpt_proto.h`. Bump `LIBDISC_API_VERSION` (1) on any
-change; `cdimage_open` refuses a mismatch. Every function is thread-safe
+like `d3dpt/d3dpt_proto.h`. Bump `LIBDISC_API_VERSION` (4 since
+`hostcd`, §9) on any change; `cdimage_open` refuses a mismatch. Every function is thread-safe
 on one handle, since the layout is immutable and the payload handle
 cache is behind a lock. `libdisc_open` also takes a directory (§8).
 
@@ -490,6 +491,10 @@ cache is behind a lock. `libdisc_open` also takes a directory (§8).
 | `libdisc_read_cooked` / `_read_raw` / `_read_sub` | 2048 L-EC-checked bytes / 2352 / 96 deinterleaved |
 | `libdisc_mmc_read_toc`, `_read_subchannel`, `_read_disc_information` | a reply into `out`, its length or an error; the caller truncates to the allocation length |
 | `libdisc_mmc_read_cd_length` / `_read_cd_sector` | bytes per sector for a READ CD CDB (or `EINVAL`), then one call per sector |
+| `libdisc_drive_ready` / `_drive_eject` | a host drive by device path (§9): 1 a readable disc, 0 none, `EIO` cannot ask; open the tray |
+| `libdisc_ref` | one more reference to a handle; `libdisc_close` drops one and the last closes (v4) |
+| `libdisc_is_host_drive`, `libdisc_sector_kind` | whether reads can take seconds; a sector's kind from the layout, never read (§9) |
+| `libdisc_read_raw_nowait` | `read_raw` or `LIBDISC_EAGAIN` while a host drive fetches it (§9) |
 
 | Code | Meaning | Sense |
 |---|---|---|
@@ -498,6 +503,7 @@ cache is behind a lock. `libdisc_open` also takes a directory (§8).
 | `LIBDISC_EMODE` −3 | wrong sector kind for the request | 05/64/00 |
 | `LIBDISC_EINVAL` −4 | bad parameter or CDB field | 05/24/00 |
 | `LIBDISC_EIO` −5 | host file read failed, or a caught panic | 04/xx |
+| `LIBDISC_EAGAIN` −6 | `read_raw_nowait` only: a host drive is still fetching the sector | none, call again |
 
 `capi.rs` holds a `Box<Disc>` behind the opaque pointer, fills `err` as
 NUL-terminated ASCII, and wraps every body in `catch_unwind`, so a panic
@@ -689,7 +695,12 @@ fit the 131,076-byte `io_buffer`).
   (speed 8467, C2, ISRC, UPC, R–W, separate volume and mute, 256
   levels, 128 KiB buffer, and the DVD read bit past 80 minutes). Page
   0x0E holds the audio ports. MODE SELECT parses page 0x0E only and
-  errors on malformed lengths (05/26/00).
+  errors on malformed lengths (05/26/00). The 6-byte MODE SELECT, which
+  Windows 98 passes to the drive unchanged (XP turns it into the 10-byte
+  one), takes the same list behind a 4-byte header, and a block
+  descriptor of 2048 or 2352 sets READ(10)/(12)'s block: at 2352 they
+  return whole sectors, as READ CD 0xF8 does, until a reset, a disc
+  change or another MODE SELECT (patch 107; SecuROM's 9x probe).
 - INQUIRY's product string follows `-device ide-cd,model=…`.
 - `ide_cd_change_cb` stops audio and resets the status and the head.
 
@@ -753,8 +764,13 @@ STOP → 0x15. A play starting on a data sector is 05/64/00, and
   is the stop.** MCI seeks to where playback should end and reports
   "stopped" on its own authority, so a drive that treats the seek as
   advisory plays the disc out behind a stopped MCI (11 MB of wav for a
-  4-second play). A SEEK therefore ends playback and moves the head
-  (patch 54).
+  4-second play). A SEEK into the audio therefore ends playback and moves
+  the head (patch 54). A SEEK to a data sector does not (2026-11-27): it is
+  the CD file system's, before a read of that sector, and a game reading
+  its disc during the music lost it at every read (Moto Racer's race on
+  Win98 from a real drive, whose slower reads land during the music;
+  `CDIMAGE_TRACE` showed the music advancing for 8 s, a SEEK to LBA 75553
+  and a READ(10) of it, status 0x15, and the game's PLAY again).
 - A **data read** does not stop audio, although real drives abandon
   playback for one: Win98's CDFS re-reads the volume descriptors several
   times a second during a play (532 READ(10)s in one session).
@@ -1058,3 +1074,224 @@ the guest). The `msf` selftest pins both ends of the clamp.
 - The stale-file rule is checked host-side only; in a guest it would
   race XP's read-ahead. There is no MSCDEX leg (the DOS tools' FreeDOS
   floppy has no CD driver); bsdtar with Joliet off stands in.
+
+## 9. A host's own drive: `hostcd`
+
+`hostcd:/dev/sr0` puts the disc in the host's real optical drive in a
+guest drive (track M5h, `docs/tracks/m5-hostcd.md`). The launcher makes
+it a second CD-ROM, apart from the drive the shelf fills
+(`Machine::host_drive`). libdisc builds
+the model from the drive's TOC, like a CloneCD image's from its entries,
+and reads each sector from the drive when the guest asks for it, through
+SCSI pass-through (`libdisc/src/drive.rs`). Everything above the model
+is unchanged: the responders, patch 51, CD-DA.
+
+### What comes from the drive
+
+| | CD | DVD (profile 0x10 and up) |
+|---|---|---|
+| layout | READ TOC format 2 (every session, kept as `raw_toc`), a data track's mode from its first sector's header | one Mode 1 track, READ CAPACITY |
+| sectors | READ CD, the raw 2352 (`Source::Drive { raw: true }`), 32 a command | READ(10), 2048 synthesized raw (`raw: false`) |
+| subchannel | raw P-W when the drive gives it with a good Q CRC; otherwise synthesized from the TOC | synthesized |
+| errors | the drive's own: MEDIUM / HARDWARE ERROR, NOT READY and UNIT ATTENTION are `EMEDIUM` (03/11/05 to the guest) | the same |
+
+- **Pregaps.** A TOC has index 1 only. Where a data track meets an audio
+  one (the Red Book's mandatory pregap), the opener finds index 0 in the
+  drive's Q subchannel, a binary search by the address *inside* each Q
+  frame: the first drive (an LG GT50N on USB) returns the next frame's Q
+  for a sector, not its own. Between two audio tracks there is no
+  search, since each seeks the drive (about a second on a portable one)
+  and a gap there only decides which track its sound is counted in.
+- **Formatted Q is not served.** The same drive refuses raw P-W and
+  returns formatted Q one frame ahead, some frames with bits flipped
+  under a CRC that does not match them. Synthesized Q is what a good
+  drive reads, so the guest gets that, and the drive's Q only finds
+  pregaps.
+- **A read that crosses from data into audio fails whole**, after the
+  drive retries it for about 10 s. The read-ahead never leaves a track,
+  so it never crosses once the pregap is known; the pregap search reads
+  one sector at a time. A failed run is read again as the one sector, so
+  a bad sector fails alone, at its LBA.
+- **Parity.** In a long run that drive returns the odd data sector with
+  its P/Q parity wrong and the EDC intact (a different sector each run;
+  the same sector read alone is right, and an immediate re-read comes
+  from its buffer with the same bytes). A cooked read is unaffected,
+  since the EDC decides (§2.5); a raw READ CD can return those parity
+  bytes.
+- **Speed.** About 750 sectors a second (10x, 1.5 MB/s) through that
+  drive; opening the Moto Racer CD (1 data and 12 audio tracks) takes
+  2 s, most of it the drive spinning up.
+- **One command moves at most the block queue's `max_sectors`**
+  (`BLKSECTGET`; 120 KiB on that USB drive, 51 raw sectors). A larger
+  transfer fails with EIO before it reaches the drive, so `read_window`
+  splits a run into commands of that size.
+- **Seeks.** Going from audio to data costs that drive about 0.18 s each
+  way, and the first data read after a stretch of audio up to 2.7 s
+  while it spins back up to data speed. Pinning one speed (max, 16x, 8x)
+  did not make the switch cheaper (0.25 s each way at all three).
+- **Speed.** `hostcd:<n>x:<device>` (or `max:`) sets the read speed with
+  SET CD SPEED on every open, so a swapped disc keeps it; no speed is the
+  fastest. The kernel passes SET CD SPEED only on a handle opened
+  read-write (EPERM on a read-only one), so the device opens read-write
+  where the user may, read-only otherwise. Read at 8x the Moto Racer data
+  took 8.2 s for 3,000 sectors, 3.4 s at max. The machine's Drive speed
+  setting writes it (`Machine::host_drive_speed`): slower is quieter.
+- **Order.** The real drive is the secondary channel's slave, after the
+  shelf's drive, unless the machine's Real drive first is on
+  (`Machine::host_drive_first`, the era's families only): then it is the
+  master (D: in Windows) and the shelf's drive the slave. SecuROM's
+  Windows 98 check (Master of Olympus: Zeus) found the shelf's empty
+  drive first and said there was no disc; with the real drive the master
+  it passes. The `drive-order` check holds the arguments.
+- **A drive that refuses raw data reads** is found at open: the raw read of
+  a data track's first sector fails and a cooked one works, and that track
+  is read with READ(10), its raw bytes synthesized as for an `.iso`.
+- **MCN** (READ SUB-CHANNEL format 2) is read at open, at no cost. ISRCs
+  (format 3) are not: 0.65 s a track on the first drive, eight seconds on
+  every swap of a 12-track disc.
+- **A simulated drive**, `hostcd:sim:<image>`, answers the same commands
+  from an image through `mmc`, its disc in while the image file exists
+  (the `hostcd-sim` check). Its model differs from the image's only where
+  the drive path chooses to: no ISRC, and no index 0 found between two
+  audio tracks.
+
+Speed, the raw-read probe, the MCN and the simulated drive came from PR
+#4 (an implementation of the same feature by `twitchplayskh`, not
+merged): its read-write open is what lets SET CD SPEED through.
+
+### Reading ahead, and CD audio off the main loop
+
+The sectors read are kept as up to 16 windows, most recently used first,
+so the music and the game's data reads do not evict each other: with one
+shared window, as at first, each switch was a seek back. A data-track
+run is 32 sectors (a guest's 64 KiB read), an audio run 150 (two
+seconds).
+
+**Copy-protection bands read one sector at a time.** SafeDisc 2's band
+(Age of Mythology's, near the disc's start) mixes weak sectors, which a
+drive reads alone but fails in a 32-sector run after 7 s of retries, with
+truly bad sectors that fail every time (7 s each on the first drive; it
+ignores MODE SELECT page 01's retry count and answers a C2 request no
+faster). `Drive::read_adaptive` reads the next 64 sectors one at a time
+after a run fails, a stretch that doubles (to 4096) while runs keep
+failing and is forgotten when one reads: the band's weak sectors then
+come back in a fraction of a second each, live and in a rip.
+
+Music and data windows are kept apart (4 audio windows, 16 data): a game
+reading its disc in small scattered READ(10)s fills sixteen windows in
+moments, and in one shared cache that pushed the music's next window out
+before it was played.
+
+**CD audio never waits for the drive.** QEMU plays it from the audio
+callback on its main loop, and a read there that waited out a seek froze
+the whole machine with the music (XP, Moto Racer: input 7.5 s late, the
+music stopping and coming back). `libdisc_read_raw_nowait` (API v3)
+answers from the cache or `LIBDISC_EAGAIN`, and queues the run for a
+worker thread the drive starts on first use; once playback is past the
+middle of a window the next one is fetched, so the music stays a window
+ahead. On `EAGAIN` patch 55's callback writes silence for what the mixer
+asked and keeps its position: a dropout, as a drive's analog out plays
+while it seeks. Writing nothing, as at first, held back every voice mixed
+with the CD's, because QEMU's mixer plays only as far as its slowest
+voice has written: on Win98, Moto Racer's sound effects came late at the
+start of a race (user, 2026-11-26). A fetch that failed is reported once as `LIBDISC_EIO`, which it
+already plays as silence. Measured on the host (music in real time, a
+64 KiB data read every second): every sector played in time, the longest
+call 0.08 ms, against 2.7 s through `libdisc_read_raw`.
+
+**Data reads go off the main loop too** (patch 104): for a host drive,
+READ(10) and READ CD, PIO and DMA, read on QEMU's thread pool into the
+request's own buffer, holding a reference to the disc of their own
+(`libdisc_ref`: handles are reference-counted since API v4, and the disc
+can be swapped out of the drive meanwhile). The completion runs on the
+main loop and carries on as the synchronous loop did; a reset in between
+drops it. The commands' checks of the first sector use
+`libdisc_sector_kind`, from the layout, never a read. XP copying the
+Moto Racer CD (479 files) with QMP asked every 100 ms: the longest reply
+3 ms; with `LIBDISC_DRIVE_SYNC=1` (the old path, the A/B) 2.0 s and
+1.6 s, p99 85 ms, with no music playing. Images keep the synchronous
+path, a file's read.
+
+### The QEMU driver: a removable medium
+
+`hostcd` is the third driver in `cdimage.c`, a protocol driver with the
+prefix syntax of `isodir` (§5.1), plus what a medium that comes and goes
+needs:
+
+- **It opens with the drive empty.** Only a drive that cannot be asked at
+  all (no such device, no permission) fails the open.
+  `bdrv_co_is_inserted` is "a disc is open", `bdrv_co_getlength` follows
+  it and `has_variable_length` makes the block layer ask.
+- **A thread watches the drive**: TEST UNIT READY once a second
+  (`libdisc_drive_ready`, API v2). A disc that becomes ready is opened on
+  that thread (seconds, off the main loop) and handed to a bottom half;
+  one that goes away hands over NULL. The bottom half swaps the model
+  and calls `change_media` up the graph to the BlockBackend (the raw
+  format node above a prefix-resolved protocol node has no
+  `change_media` of its own, so the walk goes through BDS parents). A
+  swap is out, then in, as `blockdev-change-medium` does it: the guest
+  sees its tray open, then NOT READY, then UNIT ATTENTION, and QEMU
+  emits `DEVICE_TRAY_MOVED`. A disc that does not open (a blank) is warned about
+  once and retried only after it comes out.
+- **The guest's eject opens the real tray** (`bdrv_co_eject`,
+  `libdisc_drive_eject`). The guest's tray lock is not passed on.
+- atapi.c never caches the handle, and a read on the thread pool holds a
+  reference of its own, so the bottom half drops its reference to the old
+  disc whatever is in flight; the last reference closes it. The
+  read-ahead worker holds the drive's handle and cache through `Arc`s and
+  ends when the disc is closed.
+
+Linux (`SG_IO`) and Windows. On Windows the device is the drive
+letter's, `\\.\D:` (`D:` is taken too). SCSI pass-through
+(`IOCTL_SCSI_PASS_THROUGH_DIRECT`) when the device answers INQUIRY
+through it, which on most installs takes an administrator: everything
+as on Linux. Otherwise the CD-ROM class driver's IOCTLs, which any user
+may send, with `Drive`'s commands translated onto them (TEST UNIT READY
+`CHECK_VERIFY2`, GET CONFIGURATION, READ TOC `READ_TOC_EX`, READ
+CAPACITY `DISK_GET_LENGTH_INFO`, an audio READ CD `RAW_READ`, READ(10)
+`ReadFile`, SET CD SPEED, eject); a raw data read and the subchannel are
+refused there, so data is read cooked and the subchannel synthesized:
+data and CD audio, no protection band. Ported from PR #4; type-checked
+for `x86_64-pc-windows-msvc`, **not yet run on a PC**. The launcher lists
+the CD-ROM drive letters (`GetDriveTypeW`) by model
+(`IOCTL_STORAGE_QUERY_PROPERTY`).
+
+macOS (2026-12-03) needs neither IOKit's SCSITask nor an unmount: the CD
+driver's own BSD client (`IOCDMediaBSDClient`) takes `DKIOCCDREAD` (any
+sector area, raw 2352, CD-DA, formatted Q or raw P-W after it, at
+`offset` = LBA times the area's bytes per sector), `DKIOCCDREADTOC` (the
+MMC response, full TOC included), `DKIOCCDREADMCN` and
+`DKIOCCDSETSPEED` on the disc's whole-media raw node, which macOS gives
+to the console user while the disc is in (`/dev/rdisk5`, `<user>:operator
+0440`). Finder keeps the disc mounted all the while. `Drive`'s commands are
+translated onto those calls as on Windows' IOCTL path; a DVD is read
+with `pread` on the same node (block size 2048, a CD's 2352 tells the
+two apart for GET CONFIGURATION). The node exists only while a disc is
+in and its number changes from disc to disc, so a drive is named by its
+model (`HL-DT-ST DVDRAM GT50N`; ` #2` after a second of one model):
+`iokit::drives` lists every `IOCDBlockStorageDevice` and finds the
+disc's node as the first `BSD Name` below it, cut to the whole media's.
+An empty drive opens with no node and answers NOT READY. The node is
+opened for each command and closed after it: macOS refuses to eject a
+disc whose node any process holds open (Finder's eject, the drive's
+button), where Linux ejects regardless; a handle held for the disc's
+life made the disc unejectable while a machine ran (user, 2026-12-03).
+Each command first checks the media's registry entry ID
+(`iokit::media_id`, new for every disc put in) against the one the
+handle opened on, since the next disc can get the same node number: a
+different one answers UNIT ATTENTION, none NOT READY. Eject is the
+driver's `DKIOCEJECT` alone, which answers EBUSY while macOS has a
+volume of the disc mounted (nearly always: an audio CD mounts as
+`cddafs`, a data disc's file system beside it), so a guest's eject
+mostly fails there; the `diskutil eject` fallback was removed (user,
+2026-12-03: no tool started from the App Store build). DiskArbitration's
+`DADiskUnmount` (whole) and `DADiskEject` work from an ad hoc sandboxed
+probe, in-process, the candidate if a guest's eject is wanted back. On
+the first drive (USB) raw P-W and the MCN answer EIO, so the opener
+falls back to formatted Q; SET CD SPEED is accepted but `DKIOCCDGETSPEED`
+reports 24x before and after, and the rate is about half Linux's:
+~370 sectors a second in 32-sector reads, ~470 in 55-sector ones, `dd`
+on the raw node the same, so the cap is the platform's. The App Store
+build offers the drive too (user, 2026-12-03): the App Sandbox lets the
+disc's node through with no further entitlement (`docs/build-macos.md`,
+"The real drive in the sandbox").

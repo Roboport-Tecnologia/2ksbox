@@ -8,6 +8,18 @@ description = "Raw optical disc model for the QEMU CD backend: formats, subchann
 [lib]
 crate-type = ["rlib", "staticlib"]
 
+# `capi` is the C API QEMU's block driver links (`libdisc.h`). Off for a
+# Rust user that lives beside QEMU in one process (launcher-core, which
+# the player links, for `drive::list`): two copies of `libdisc_open` in
+# one process are one too many (learnt from PR #4).
+[features]
+default = ["capi"]
+capi = []
+
+[[bin]]
+name = "discx"
+required-features = ["capi"]
+
 [dependencies]
 # Audio tracks a cue sheet names as OGG Vorbis, FLAC, MP3, AIFF or a WAV
 # that is not CD PCM (`audio.rs`; GOG's CD games). MPL-2.0, which GPLv2

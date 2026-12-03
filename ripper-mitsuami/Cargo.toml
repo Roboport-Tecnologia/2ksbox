@@ -1,0 +1,29 @@
+[package]
+name = "ripper-mitsuami"
+version = "0.1.0"
+# mitsuami is edition 2024, as the launcher.
+edition = "2024"
+license = "GPL-2.0-or-later"
+description = "2ksbox Disc Ripper: a CD or DVD in a real drive dumped to an image 2ksbox replays with its copy protection (track M5h)."
+
+# Its own workspace, like launcher-mitsuami: a plain `cargo build` at the
+# repository root never needs GTK. Build it from this directory.
+[workspace]
+
+[[bin]]
+name = "2ksbox-rip"
+path = "src/main.rs"
+
+[features]
+default = ["gtk"]
+gtk = ["mitsuami/gtk"]
+kde = ["mitsuami/kde"]
+
+[dependencies]
+# The drive, the disc model and the rip (libdisc::drive, libdisc::rip).
+# No C API: this links no QEMU.
+libdisc = { path = "../libdisc", default-features = false }
+# Pinned exact, as the launcher's (a distributed binary).
+mitsuami = { version = "=2.5.1", default-features = false }
+# RIPPER_SHOT, the headless screenshot.
+png = "0.18"
