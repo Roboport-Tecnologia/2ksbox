@@ -1381,7 +1381,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-core"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "ash",
  "directories",
@@ -1405,7 +1405,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-mitsuami"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "launcher-core",
  "libadwaita",
@@ -1457,7 +1457,7 @@ checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 
 [[package]]
 name = "libdisc"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "symphonia",
 ]
@@ -2792,7 +2792,7 @@ dependencies = [
 
 [[package]]
 name = "shader-chain"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "librashader",
  "png",
