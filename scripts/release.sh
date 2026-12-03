@@ -2,7 +2,7 @@
 # Check that this checkout is ready to release, and tag it.
 #
 #   scripts/release.sh check     # every check, changes nothing (the default)
-#   scripts/release.sh tag       # the checks, then an annotated v<version>
+#   scripts/release.sh tag       # the checks, then a signed v<version>
 #                                # tag on HEAD, pushed to origin
 #
 # The version is the root Cargo.toml's. A store build is made from the
@@ -78,6 +78,6 @@ if [ "$fail" != 0 ]; then
 fi
 [ "$MODE" = check ] && { echo "==> ready; 'scripts/release.sh tag' tags $(git rev-parse --short HEAD) as $TAG"; exit 0; }
 
-git tag -a "$TAG" -m "2ksbox $VERSION"
+git tag -s "$TAG" -m "2ksbox $VERSION"
 git push -q origin "$TAG"
 echo "==> tagged $(git rev-parse --short HEAD) as $TAG and pushed it"

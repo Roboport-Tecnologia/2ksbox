@@ -28,7 +28,8 @@
 #           build/win/qemu-msvc: the QEMU the package ships and test.sh
 #           and win-run.sh run, importing
 #           only Windows' own DLLs; with libqemu-embed-x86_64.dll, the
-#           Windows 11 player's (track M20; under WHPX, with no TPM)
+#           Windows 11 player's (track M20; under WHPX, with patch
+#           88's libtpms TPM)
 #   rust   the tools launcherx, discx and synthx with MSVC
 #           (scripts/cargo-msvc.sh, into target/x86_64-pc-windows-msvc).
 #   mitsuami (Windows only) cargo build --release in launcher-mitsuami/
