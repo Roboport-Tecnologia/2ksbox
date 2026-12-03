@@ -25,6 +25,13 @@ API pass-through and paravirtual devices:
 That gives Win98 and XP host acceleration on every platform we ship,
 Apple Silicon included.
 
+The same adapter and executor serve the modern families through a WDDM
+driver: Windows 7 gets a Direct3D 9 user-mode driver and Aero (track
+M18), and Windows 11, where `d3dpt-vga` is an experimental pick beside
+the default virtio-vga (doc 06), adds a Direct3D 10 / 11 user-mode
+driver on DXVK's d3d11 (ADR-029, track M25). The rest of this doc is
+about Win98 and XP.
+
 ## The paths
 
 | API | Win98 | Windows XP |
@@ -65,10 +72,11 @@ host can run.
 - **Windowing.** Era games use exclusive full screen and mode changes;
   the player follows them with event-driven geometry changes and CRT
   shader resets (doc 03).
-- **Output interop.** Guest 3D reaches wgpu without a CPU readback: a
-  dma-buf ring on Linux, an IOSurface ring on macOS (doc 12 §4). Windows
-  still reads frames back; a DXGI shared handle is open
-  (`docs/00-status.md`).
+- **Output interop.** OpenGL frames reach wgpu without a CPU readback
+  on Linux (a dma-buf ring) and macOS (an IOSurface ring, doc 12 §4);
+  on Windows they are still read back. Direct3D frames go through a
+  ring of shared images the executor fills on the GPU, on all three
+  hosts (track M26).
 
 ## Fallbacks and alternatives
 

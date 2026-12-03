@@ -15,12 +15,14 @@ Names and the install layout are in doc 07.
 
 ```sh
 # on the PC, in MSYS2's MINGW64 shell ("Building on Windows"):
-scripts/build-windows.sh          # qemu, qemu-msvc, rust, mitsuami, exec, wddm, guest-tools
+scripts/build-windows.sh          # qemu-msvc rust mitsuami exec wddm edk2 virtio guest
 scripts/package-windows.sh        # the zip, checked on this PC
 scripts/package-windows.sh --msix # ... and the Store's MSIX layout ("The Store package")
 ```
 
-The artefact is `build/win/package/2ksbox-<version>-windows-x86_64.zip`.
+The artefact is `build/win/package/2ksbox-<version>-windows-x86_64.zip`,
+for testing and for whoever packages from source: the project ships
+Windows binaries only as the Store's MSIX (ADR-028).
 Windows output goes to `build/win/`, `target/x86_64-pc-windows-gnu/` and
 `target/x86_64-pc-windows-msvc/`,
 never `build/qemu` or `target/release`, so a checkout holds both builds.
@@ -555,9 +557,9 @@ under Store terms is the same question ADR-019 leaves to the user.
 ## Acceleration
 
 Windows' hardware acceleration is **WHPX** (Windows Hypervisor
-Platform), for era machines (`qemu-system-i386`); Windows 11
-(`qemu-system-x86_64`) would use it too, but does not run on a Windows
-host yet (QEMU builds no TPM there; track M20). QEMU 11.1 builds WHPX into x86_64 only;
+Platform), for era machines (`qemu-system-i386`) and Windows 11
+(`qemu-system-x86_64`, with patch 88's libtpms TPM and our OVMF without
+SMM; track M20). QEMU 11.1 builds WHPX into x86_64 only;
 **patch 84** puts it back into i386 and fixes what killed it there
 (11.1's WHPX emulates MMIO with an x86 emulator whose 64-bit register
 stores overran the i386 target's 32-bit registers, so a machine died in
@@ -581,18 +583,18 @@ emulated regardless.
 
 ## What is not there yet
 
-- **Zero-copy 3D frames.** Frames take the readback path (a copy per
-  frame); the counterpart of Linux's dma-buf and macOS's IOSurface would
-  be a DXGI shared handle.
+- **Zero-copy OpenGL frames.** The OpenGL pass-through's frames take the
+  readback path (a copy per frame); the counterpart of Linux's dma-buf
+  and macOS's IOSurface would be a DXGI shared handle. Direct3D's flips
+  on `d3dpt-vga` go through M26's ring of shared Direct3D 12 textures
+  since 2026-10-23 (`player-core/src/d3d12ring.rs`,
+  `tracks/m26-zero-copy.md`).
 - **Live control on a real PC.** The QMP socket for snapshots and the
   disc shelf is `unix:` on Windows too, reached through Winsock AF_UNIX
   (`launcher-core/src/control.rs`). Wine has no AF_UNIX (`socket()`
   answers 10047), so it has never run. `live control off: …` in
   `launcher.log` means the trial bind failed and the machine ran
   without it.
-- **No installer** beside the zip for users outside the Store (doc 07
-  wants one).
-  The MSIX is one, but only through the Store or a trusted certificate.
 
 ## Building on Windows
 

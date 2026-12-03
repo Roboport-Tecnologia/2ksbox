@@ -57,7 +57,10 @@ below), `GUEST_ISO` (newest `guest-tools/out/guest-tools-3dfx-*.iso`),
 `D3D_GOLDEN_BUDGET` (1200), `WIN98_PAD_MACHINE` (`claude98`),
 `WIN98_DX9_MACHINE` (`base98-br`: the launcher machine the Win98 checks
 copy), `WIN7_ISO` (the `win7-aero` check's install disc; unset, it
-skips).
+skips), `WIN11_FRAMES_MACHINE` (the library's `win11`) and `W11_PASSWORD`
+(`win11-frames`), `HOSTCD` / `HOSTCD_REF` (`hostcd`), `GAME_INSTALLER`
+(`installer`), `D3DPT_WINE` (`exec-wine`'s Wine; the suite's Wine prefix
+is `build/wine-prefix` unless `D3DPT_WINEPREFIX` says otherwise).
 
 Writing a check for a Mac: never start a program through `env(1)`.
 `/usr/bin/env` is protected by System Integrity Protection, so it strips
@@ -212,7 +215,7 @@ What differs from Linux, so a failure there reads right:
 | `exec-wine` | the same test through the Wine executor; its frame must equal the in-process one. An autogen texture's 1x1 level may be either average of its halves: Wine's d3d9 on Apple's OpenGL mixes in linear light (0xbc where DXVK gives 0x7f; D3D9 leaves the filter to the driver) |
 | `exec-no-device` | the dp2 test with both Vulkan loader variables at a missing file, so DXVK's constructor throws out of `Direct3DCreate9`; it must end in the test's own exit 77, never a signal (DXVK patches 09 and 16, the executor's once-per-library rule) |
 | `crtcal` | `build/crtcal-render`: every calibration pattern's circle round on its tube |
-| `mode-sweep` | `player --mode-sweep`: the display path without a guest |
+| `mode-sweep` | `player-mitsuami --mode-sweep`: the display path without a guest |
 | `mode-sweep-border` | from the same run: the player's log must not say `clamp-to-border sampling: off although` the adapter has it (our device descriptor dropped `ADDRESS_MODE_CLAMP_TO_BORDER`, and curved presets smear the tube's edge) |
 | `player-mitsuami` | `tools/player-mitsuami-test.sh`: the mitsuami player (M22) on a private headless sway, the mode sweep through it, its test pattern read back off the compositor, a key reaching its surface; skipped unless `player-mitsuami` is built and sway, grim and wtype are there |
 | `d3dgame9-nat`, `d3dfeat9-nat` | the reference scene / feature test natively on DXVK, against the rig golden; the guest stage's oracle. `d3dfeat9-nat` also needs the occlusion query resolved (`0x00000000` with pixels). A harness that does not build fails as `d3d-native` |
@@ -220,17 +223,23 @@ What differs from Linux, so a failure there reads right:
 
 ### Guest-stage checks
 
-First two boot images of ours, `expdown-limit` (`tools/expdown-limit.asm`, above in the table) and `x87-slow-unwind` (`tools/x87-slow-unwind.asm`,
-nasm only): protected mode with paging, a page mapped by the #PF handler on
-its first touch, and an `fstp m32` whose slow block stores to it with two
-instructions after it in the TB. The guest must come back at the `fstp`
-(one fault, both instructions run, 1.0f stored, the stack empty), under
-`-cpu pentium3` and the control `x87-fast=off`; before patch 105 it came
-back at the TB's last instruction. Then the DOS batteries, each a FreeDOS floppy under our QEMU. They need
-nasm, mtools and the floppy (run `tools/x87-guest-test.py` once to fetch
-it) and skip without them. Then XP (Linux and Windows; KVM when `/dev/kvm`
-exists):
-`tools/xp-dx9-test.sh` makes a fresh overlay on `WINXP_IMG`, installs the
+In the order they run:
+
+1. Two boot images of ours, `x87-slow-unwind` and `expdown-limit` (nasm
+   and our QEMU only).
+2. The DOS batteries, each a FreeDOS floppy under our QEMU. They need
+   nasm, mtools and the floppy (run `tools/x87-guest-test.py` once to
+   fetch it) and skip without them, one SKIP per battery.
+3. `win11-boot-prompt` and `win11-frames`, the Mac's: each skips itself
+   elsewhere.
+4. XP, on Linux and Windows only (KVM when `/dev/kvm` exists):
+   `guest-cdimage` and `guest-dirdisc`, `xp-clock` (own boot), the
+   Direct3D boot below, then `pad-guest-xp` and `pad-guest-98` (own
+   boots, last because they are the newest).
+5. The three Win98 checks, then `win7-aero` (below the table).
+
+The XP Direct3D boot needs the executor and the host stage's native
+frames. `tools/xp-dx9-test.sh` makes a fresh overlay on `WINXP_IMG`, installs the
 display driver from the newest guest-tools ISO (`xp-driver-test.sh
 install`; kept in `build/test/xpdx9-cache` and installed again only when
 the image, the driver files the install takes (hashed without their PE
@@ -246,7 +255,7 @@ scene that left no frame on the scratch disk fails as `guest-G9`,
 
 | Check | What it proves |
 |---|---|
-| `x87-slow-unwind` | a fault inside an x87 slow block resumes at its own instruction (patch 105) |
+| `x87-slow-unwind` | a fault inside an x87 slow block resumes at its own instruction (patch 105): `tools/x87-slow-unwind.asm` runs protected mode with paging, a page mapped by the #PF handler on its first touch, and an `fstp m32` whose slow block stores to it with two instructions after it in the TB. The guest must come back at the `fstp` (one fault, both instructions run, 1.0f stored, the stack empty), under `-cpu pentium3` and the control `x87-fast=off`; before patch 105 it came back at the TB's last instruction |
 | `expdown-limit` | an expand-down data segment's limit faults under TCG (patch 106): `tools/expdown-limit.asm` loads DS with Windows 9x's Win32 kind of segment (base 0, limit 0xffff) and wants #GP at 0 and 0xffff, none at 0x10000; `expand-down-limits=off` is the control, which must see no fault |
 | `x87-guest`, `rep-guest`, `smc-guest`, `sse-guest` | the DOS CPU batteries |
 | `atapi-guest`, `atapi-read-error`, `atapi-cueaudio` | the ATAPI battery, with injected EIO, and on the selftest disc with its audio as one `.ogg` (ffmpeg with `libvorbis`, else skipped, as on the Air) |
@@ -267,11 +276,12 @@ scene that left no frame on the scratch disk fails as `guest-G9`,
 | `win98-cursors` | Win98's standard cursors recognised by their pixels, so the player shows the host's own (`tools/win98-cursor-test.sh`, in the player in a private headless sway, about 5 minutes) |
 | `win7-aero` | Windows 7 from its install disc to Aero (M18 finding 14), `tools/win7-aero-test.sh $WIN7_ISO`: a machine of the launcher's Windows 7 family, Windows setup unattended once (the base, kept in `build/win7-aero-test`), then on an overlay SETUP, one restart, and five verdicts: SETUP chose the WDDM driver, the kernel driver started, `dwm.exe` has `d3dptumd.dll` (through d3d10level9) or `d3dpt11.dll` (Direct3D 10.1, M25) loaded, saying which (`d3dptumd.dll` while Windows 7 rates the kernel driver WDDM 1.0), the pointer was never hidden by a page flip (DWM's flips, finding 16), D3DGAME9's frame under composition within budget of the native one. Skipped without `WIN7_ISO` (a 32-bit Windows 7 disc of the user's) or without `WDDM\` on the guest-tools ISO. The `dwm` verdict is flaky: on 2026-10-09 it failed 2 runs of 9 (the first runs after a rebuild, DWM dropping its device after a display re-initialisation a minute into the session, before the check's `tasklist`), with the kernel driver of before and after that day's changes alike; a rerun passes |
 
-The two Win98 checks run after the XP stage, on a raw copy of
+The three Win98 checks run after the XP stage, on a raw copy of
 `WIN98_DX9_MACHINE` kept in `build/test/w98.raw` (never the machine's
 disk; delete the copy, or `FRESH=1`, after a run was killed), and skip
-where that machine does not exist or Wine's tests are not built
-(`guest-tools/build-winetests.sh`). About 5 minutes together.
+where that machine does not exist; `win98-dx9` and `win98-winetest` also
+where Wine's tests are not built (`guest-tools/build-winetests.sh`).
+About 5 minutes for those two, 5 more for `win98-cursors`.
 `win7-aero` runs last.
 
 ## Driving a guest
@@ -376,7 +386,7 @@ another.
 |---|---|
 | `player-mitsuami/target/release/player-mitsuami --mode-sweep <dir>` | every mode through mode analysis, geometry and a real CRT preset: aspect, integer vertical scale, the preset's parameters, the scanline count counted in the frame; `PLAYER_MODE_PARAMS=0` the control; `mode-sweep` |
 | `tools/player-mitsuami-test.sh [out]` | the mitsuami player (`player-mitsuami/`, M22, built from its own directory) on a private headless sway (`WLR_BACKENDS=headless`), so nothing opens on the desktop: `--mode-sweep` through it (player-core's session driven from mitsuami's loop), the test pattern on its `GpuSurface` read back with `grim` (five or more bright colours across the window's middle row), and a `wtype` Windows key arriving as `MetaLeft` down and up (`PLAYER_INPUT_LOG`). The headless seat has no pointer, so nothing here clicks; a guest run's recipe is in `tracks/m22-mitsuami-player.md`; `player-mitsuami` |
-| `build/crtcal-render <dir>` (`tools/crtcal-render.c`) | doc 09's eight calibration patterns (`guest-tools/src/crtcal.h`) at every era mode, circles round; `crtcal`. `TESTS\CRTCAL.EXE` shows them on a real tube, `TESTS\TEXTCAL.COM` the 720×400 text-mode ones, `player --shader <preset> --calib <bmp\|dir>` renders them through a preset at 3200×2400 |
+| `build/crtcal-render <dir>` (`tools/crtcal-render.c`) | doc 09's eight calibration patterns (`guest-tools/src/crtcal.h`) at every era mode, circles round; `crtcal`. `TESTS\CRTCAL.EXE` shows them on a real tube, `TESTS\TEXTCAL.COM` the 720×400 text-mode ones, `player-mitsuami --shader <preset> --calib <bmp\|dir>` renders them through a preset at 3200×2400 |
 | `tools/vga-dirty-guest-test.py [13h\|vesa] [std\|cirrus]` | the display sees what the guest wrote to video memory, page by page (patch 28): polls screendumps throughout (an idle display hides lost dirty bits), stripes `rep stosw` against a byte loop (`FLIP=1`), and the guest reads back its writes (`VERIFY_BAD=`) to separate a lost store from a missed redraw; `--refill`. Two traps that look like a QEMU bug: `c6_to_8()` expands the 6-bit DAC by replicating the low bit (33 reads back 135, not 132), and the VBE window granularity is 64 KiB on std, 16 KiB on the Cirrus (read it from the mode-info block). `VBEPAL=1 … vesa` is the `vbe-palette` check: our VGA BIOS's 4F09h (`patches/seabios/`, `scripts/build-vgabios.sh`, `firmware/vgabios-*.bin`) |
 | `tools/xp-driver-test.sh <image> <mode>` | the XP display-driver loop headless (doc 15), on Windows 7 too (track M18: `MEM=2048`; `install` then runs DRVINST in an administrator's console opened from the Start menu's search box and clicks the unsigned-driver prompt, the family read from `ver` on COM1): `install`, `ddtest` (8/16/32 bpp + windowed), `modes`, `vesa` (the inbox VGA driver's VESA mode change with no driver of ours installed, the patch 44 regression of 2026-09-24; PASS/FAIL from the screendump), `d3d7` (frame diffed against `d3dpt-dp2-test`'s), `d3dgame8` (XP's own d3d8.dll on the DX8 DDI), `shtest`, `cktest`, `ebtest [-rgb]`, `gamma`, `probe <NAME>`, `probes` (all ten DX8 probes, one boot), `cubetest`, `d3dgame9` (D3DGAME9 through XP's own d3d9.dll, M16), `d3dfeat9` (D3DFEAT9 the same way, its frame and query / getter lines against the native run's byte for byte, M16), `caps` (DX8CAPS + DX9CAPS), `winetest` (Wine's suites, M16), `cmd '<line>'`, `bat <file>` (staged as `E:\RUN.BAT`: the Run box truncates; `UNTIL=word` waits for the batch to echo it to COM1). Knobs: `CPU=pentium3`, `GAME_ISO=`, `SHOTS=n`, `SHOT_KEYS="12:esc"`, `QEMU_EXTRA=`, `VGA=cirrus` (inbox-driver control), `DRIVER_ISO=` (another build's driver), `NO_EXEC=1`, `EXEC=wine`, `FBVER=N` (the adapter reports another register-set version), `KEEP=1` (leave the guest up), `NO_KVM=1`, `OUT=`. `install` puts DRVINST's lines on COM1 and screendumps every 20 s |
 | `tools/win98-driver-test.sh <image> [boot\|install]` | the 9x display driver (doc 19): installs the binaries, boots `d3dpt-vga`, reports the BARs, the driver's DEBUG-register lines, the screendump's colour count (≤ 16 = fell back to VGA) and the VGA text page read from VRAM, where a fatal exception writes itself (doc 19 §15); believe it over the screendump. `PROG=<exe>` starts a program through WIN.INI `run=` (`ddprobe.exe` exercises DirectDraw). `NAME_IN_INI=1` names the driver in SYSTEM.INI instead of letting PnP pick it ("does this build work", not "does it install"), `NO_EXEC=1`, `DDFLAGS=` (9x reads the high half), `SHOTS=`, `SETTLE=`, `BOOT_WAIT=`. Raw copy; the `test98` machine, not `~/vms/win98.qcow2` |

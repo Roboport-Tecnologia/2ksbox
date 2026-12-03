@@ -19,6 +19,7 @@ M3/M4.
 | M3 | 3D for Win98 (OpenGL) | done, leftovers | doc 12 |
 | M4 | Paravirtual Direct3D device | done | doc 14 · `m4-d3d-device.md` |
 | M5 | CD-ROM backend, folder discs | done | docs 05, 17 · `m5-cdrom-backend.md`, `m5-dirdisc.md` |
+| M5h | The host's own CD/DVD drive | merged, continues | doc 17 §9 · `m5-hostcd.md` |
 | M6 | Launcher and packaging | shipped, continues | doc 07 · `m6-launcher.md` |
 | M7 | XP display driver | done, evolving | doc 15 · `m7-display-driver.md` |
 | M8 | x87 / SSE fast paths | done | docs 13, 16 · `m8-tcg-fastpaths.md` |
@@ -31,12 +32,15 @@ M3/M4.
 | M15 | Direct3D executor on Wine | done, leftovers | doc 14 · `m15-wine-executor.md` |
 | M16 | DirectX 9 driver, no custom DLLs | closed (step 8 left open) | doc 15 · `m16-dx9-ddi.md` |
 | M17 | The driver's speed | closed | `m17-driver-perf.md` |
-| M18 | Windows 7 and Aero | active (step 2) | `m18-win7.md` |
-| M19 | The launcher on mitsuami | shipped, step 6 continues | ADR-023 · `m19-mitsuami-launcher.md` |
-| M20 | Windows 11 (ADR-024) | active (step 5) | `m20-win11.md` |
-| M21 | QEMU 9.2 to 11.1 | merged, step 4 open | `m21-qemu-upgrade.md` |
-| M22 | The player on mitsuami | active (step 2) | ADR-025 · `m22-mitsuami-player.md` |
+| M18 | Windows 7 and Aero | steps 1–2 done, continues | `m18-win7.md` |
+| M19 | The launcher on mitsuami | shipped, continues | ADR-023 · `m19-mitsuami-launcher.md` |
+| M20 | Windows 11 (ADR-024) | on hold, leftovers | `m20-win11.md` |
+| M21 | QEMU 9.2 to 11.1 | done, leftovers | `m21-qemu-upgrade.md` |
+| M22 | The player on mitsuami | shipped, continues | ADR-025 · `m22-mitsuami-player.md` |
 | M23 | Shared folders and the clipboard | active (step 7) | doc 24, ADR-027 · `m23-integration.md` |
+| M24 | Our viogpudo | merged, leftovers | `m24-viogpudo.md` |
+| M25 | Direct3D 10 and 11 | active (step 5) | ADR-029 · `m25-d3d11-umd.md` |
+| M26 | Zero-copy scanout | merged, leftovers | `m26-zero-copy.md` |
 
 ## M0: Foundation
 
@@ -62,8 +66,8 @@ XP run in the player on Linux and the Air.
 
 ## M2: Pixel accuracy and input
 
-Mode analysis (`player-core/src/mode.rs`, checked by `player
---mode-sweep`), whole-pixel geometry recomputed only on surface
+Mode analysis (`player-core/src/mode.rs`, checked by the player's
+`--mode-sweep`), whole-pixel geometry recomputed only on surface
 changes, native screenshots (Ctrl+Alt+S). Design in doc 03.
 
 **Left:** presets with no resolution override, the player's own overlay
@@ -98,7 +102,9 @@ and raw ATAPI (patch 51), with CD-DA through the drive's `audiodev` and
 the in-guest disc shelf (patch 52, `CDSHELF`). SafeDisc, mixed-mode and
 ProtectCD dumps pass; `discx repair` is the negative control. `isodir:`
 serves a host folder as a generated ISO 9660 + Joliet disc (M5g, doc
-17 §8).
+17 §8). `hostcd:` puts the disc in a real drive on the host into a
+second CD-ROM in the guest, beside the shelf's (M5h, doc 17 §9; merged
+2026-12-03).
 
 **Left:** FIFA 2002's no-match, a second SafeDisc 2 title, SecuROM,
 multisession, CHD (the track doc).
@@ -115,11 +121,10 @@ Packages: a Linux tarball (the host's GTK 4), a Flatpak
 (`org.gnome.Platform` 49, offline), a macOS app in two builds (ADR-019)
 and a Windows zip and Store MSIX.
 
-**Left:** grid thumbnails, bundle import/export (the track doc's
-"Open"; the AppImage, the Windows installer and Flathub are dropped,
-ADR-028: binaries only through app stores); the Linux
-tarball packager's first run with the mitsuami launcher (M19; the macOS
-and Flatpak ones passed on 2026-10-04).
+**Left:** a snapshot from the player, grid thumbnails, bundle
+import/export, `CDSHELF.EXE`'s Win98 run (the track doc's "Open"; the
+AppImage and the Windows installer are dropped, ADR-028: binaries only
+through app stores).
 
 ## M7: XP display driver
 
@@ -178,8 +183,8 @@ Carmageddon in Mode X, Blood in a DOS box.
 
 `docs/build-windows.md`. A native build on the user's PC, in MSYS2,
 into a portable zip and a Store MSIX that are all MSVC (QEMU too,
-`build-windows.sh qemu-msvc`, ADR-026's third amendment; the mingw
-clang QEMU stays for `test.sh` and the winit player):
+`build-windows.sh qemu-msvc`, ADR-026's third amendment; `test.sh`
+runs what ships, and the mingw QEMU was removed on 2026-10-11):
 WHPX, the WGL backend, DXVK as `dxvk_d3d9.dll`, Windows' own Direct3D 9
 below the floor (ADR-007). The cross build from Linux it began as was
 retired on 2026-10-03 (ADR-026).
@@ -187,7 +192,8 @@ The launcher is WinUI 3, built with MSVC on the PC only (ADR-023, since
 2026-10-02; the Qt launcher before), so the zip is rolled there.
 
 **Left:** Moto Racer's speed on the PC, live control over AF_UNIX, the
-Windows-built ISO's `SETUP.EXE` and Win98 half in a guest, an installer, DXGI zero-copy (the track doc).
+Store submission (the user's), zero-copy OpenGL frames (Direct3D's are
+M26's; the track doc).
 
 ## M12: Music
 
@@ -257,33 +263,38 @@ D3DFEAT9's row F, 2026-10-21), a game's depth-texture shadows on Win98
 The vCPU is the limit, and the driver's share of it is about 12 %.
 Closed 2026-09-27 (user); what is left is in the track doc.
 
-## M18: Windows 7 and Aero (active)
+## M18: Windows 7 and Aero
 
 ADR-022. Step 1, the XP-model driver on 32-bit Windows 7, is done.
 Step 2, a WDDM driver (`guest-tools/src/d3dptvid/wddm/`) built with
 MSVC and the WDK's headers, composes Aero with every test program exact
 under DWM, and a fresh install from the launcher's Windows 7 family
-reaches Aero by itself (`tools/win7-aero-test.sh`).
+reaches Aero by itself (`tools/win7-aero-test.sh`). Since 2026-10-20
+Windows 7 also gets M25's Direct3D 10 / 11 user-mode driver. Later
+stretches are `track/m18-*` branches.
+
+**Left:** step 6's loose ends, timeout recovery, a WDDM 1.1 kernel
+driver so DWM can leave Direct3D 9 (the track doc).
 
 ## M19: The launcher on mitsuami
 
 ADR-023. `launcher-mitsuami` replaced the Qt launcher on 2026-10-02 and
 is the only launcher; every packager ships it as `2ksbox`.
 
-**Left:** step 6's polish, the Linux packager's run with it, the KDE
-add-on in a real Plasma session, the macOS floor with the AppKit
-launcher (the track doc).
+**Left:** the KDE add-on in a real Plasma session, the macOS floor
+with the AppKit launcher (the track doc).
 
-## M20: Windows 11 (active)
+## M20: Windows 11
 
 ADR-024 made 2ksbox a general-purpose VM manager. The first modern box
 is Windows 11: EDK2 firmware, a TPM 2.0 from libtpms inside QEMU, x86_64
-under KVM (WHPX once a Windows host has a TPM), and Windows 11 on Arm under Hypervisor.framework on
-Apple Silicon. Steps 1 to 4 are done; step 5 (packaging) has the Linux,
-Windows and macOS packages carrying it.
+under KVM, and on a Windows host under WHPX (2026-10-09), and Windows
+11 on Arm under Hypervisor.framework on Apple Silicon. Every package
+carries it. On hold since 2026-10-09 (user); its video driver went on
+to M25.
 
-**Left:** the App Store review of the hypervisor entitlement, Windows
-hosts (the track doc).
+**Left:** an install through the launcher end to end on the PC, App
+Review of the hypervisor entitlement (the track doc).
 
 ## M21: QEMU 9.2 to 11.1
 
@@ -291,10 +302,12 @@ QEMU v11.1.2 with qemu-3dfx's patch ported into `patches/qemu-3dfx/`
 and every TCG patch ported. Merged to `main` 2026-10-02. Old bundles
 stay on the `pc-i440fx-9.2` board.
 
-**Left:** step 4's Linux package (the Flatpak passed on 2026-10-04,
-M19), doc 22's numbers, the user's hand test.
+Step 4 (Windows, the Mac, the Linux tarball and the Flatpak) passed by
+2026-10-04.
 
-## M22: The player on mitsuami (active)
+**Left:** doc 22's numbers, the user's hand test.
+
+## M22: The player on mitsuami
 
 ADR-025. `player-core` holds everything but the window, under
 `player-mitsuami/`. Every package ships it as `2ksbox-player` (Windows
@@ -302,18 +315,51 @@ since 2026-10-03, macOS, Linux and the Flatpak since 2026-10-07); the
 winit player, deprecated on 2026-10-07, was removed on 2026-10-24
 (user), with `test.sh` and the tools moved to `player-mitsuami`.
 
-**Left:** step 2 (the pointer and the window on a real desktop),
-X11 / KDE, macOS, and the flip in the Linux, macOS and Flatpak
-packages (the track doc).
+**Left:** step 2 (the pointer, menus and close alert on a real
+desktop), X11 / KDE, macOS, step 5's menus by hand off Windows (the
+track doc).
 
 ## M23: Shared folders and the clipboard (active)
 
 ADR-027, doc 24. A host folder through `libsmb`, an SMB server in the
 player (QEMU patch 79 forwards the guest's connections to it), and the
 clipboard through QEMU's `qemu-vdagent` and `guest-agent/`. Both work on
-Windows 11 on Arm and on x64 Windows 11 under KVM.
+Windows 11 on Arm and on x64 Windows 11 under KVM; the shared folder
+also on a Windows host (2026-11-27).
 
-**Left:** Windows hosts (step 7).
+**Left:** the clipboard end to end on a Windows host (step 7), the
+vintage families (step 8, doc 24 §5).
+
+## M24: Our viogpudo
+
+Windows 11's desktop on viogpudo was choppy: the driver gives no
+vertical blank, so DWM composed at 64 Hz against a 60 Hz screen. Our
+patch on viogpudo (`patches/viogpudo/`) gives it a blank from a timer;
+it is on the drivers disc as an opt-in, test signed. Merged 2026-10-09.
+
+**Left:** Smart App Control blocking test signing, Linux with two real
+screens, shipping it signed (the track doc).
+
+## M25: Direct3D 10 and 11 (active)
+
+ADR-029. The WDDM driver's second user-mode driver, `d3dpt11.dll`, at
+feature level 10_1 on DXVK's d3d11 (protocol v25 on). DWM on Windows 11
+composes through it (x64 and Arm), and Windows 7 gets Direct3D 10
+programs. Merged 2026-10-20; later stretches are `track/m25-*` branches.
+The goal is the Witcher 3 on Windows 11 on Arm on the Mac.
+
+**Left:** feature level 11_0 (compute, unordered access views,
+tessellation), games on Windows 11 on Arm (the track doc).
+
+## M26: Zero-copy scanout
+
+Direct3D frames go from the executor to the player through a ring of
+shared GPU images instead of guest VRAM and three CPU copies: Direct3D
+12 textures on Windows, Metal heaps on macOS, exported Vulkan memory on
+Linux. Merged 2026-10-24.
+
+**Left:** the later commits built and run on the PC, Linux through
+`test.sh all`, the A/B at 4K (the track doc).
 
 ## Post-v1 candidates
 
@@ -325,7 +371,7 @@ a host MIDI port for a real module (doc 20 §8), QEMU in its own process
 
 | Risk | State |
 |---|---|
-| GL → wgpu interop | Resolved: zero-copy rings on Linux and macOS (embed API v5/v6). |
+| GL → wgpu interop | Resolved: zero-copy rings on Linux and macOS (embed API v5/v6); Direct3D frames on all three hosts (M26). |
 | Host-side Glide | Resolved: the Voodoo 2 device (doc 21); the OpenGLide wrapper was built, then removed (ADR-020). |
 | Apple's GL deprecation | Watched. ANGLE or Zink is the escape hatch. |
 | XP on TCG on Apple Silicon | Addressed: integer beyond the P4 1.7, x87 at its speed (M1, M8, M9). |

@@ -82,9 +82,8 @@ two drives.
   through 73 SEEKs and 810 data reads.
 - Step 5, Windows (2026-11-26): libdisc's `sys` for Windows (SPTI, or
   the CD-ROM IOCTLs without an administrator) and the launcher's drive
-  list, ported from PR #4; type-checked for MSVC, not built or run on the
-  PC yet. Next: `build-windows.sh` there, then a disc in the PC's drive
-  with and without administrator.
+  list, ported from PR #4; checked on the PC with a real drive (user,
+  2026-12-03).
 - Step 6, macOS (2026-12-03, user: "implement it for the community
   build and leave the store version out"): libdisc's `sys` for macOS
   over the CD driver's `DKIOCCDREAD` family on the disc's raw node (no
@@ -193,8 +192,7 @@ two drives.
   Real drive first (`host_drive_first`, 2026-12-02, the user's choice)
   is the way around it meanwhile.
 
-- Windows: a run on the PC (written, unrun). macOS: the App Store
-  build's own signature on TestFlight and App Review
+- macOS: the App Store build's own signature on TestFlight and App Review
   (`docs/build-macos.md` "The real drive in the sandbox"); the guest's
   eject while macOS has the disc mounted (DiskArbitration the
   candidate); the drive's button, which did nothing in the user's run.

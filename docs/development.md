@@ -67,22 +67,28 @@ Also: [testing](testing.md), [macOS](build-macos.md),
 ## The build, stage by stage
 
 `scripts/build.sh` is the one command, and the one to run after every
-`git pull`; it redoes only what changed. `--help` lists the stages
-(`deps qemu edk2 virtio rust mitsuami dxvk exec guest`; `deps` builds
-QEMU's libraries from source, [build-macos.md](build-macos.md) "The
-libraries"; `mitsuami` is the launcher, which needs GTK 4.10+
-development files on Linux (`pkg-config gtk4`) and nothing extra on a
-Mac; `edk2` is Windows 11's firmware for the host's processor
-(`scripts/build-edk2.sh`, `patches/edk2/README.md`): ArmVirtQemu on an
-Arm host, OvmfPkgX64 on an x86_64 Linux (clang, lld, nasm, bison and
-flex), none on an Intel Mac; `virtio` is
-Windows 11's drivers disc for the host's processor
-(`scripts/build-virtio-win.sh`), on every host but an Intel Mac).
-Naming
-stages builds only those,
-`--test` follows with `scripts/test.sh host`, and a stage whose tools
-are missing is skipped with the reason in the closing summary. What it
-runs, for driving one stage by hand:
+`git pull`; it redoes only what changed. `--help` lists the stages,
+in order: `deps qemu edk2 virtio rust mitsuami kosmickrisp dxvk exec
+guest`.
+
+- `deps` builds QEMU's libraries from source ([build-macos.md](build-macos.md)
+  "The libraries"; on Linux, QEMU's own GLib below).
+- `edk2` is Windows 11's firmware for the host's processor
+  (`scripts/build-edk2.sh`, `patches/edk2/README.md`): ArmVirtQemu on an
+  Arm host, OvmfPkgX64 on an x86_64 Linux (clang, lld, nasm, bison and
+  flex), none on an Intel Mac.
+- `virtio` is Windows 11's drivers disc for the host's processor
+  (`scripts/build-virtio-win.sh`), on every host but an Intel Mac.
+- `mitsuami` is the launcher and the player, each its own workspace;
+  it needs GTK 4.10+ development files on Linux (`pkg-config gtk4`) and
+  nothing extra on a Mac.
+- `kosmickrisp` is the Mac's Vulkan driver, Apple Silicon only
+  (`scripts/build-kosmickrisp.sh`, `patches/mesa/README.md`).
+
+Naming stages builds only those, `-f` re-runs every prepare step,
+`-j N` sets the jobs, `--test` follows with `scripts/test.sh host`, and
+a stage whose tools are missing is skipped with the reason in the
+closing summary. What it runs, for driving one stage by hand:
 
 ```sh
 scripts/prepare-qemu.sh      # overlay qemu-3dfx + embed/, the patch queue, sign_commit
@@ -99,7 +105,6 @@ cargo check --release --workspace          # launcher-capi, the one non-default 
 (cd launcher-mitsuami && cargo build --release)   # the launcher (build.sh's mitsuami stage)
 (cd player-mitsuami && cargo build --release)     # the player every package ships; Windows 11's with
                                                   # --features qemu-<arch> --target-dir target/qemu-<arch>
-(cd launcher-mitsuami && cargo build --release)  # the launcher; its own workspace
 # Direct3D pass-through (doc 14); on an Apple Silicon Mac first its Vulkan driver,
 # KosmicKrisp from Mesa with patches/mesa (build.sh's kosmickrisp stage):
 scripts/build-kosmickrisp.sh
@@ -184,9 +189,9 @@ exact line a launcher machine runs.
 ## The player: command line and environment
 
 ```
-player [--shader <preset.slangp>] [--shader-params <k=v,...>]
+player-mitsuami [--shader <preset.slangp>] [--shader-params <k=v,...>]
        [--pad usb|gameport|keys] [--share <dir>] [--window-state <file>]
-       [--pads] [--pad-sweep <frames>]
+       [--machine <machine.toml>] [--pads] [--pad-sweep <frames>]
        [--mode-sweep <dir>] [--calib <bmp|dir>] [--companions]
        [--] <qemu args...>
 ```
@@ -396,7 +401,7 @@ Track: `docs/tracks/m13-gamepads.md`. The launcher writes `--pad` from
 the machine's `pad` setting (`launcherx --print-player-args
 <machine.toml>` shows it).
 
-- `player --pads` says what this host can read: the one place a build
+- `player-mitsuami --pads` says what this host can read: the one place a build
   without the `gilrs` feature, or a sandbox with no `/dev/input`,
   reports itself.
 - `--pad usb` (or `PLAYER_PAD=usb`) drives the machine's `usb-gamepad`
@@ -423,7 +428,7 @@ the machine's `pad` setting (`launcherx --print-player-args
 - `PLAYER_PAD_SHAPING="0.30,0.55,0.40"` overrides deadzone, press and
   release. Release must be below press: with one threshold a stick held
   at it chatters at the poll rate.
-- `player --pad-sweep <frames>` replays `PLAYER_PAD_SCRIPT` with no
+- `player-mitsuami --pad-sweep <frames>` replays `PLAYER_PAD_SCRIPT` with no
   window, QEMU or guest and prints what came out (with `--pad keys`, the
   key presses too). It is the `pad` check.
 
@@ -480,7 +485,7 @@ Diagnostics:
 - While a 3D device is active, the player shows the VGA surface again
   after 1 s without a presented frame if the guest drew on it (an error
   box, a movie, a crashed game): `[display] no 3D frame for …`.
-- `player --companions` prints what `player-core/src/companions.rs` resolved
+- `player-mitsuami --companions` prints what `player-core/src/companions.rs` resolved
   for the executor, DXVK and the Wine pair; it is the packagers' check.
 
 ### OpenGL pass-through (doc 12)
@@ -646,6 +651,12 @@ PNG (on Linux and in the Flatpak on a private Broadway display),
 because a toolkit that is half installed passes every other check and
 opens nothing.
 
+The project publishes binaries only through the app stores (ADR-028):
+the Microsoft Store's MSIX and the App Store's build. The tarball, the
+Flatpak, the DMG and the zip below are what the scripts make for
+testing and for anyone packaging from source; GitHub carries none of
+them.
+
 ### Linux tarball
 
 ```sh
@@ -711,10 +722,8 @@ from source, trimmed to what WineD3D over OpenGL needs, and the pair
 built with `org.freedesktop.Sdk.Extension.mingw-w64`, mounted at
 `lib/2ksbox/wine`. The script builds it after the app (the app is its
 runtime) and the check expects it; `--no-wine` skips it, `--wine-only`
-rebuilds just the add-on onto the installed app. A user installs it from
-the app's page in the store, or with
-`flatpak install flathub com._2ksbox.Launcher.Wine`; the wizard's
-Direct3D note says so on a below-floor host.
+rebuilds just the add-on onto the installed app. The wizard's Direct3D
+note names the add-on on a below-floor host.
 
 Windows 11's drivers disc is made on the host by
 `scripts/build-virtio-win.sh x64` (the SDK has no Windows target for the
@@ -749,7 +758,8 @@ KosmicKrisp (`scripts/build-kosmickrisp.sh`; the launcher is on AppKit and bring
 hardened runtime and the JIT entitlement, notarizes and staples.
 On Apple Silicon both builds carry Windows 11 on Arm: its player
 (`2ksbox-player-aarch64`, with the hypervisor entitlement), our EDK2 and
-the ARM64 drivers disc. `--community` is ADR-019's community build, which adds the Wine pair.
+the ARM64 drivers disc. `--community` is ADR-019's community build, which adds the Wine pair;
+`--app-store` is the sandboxed App Store upload, a `.pkg`.
 `--x86_64` (after `scripts/build.sh --x86_64`) is the Intel app, made on
 the same Mac under Rosetta: always the community build, with no Vulkan,
 into `build/macos-x86_64`. Nothing in either app comes from Homebrew.
@@ -762,8 +772,8 @@ Built on a Windows PC, in MSYS2's MINGW64 shell
 (`scripts/build-windows.sh`, `scripts/package-windows.sh`; ADR-026):
 `2ksbox.exe` (the launcher) and `2ksbox-player.exe` (`player-mitsuami`),
 WinUI 3 and MSVC, needing the Windows App Runtime 2.4 or later,
-`2ksbox-player-x86_64.exe` (Windows 11's, which a Windows host does not
-run yet: no TPM there), QEMU built against MSVC
+`2ksbox-player-x86_64.exe` (Windows 11's, under WHPX with the libtpms
+TPM, patch 88), QEMU built against MSVC
 (`libqemu-embed-i386.dll`, `libqemu-embed-x86_64.dll`, `qemu-img.exe`;
 the `qemu-msvc` stage), the executor with DXVK, firmware and guest tools
 in one portable folder that ships no runtime DLL. The
@@ -773,11 +783,11 @@ Details: [build-windows.md](build-windows.md).
 
 ## Diagnostics and logs
 
-- `launcher --paths` prints where this build looks for each companion
+- `2ksbox --paths` (the launcher; `launcherx --paths` in a checkout) prints where this build looks for each companion
   and where the library is (`library …`; `(packaged)` from an installed
   MSIX, whose library is `%USERPROFILE%\2ksbox`, and `LAUNCHER_PACKAGED=1`
   makes any build answer as one); ask for it first when something says a
-  file is missing. `launcher --diagnose` adds this host's 3D and files it
+  file is missing. `2ksbox --diagnose` adds this host's 3D and files it
   in `launcher.log` (beside the machine library), which is what to send
   when the launcher did not come up. On Windows, where the launcher has
   no stdout, `2ksbox-debug.bat` in the package does that.
@@ -787,7 +797,7 @@ Details: [build-windows.md](build-windows.md).
 ## Licensing, for packagers
 
 Everything that links QEMU in-process is GPL-2.0: the players
-(`player`, `player-core`, `player-mitsuami`), `qemu-embed`, and `libdisc` and `libsynth`, which are compiled into QEMU.
+(`player-core`, `player-mitsuami`), `qemu-embed`, and `libdisc` and `libsynth`, which are compiled into QEMU.
 
 The **launcher** (`launcher-core`, `launcher-mitsuami`, `launcher-capi`) and
 the `shader-chain` crate it shares with the player are
@@ -813,6 +823,11 @@ shipped workspace, regenerate the crate listing with `python3
 tools/third-party-notices.py list --write THIRD-PARTY-NOTICES.md`; it
 covers `libdisc` and `libsynth`, `launcher-mitsuami`, `player-mitsuami`
 and `guest-agent`, for every platform a package is built for.
+
+`THIRD-PARTY-NOTICES.md` carries the written source offer (GPL-2
+§3(b)). UIDE's terms are "free with sources", so the guest tools disc
+carries its source, `DOSMODE\UIDE.ASM`, beside the driver
+(`third_party/uide/UPSTREAM`; user, 2026-10-17).
 
 **If you package or redistribute the player, read this.** Its
 dependency tree contains **Apache-2.0-only** crates (`cpal`,

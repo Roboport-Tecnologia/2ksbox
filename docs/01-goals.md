@@ -35,7 +35,8 @@ rectangle in a window.
    shader chain (libretro slang shaders through librashader on wgpu).
 4. **A faithful CD-ROM drive.** Raw dumps (cue/bin, CCD, MDS, ISO) mount
    as a drive with CD-DA, subchannel data, period error behaviour and a
-   raw TOC. A host folder mounts as a disc (`isodir:`). Copy protection
+   raw TOC. A host folder mounts as a disc (`isodir:`), and a real
+   CD/DVD drive on the host is a second drive in the guest (`hostcd:`). Copy protection
    passes because the drive is faithful; nothing is patched.
 5. **Low latency.** QEMU runs in-process with the front end, and the
    display, input and audio paths are built for latency (doc 03).
@@ -61,11 +62,11 @@ rectangle in a window.
 | # | Pillar | Scope | Novelty |
 |---|---|---|---|
 | P1 | QEMU fork + CPU fast paths | a slimmed QEMU with TCG fast paths (x87, SSE, SIMD, REP strings, SMC, lookup and TLB work; docs 13, 16, 22) | integration and optimisation |
-| P2 | Guest display drivers | `d3dpt-vga` drivers: XP miniport + display driver with DirectDraw and a DirectX 9 Direct3D DDI (doc 15); Win9x mini-VDD + display driver (doc 19); a WDDM driver for Windows 7 and Aero (track M18) | original work |
+| P2 | Guest display drivers | `d3dpt-vga` drivers: XP miniport + display driver with DirectDraw and a DirectX 9 Direct3D DDI (doc 15); Win9x mini-VDD + display driver (doc 19); a WDDM driver for Windows 7's Aero and Windows 11, with Direct3D 9 and Direct3D 10 / 11 user-mode drivers (tracks M18, M25) | original work |
 | P3 | Paravirtual Direct3D | the protocol and the host executor (doc 14) | original work |
 | P4 | Player display pipeline | in-process embed, mode analysis, event-driven geometry, CRT shading on wgpu + librashader (docs 03, 11) | original work |
 | P5 | Launcher | `launcher-core` with the mitsuami front end (ADR-023) and a C ABI: library, form, disc shelf, snapshots, shader profiles (doc 07) | original work |
-| P6 | Raw CD-ROM backend | `libdisc`: raw disc model and formats, ATAPI device, CD-DA, disc shelf, folder discs (docs 05, 17) | original work |
+| P6 | Raw CD-ROM backend | `libdisc`: raw disc model and formats, ATAPI device, CD-DA, disc shelf, folder discs, host drives (docs 05, 17) | original work |
 
 No existing project provides P2 to P6. They are written to be reusable
 by other retro-VM projects.

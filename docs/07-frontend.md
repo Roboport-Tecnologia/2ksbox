@@ -17,18 +17,34 @@ commands `docs/development.md` and `docs/build-macos.md` /
   end, `player/`, was removed on 2026-10-24 (user).
 - **What it runs is a QEMU command line**, not a bundle:
   `player [--shader <preset>] [--shader-params k=v,…] [--pad <mode>]
-  [--share <dir>] [--window-state <file>] -- <qemu args>` (in that order; `docs/development.md`
+  [--share <dir>] [--window-state <file>] [--machine <bundle>] -- <qemu
+  args>` (in that order; `docs/development.md`
   has every option). The launcher translates a bundle into that line
   (`launcherx --print-player-args <bundle>`), so everything a bundle
   means lives in `launcher-core`. The player boots QEMU in-process (doc
   11) and renders through doc 03's pipeline, one machine per process
   because QEMU's cleanup is incomplete upstream.
 - **Window.** The shaded display fills it, aspect-correct with black
-  bars. Ctrl+Alt+Shift+F is borderless full screen.
+  bars. Ctrl+Alt+Shift+F is borderless full screen. It opens as it was
+  left for that machine (where it was, its size, maximized or not;
+  `launcher_core::window_state`, the bundle's `window.toml` named by
+  `--window-state`; its size since 2026-10-08, its place and maximized
+  since 2026-11-27); a Windows 11 guest takes its screen from
+  that size when it boots.
+- **Menus** (track M22, `player-mitsuami/src/main.rs` `menus`): Machine
+  (Send Ctrl+Alt+Del, Send Shortcuts to Guest, Seamless Mouse, Release
+  Mouse, Disc, Pause, Reset, Power Button, Close) and View (Full Screen,
+  Scale, Shader, Fit Window to Picture, the two screenshots). Disc and
+  Shader appear only when the launcher named the machine (`--machine`);
+  both are below.
 - **Input** is doc 03's model (tablet or PS/2 grab, Ctrl+Alt+G,
   Ctrl+Alt+K, Ctrl+Alt+Shift+D for Ctrl+Alt+Del, Ctrl+Alt+S for a shot
-  of the guest's frame, Ctrl+Alt+Shift+S for one of the window's). Alt+F4 asks first, in the
-  platform's alert. A gamepad (M13, `docs/tracks/m13-gamepads.md`)
+  of the guest's frame, Ctrl+Alt+Shift+S for one of the window's). Every
+  close asks first once the guest has drawn, in the platform's alert.
+  Machine > Seamless Mouse (Ctrl+Alt+M, 2026-11-27) switches a tablet
+  machine to its PS/2 mouse and back while it runs, for one game's
+  mouselook; the bundle's `seamless_mouse` stays the start (embed v19,
+  doc 03). A gamepad (M13, `docs/tracks/m13-gamepads.md`)
   works whether or not the pointer is grabbed and never changes the grab.
 - **A player that ends badly** (it didn't start, or it crashed) is told
   by the launcher as the platform's notification, since its window is
@@ -54,8 +70,8 @@ commands `docs/development.md` and `docs/build-macos.md` /
   cpal (CoreAudio / WASAPI / PipeWire), and the player limits the sum
   rather than letting it clip. Pacing is doc 11 ("The audio driver and
   its pacing"); CD-DA mixes QEMU-side (doc 17 §5.4).
-- **Not built: an overlay** for pause, snapshot, disc swap and the
-  shader preset. Snapshots and disc swaps are the launcher's (live, over
+- **No overlay over the picture**: pause, the disc and the shader are
+  the player's menus (above). Snapshots are the launcher's (live, over
   QMP, below), and a disc swap from inside the guest is `CDSHELF`.
 
 ## Launcher
@@ -152,6 +168,9 @@ player line runs a machine with nothing else.
   details' Start and More; on Kirigami there are no menus, so the window
   takes the keys (`on_key`) and the More and context menus and the
   toolbar's tooltips show them.
+- **The machines window opens as it was left**, like the player's
+  (`window_state::launcher_file`, `launcher-window.toml` in the data
+  directory; 2026-11-26, user).
 - **The launcher has no Stop or Kill**, on purpose. A killed guest
   leaves a dirty FAT, so a run ends from the guest or the player window.
 - **Every Start is logged with the line it ran**, quoted to paste back
@@ -242,8 +261,8 @@ lay theirs out (user request): General (family, name), System (memory,
 processor, acceleration, emulation optimizations, extra QEMU
 arguments), Display (adapter, Direct3D, the Voodoo 2, the shader
 profile), Audio (sound card, music, SoundFont, MT-32 ROMs), Input
-(gamepad, pointer), Network, Storage (disk, CD in drive, floppy, boot
-order). The sections and their order are the model's (`wizard::Section`,
+(gamepad, pointer), Network, Storage (disk, CD in drive, the real
+CD/DVD drive, floppy, boot order). The sections and their order are the model's (`wizard::Section`,
 `lc_wizard_label(LC_LABEL_SECTION, …)`); which field sits on which page
 is the front end's. The form opens on its first page for a new or
 different machine, and where it was left when the same one is reopened.
@@ -466,6 +485,20 @@ The fields, and why each is what it is:
   the player's `--share <dir>` (`player::share_args`), and only with
   Networking on, which the guest reaches it through (`share_folder`,
   `shared_folder_notes`). An absent field means off and none.
+- **The real CD/DVD drive** (`host_drive`, track M5h, 2026-12-03; the
+  device and its reads are doc 17 §9): a picker of None and the host's
+  optical drives by model (`host_drive::list`), shown only on a host with
+  a drive or for a machine that names one now unplugged ("(not
+  connected)", kept). The chosen drive is a second CD-ROM beside the
+  shelf's, `hostcd:<device>`, and a disc changed in the real drive is a
+  disc change in the guest. Under it a speed picker (`host_drive_speed`,
+  Fastest or `host_drive::SPEEDS`, "Slower is quieter and reads
+  scratched discs better.") and, on the era's families, **Real drive
+  first** (`host_drive_first`): the real drive as the secondary
+  channel's master, for copy protection that looks only in the first CD
+  drive. Windows 11's drives are AHCI ports with no order. The machine's
+  details show the drive, its speed and which is first; `launcherx
+  --wizard-edit` sets all three.
 - **A floppy and a boot order** (`floppy`, `boot`), not on Windows 11. *Boot from* is
   Automatic / Hard disk / Floppy, then hard disk / CD, then hard disk. Automatic emits no `-boot`, which
   is what booting a blank new disk's installer from the CD relies on.
@@ -518,7 +551,7 @@ The fields, and why each is what it is:
   installers need a recent Windows, so a 98 / XP / DOS guest cannot run
   them). Add > Game installer… (or an `.exe` dropped on the shelf) reads
   the Inno Setup installer in `launcher-core` (`installer.rs`, the
-  `installer` feature; the player builds without it), writes the game's
+  `installer` feature), writes the game's
   `{app}` files into `games/<name>/` beside `discs.toml`, and puts that
   folder on the shelf under the game's name, where it goes in the drive
   as a folder disc, and any cue sheet inside it (a GOG CD game's
@@ -841,13 +874,15 @@ deleted on 2026-10-02, and the egui one before that (ADR-017).
 drawing**, a line deliberately far into what usually counts as UI:
 
 - the data: `bundle`, `library`, `disc_library`, `shader_profile` /
-  `shader_library` / `shader_source`, `paths`;
+  `shader_library` / `shader_source`, `paths`, `window_state`;
 - the machinery: `player` (spawning, `qemu-img`), `control` (QMP),
-  `snapshots`, `preview`, `clone_machine`, `host_gpu`;
+  `snapshots`, `preview`, `clone_machine`, `host_gpu`, `host_drive`,
+  `installer` (behind its feature), `grants` (the sandbox's bookmarks),
+  `console` and `fatal` (where output and last words go);
 - **each window's own behaviour**: `machines`, `wizard`, `shelf`,
-  `snaps`, `editor`, `firstrun`, down to the sentences they show, plus
-  `browse` for the file-dialog decisions that are not a dialog, and
-  `cli`.
+  `snaps`, `editor`, `firstrun`, `about`, `licenses`, down to the
+  sentences they show, plus `browse` for the file-dialog decisions that
+  are not a dialog, and `cli`.
 
 The sentences are short and plain (user request): one or two per note,
 in a user's words, with no dates, doc numbers, patch names or benchmark
@@ -944,7 +979,7 @@ so what each package carries for it is the platform's to supply:
 
 | package | what the launcher needs there |
 |---|---|
-| Linux tarball (`scripts/package-linux.sh`) | the host's GTK 4, not carried; `install.sh` names the distribution's package when it is missing |
+| Linux tree and tarball (`scripts/package-linux.sh`; for a packager, not published, ADR-028) | the host's GTK 4, not carried; `install.sh` names the distribution's package when it is missing |
 | Flatpak (`packaging/flatpak/`) | the runtime: `org.gnome.Platform` 49, which ships GTK 4 (user decision, 2026-10-02) |
 | macOS (`scripts/package-macos.sh`) | nothing: AppKit is the system's |
 | Windows (`scripts/package-windows.sh`, and its MSIX through `package-msix.sh`) | the Windows App Runtime 2.4+ (WinUI 3); the launcher is MSVC like the whole package, with the static C runtime, and the MSIX declares the App Runtime as a `PackageDependency` |
@@ -1009,7 +1044,7 @@ Three rules hold it together:
   *before* the build-directory one, so a packaged binary never loads a
   developer's library. The packaged player names the dlopened
   companions to QEMU itself (`player-core/src/companions.rs`,
-  `player --companions`).
+  the player's `--companions`).
 - **One layout or the other, never a mixture.** An installed launcher
   answers only with its own prefix, even for a file the package left
   out; a checkout fallback would let a broken package pass on the
@@ -1040,15 +1075,15 @@ path into the desktop entry's `Icon=` (a prefix outside `XDG_DATA_DIRS`
 cannot resolve a theme name). macOS builds its `.icns` from its own
 set. On Windows the `.ico` goes *inside* every .exe as a resource, the
 only thing Explorer reads: `packaging/windows/win-icon.rs` is
-`include!`d by the build scripts of `launcher-mitsuami`, `player` and
+`include!`d by the build scripts of `launcher-mitsuami` and
 `player-mitsuami` (a
 build-dependency would have to be vendored into the Flatpak's offline
 sources), writes a two-line `.rc` (the icon, and the application
 manifest `packaging/windows/app.manifest`, which declares per-monitor
 DPI awareness for the Store's certification kit) and runs `windres`.
-For the MinGW player it links the object; for an MSVC binary (the
-launcher, the mitsuami player) windres writes a `.res`, which Microsoft's linker takes as it is, told
-to make no manifest of its own. A host without windres gets a warning
+Both are MSVC binaries, so windres writes a `.res`, which Microsoft's
+linker takes as it is, told to make no manifest of its own (a GNU-target
+binary, the winit player's until 2026-10-11, links an object instead). A host without windres gets a warning
 and an icon-less binary with the default manifest. The loose `.ico`
 ships too, for shortcuts.
 
@@ -1069,8 +1104,8 @@ screenshots) needs somewhere to host them.
   rolls a tarball whose `install.sh` copies the tree into a prefix and
   names the GTK 4 package to install when the host has none. **The
   Flatpak** (`packaging/flatpak/`,
-  `scripts/package-flatpak.sh`) is the primary Linux target (user
-  decision: Flatpak first, then an AppImage), for distribution rather
+  `scripts/package-flatpak.sh`) is the Linux store target, for Flathub
+  (ADR-028: the AppImage was dropped), for distribution rather
   than sandboxing: no distro `qemu` can replace our patch queue, and
   Flathub is where a stranger finds a Linux app. The sandbox is mostly
   nominal (`/dev/kvm`, the GPU, the network, and `--filesystem=host`,
@@ -1081,7 +1116,7 @@ screenshots) needs somewhere to host them.
   glibc than the runtime's), offline, through `package-linux.sh --prefix
   /app`, with QEMU's GLib, libslirp and libtpms from `build-deps.sh`'s
   declared tarballs and a build-only `distlib`. Wine and the KDE
-  launcher are add-ons (`docs/development.md` "Flatpak"). Its crates, mitsuami's git checkout
+  launcher are add-ons (`docs/development.md` "Flatpak"). Its crates, mitsuami
   among them, are listed in `packaging/flatpak/cargo-sources.json`
   (`scripts/gen-flatpak-cargo-sources.sh`).
 - **macOS.** A signed, notarized .app with the JIT entitlement, native
@@ -1089,19 +1124,19 @@ screenshots) needs somewhere to host them.
   that runs it has no Homebrew and no Vulkan) and no toolkit (the
   launcher is AppKit), in **two builds (ADR-019)**. Recipe and
   reasoning: `docs/build-macos.md` ("The app", "The floor").
-- **Windows.** A portable zip (`scripts/package-windows.sh`,
-  `docs/build-windows.md`) and the same tree as an MSIX for the
-  Microsoft Store (`scripts/package-msix.sh`,
+- **Windows.** A staged tree, checked and rolled into a zip that is not
+  published (`scripts/package-windows.sh`, `docs/build-windows.md`;
+  ADR-028), and the same tree as an MSIX for the Microsoft Store (`scripts/package-msix.sh`,
   `packaging/windows/AppxManifest.xml.in`; `build-windows.md` "The Store
   package"). The launcher is built only on a PC (`build-windows.sh
   mitsuami`, MSVC, WinUI 3, needing the Windows App Runtime 2.4+), so the
   package is rolled on the PC. Hardware acceleration is WHPX,
   stated beside the picker, with TCG as the fallback.
 
-**Open:** Flathub (hosted screenshots on 2ksbox.com, and the manifest's
-sources as git rather than a local directory), the AppImage (asked for,
-not started), a Windows installer for users outside the Store, and the
-Store upload itself (a Partner Center identity).
+**Open:** Flathub, revived 2026-11-29 (user) on `track/m6-flathub`:
+the Flatpak built from declared sources only, its screenshots hosted.
+The AppImage and a Windows installer outside the Store were dropped
+(ADR-028).
 
 ## Out of scope for v1
 

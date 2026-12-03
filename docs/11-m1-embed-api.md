@@ -106,8 +106,8 @@ Direct3D executor's flips do (v17, M26; doc 15).
   writes into the EDID's preferred timing (75 Hz when none is given) and
   announces with a display event. The player sends the rate that divides
   its window's screen's refresh under 90 Hz (`player_core::screen`: 144
-  -> 72, 120 -> 60; 60 when the screen's rate is unknown, which is so on
-  macOS and Linux for now), and our viogpudo (patch 02) paces its
+  -> 72, 120 -> 60; 60 when the screen's rate is unknown; how each host
+  reads it is that module's header), and our viogpudo (patch 02) paces its
   vertical blank at the EDID's rate.
 - **The host's vertical blank** (v16, track M24). `qemu_embed_vblank()`
   schedules a bottom half that calls `qemu_host_vblank()`, a notifier
@@ -116,7 +116,8 @@ Direct3D executor's flips do (v17, M26; doc 15).
   the ticks (our viogpudo, patch 04) sets its event bit and raises the
   config interrupt. The player calls it on every Nth blank of its
   window's screen (`player_core::screen::HostVBlank`, a thread on
-  `D3DKMTWaitForVerticalBlankEvent`; Windows only for now).
+  `D3DKMTWaitForVerticalBlankEvent` on Windows, a `CVDisplayLink` on
+  macOS, `DRM_IOCTL_WAIT_VBLANK` on Linux).
   `dpy_gfx_check_format` accepts only `x8r8g8b8`, so QEMU shadows
   8/15/16/24 bpp into 32 bpp; 32 bpp modes are zero-copy (the surface
   points into VRAM, `hw/display/vga.c:1637`). All callbacks fire on the
@@ -324,7 +325,10 @@ desktop to ~44 frames a second whatever the guest drew: QEMU's
 `gui_update` re-arms its timer after the refresh's own work (the
 full-frame copy), so a 16 ms interval ran at ~22 ms. While 3D is active, the VGA surface is shown only
 once 3D frames stop and the guest has drawn on it. 3D frames arrive as a
-copy or a ring slot index (`dmabuf.rs`, `iosurface.rs`). Keyboard and
+copy or a ring slot index: the OpenGL pass-through's own ring
+(`dmabuf.rs`, `iosurface.rs`) or the scanout ring the player makes for
+the Direct3D executor (`d3d12ring.rs`, `metalring.rs`, `vkring.rs`; v17,
+v18; doc 03 "3D and the pipeline"). Keyboard and
 mouse go from the window (`player-core/src/input.rs`) through
 `qemu_embed_key` / `mouse_*` and one
 `input_flush` per batch; the pad goes through `pad_state` once per

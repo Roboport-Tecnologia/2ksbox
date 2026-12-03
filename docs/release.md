@@ -45,8 +45,13 @@ needs a higher version than the last.
    all`, then the App Store package (`build-macos.md` "The App Store
    package") and TestFlight on it.
 5. **Tag**: `scripts/release.sh check`, then `scripts/release.sh tag`.
-   Every package uploaded must come from the tagged commit; if a fix
-   lands after the tag, it is the next version.
+   Besides the version table above, `check` wants `main` checked out,
+   no uncommitted change to a tracked file (a submodule's patched tree
+   does not count), HEAD level with `origin/main` and no `v<version>`
+   tag yet; `tag` runs the same checks, makes a signed tag on HEAD
+   (`git tag -s`, with git's configured signing key) and pushes it to
+   `origin`. Every package uploaded must come from the
+   tagged commit; if a fix lands after the tag, it is the next version.
 6. **Upload** both packages from the store repository's submission
    steps.
 7. **When the listings are live**, put the store links in the manual's

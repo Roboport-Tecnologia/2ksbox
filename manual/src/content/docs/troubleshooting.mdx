@@ -79,8 +79,9 @@ driver by itself.
 Press Ctrl+Alt+K (⌥⌘K on macOS) to send the Windows key, Alt+Tab and the
 like to the machine. The window's title says where they go.
 
-On the Flatpak under sway or another wlroots compositor, the sandbox
-can't take the shortcuts at all. Run the app under X11 instead, once:
+If your 2ksbox is a Flatpak and you use sway or another wlroots
+compositor, the sandbox can't take the shortcuts at all. Run the app
+under X11 instead, once:
 
 ```sh
 flatpak override --user --nosocket=wayland --socket=x11 com._2ksbox.Launcher

@@ -138,11 +138,11 @@ virtio-serial port named `com.redhat.spice.0`:
 - **QEMU build:** `vdagent.c` builds only `when: spice_protocol`. That
   means the spice-protocol **headers** (no SPICE server), so
   `build-deps.sh` builds spice-protocol from a pinned tarball and
-  `configure-qemu.sh` passes `--enable-spice-protocol` (macOS and Linux;
-  Windows hosts still build without it, M23 step 7). `--disable-spice`
-  stays.
-- **The embed API** has a clipboard peer for the player (API version
-  11): the guest grabbing, the host's text arriving, and requests both
+  `configure-qemu.sh` passes `--enable-spice-protocol`; on Windows the
+  MSVC QEMU gets the headers from `build-deps.sh`'s MSVC set (M20 step
+  5, 2026-10-09). `--disable-spice` stays.
+- **The embed API** has a clipboard peer for the player (since API
+  version 11): the guest grabbing, the host's text arriving, and requests both
   ways.
 - **The player** bridges that peer to the host's clipboard in
   `player-core/src/clipboard.rs`, through the `arboard` crate: a thread
@@ -225,8 +225,8 @@ overwritten. It does three jobs:
    driver for the paravirtual one, and for recovery, until x64
    (2026-10-22) and Arm (2026-10-23) got one screen, `virtio-vga` or our
    d3dpt-vga, which the firmware drives itself (doc 06 "The display
-   adapter"); there the agent finds one screen. Windows extends
-   the desktop onto both. While the other card's screen is on, DWM
+   adapter"); there the agent finds one screen. On a machine with two
+   cards Windows extends the desktop onto both. While the other card's screen is on, DWM
    composes on dxgkrnl's simulated 64 Hz blank, even with the
    paravirtual card's screen the primary (M20, 2026-10-10), and the
    player shows only the paravirtual card's. Once Explorer's taskbar
@@ -259,8 +259,9 @@ Its log goes to `C:\2KSBOX\agent.log`, the guest-output convention.
 ## 5. Order and what the vintage families reuse
 
 Windows 11 on Arm on the Air went first, then x64 Windows 11 (on Linux,
-2026-10-04); Windows hosts and the vintage families are next (M23 steps
-7 and 8). The SMB server and the clipboard peer are host code
+2026-10-04), then Windows hosts (M23 step 7: the shared folder since
+2026-11-27; the clipboard not yet checked end to end there). The
+vintage families are next (step 8). The SMB server and the clipboard peer are host code
 that every family shares. A vintage agent (C, mingw, Win98 / XP) would
 speak the same agent protocol over a **COM port**: `qemu-vdagent` is a
 chardev, so `-serial chardev:vda` works with no driver, and the Win32
