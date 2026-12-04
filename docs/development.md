@@ -737,6 +737,16 @@ builder (`--default-branch=stable`, Flathub's), so an older `master`
 build stays installed beside a new one until it is uninstalled; the
 script names the branch in every ref.
 
+**To see it as a user would**, `scripts/package-flatpak.sh
+--local-remote`: every build is also exported to an OSTree repository
+(`$FLATPAK_BUILD_DIR/repo`), and this adds it to your own per-user
+installation (not `FLATPAK_USER_DIR`'s, which stays the build's) as the
+remote `2ksbox-local`, with Flathub beside it for the runtime. Install
+from GNOME Software, KDE Discover or `flatpak install --user
+2ksbox-local com._2ksbox.Launcher`, the Wine add-on offered as an
+add-on; each later build arrives through `flatpak update`. The remote
+is unsigned, being this machine's own build output.
+
 **What Flathub shows comes from the metainfo**
 (`packaging/linux/com._2ksbox.Launcher.metainfo.xml`): the developer
 (Roboport Tecnologia), the help, bug tracker and source links, the

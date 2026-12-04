@@ -24,6 +24,18 @@
 #   scripts/package-flatpak.sh --kde        the KDE add-on too (below)
 #   scripts/package-flatpak.sh --kde-only   only the KDE add-on, onto the installed app
 #   scripts/package-flatpak.sh --check      only re-run the smoke check
+#   scripts/package-flatpak.sh --local-remote
+#                                           ... then offer the build to your
+#                                           own installation as a store would
+#
+# Every build is also exported to an OSTree repository,
+# $FLATPAK_BUILD_DIR/repo. --local-remote adds it to your own (default,
+# per-user) installation as the remote `2ksbox-local`, with Flathub beside
+# it for the runtime, and refreshes its store data: install from it as a
+# user installs from Flathub (GNOME Software or KDE Discover, or
+# `flatpak install --user 2ksbox-local com._2ksbox.Launcher`, the Wine
+# add-on offered as the app's add-on), and later builds arrive through
+# `flatpak update`. It ignores FLATPAK_USER_DIR, which stays the build's.
 #
 # Two add-ons, each a manifest of its own built after the app, because
 # the app is their runtime:
@@ -66,7 +78,7 @@ MANIFEST="packaging/flatpak/$APPID.yml"
 WINE_MANIFEST="packaging/flatpak/$WINEID.yml"
 KDE_MANIFEST="packaging/flatpak/$KDEID.yml"
 BUILD_DIR="${FLATPAK_BUILD_DIR:-$ROOT/build/flatpak}"
-INSTALL=1 ONLY_CHECK=0 WINE=1 KDE=0 APP=1
+INSTALL=1 ONLY_CHECK=0 WINE=1 KDE=0 APP=1 LOCAL_REMOTE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-install) INSTALL=0; shift ;;
@@ -75,7 +87,8 @@ while [ $# -gt 0 ]; do
     --kde) KDE=1; shift ;;
     --kde-only) APP=0; WINE=0; KDE=1; shift ;;
     --check) ONLY_CHECK=1; shift ;;
-    -h|--help) sed -n '2,52p' "$0"; exit 0 ;;
+    --local-remote) LOCAL_REMOTE=1; shift ;;
+    -h|--help) sed -n '2,64p' "$0"; exit 0 ;;
     *) echo "package-flatpak.sh: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -321,7 +334,8 @@ avail=$(df -Pk "$BUILD_DIR" | awk 'NR==2 {print int($4/1048576)}')
 echo "==> installation: ${FLATPAK_USER_DIR:-$HOME/.local/share/flatpak}"
 echo "==> build dir:    $BUILD_DIR (${avail} GB free)"
 
-args=(--user --force-clean --default-branch="$BRANCH" --state-dir "$BUILD_DIR/state")
+REPO="$BUILD_DIR/repo"
+args=(--user --force-clean --default-branch="$BRANCH" --state-dir "$BUILD_DIR/state" --repo "$REPO")
 [ "$INSTALL" = 1 ] && args+=(--install)
 if [ "$APP" = 1 ]; then
   flatpak-builder "${args[@]}" --install-deps-from=flathub "$BUILD_DIR/build" "$MANIFEST"
@@ -342,6 +356,27 @@ if [ "$KDE" = 1 ]; then
   flatpak-builder "${args[@]}" --install-deps-from=flathub "$BUILD_DIR/build-kde" "$KDE_MANIFEST"
 fi
 
-[ "$INSTALL" = 1 ] || { echo "built (not installed): $BUILD_DIR/build"; exit 0; }
+# the repository's store data (AppStream, icons) for whoever adds it
+flatpak build-update-repo --prune --title="2ksbox (local build)" "$REPO" >/dev/null
+
+local_remote() {
+  # the user's own installation, not the build's
+  local u=(env -u FLATPAK_USER_DIR flatpak)
+  "${u[@]}" remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  # unsigned: the repository is this machine's own build output
+  "${u[@]}" remote-add --user --if-not-exists --no-gpg-verify --title="2ksbox (local build)" 2ksbox-local "file://$REPO"
+  "${u[@]}" remote-modify --user --url="file://$REPO" 2ksbox-local
+  "${u[@]}" update --user --appstream 2ksbox-local >/dev/null
+  echo "==> remote 2ksbox-local in your own installation: $REPO"
+  if "${u[@]}" info --user "$APPID//$BRANCH" >/dev/null 2>&1; then
+    echo "    installed there already; this build arrives with: flatpak update --user"
+  else
+    echo "    install it from GNOME Software / KDE Discover, or:"
+    echo "      flatpak install --user 2ksbox-local $APPID"
+  fi
+}
+
+[ "$INSTALL" = 1 ] || { echo "built (not installed): $BUILD_DIR/build, exported to $REPO"; [ "$LOCAL_REMOTE" = 0 ] || local_remote; exit 0; }
 smoke
 echo "installed: flatpak run $APPID//$BRANCH"
+[ "$LOCAL_REMOTE" = 0 ] || local_remote
