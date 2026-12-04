@@ -11,6 +11,11 @@
 //! drives, named by model, `DKIOCCDREAD` on the disc's node; the App
 //! Store build too, whose sandbox lets a disc's node through). Other
 //! hosts list no drives.
+//!
+//! The Flatpak's sandbox shows `/sys` but no `/dev/sr*` unless the app has
+//! every device (`flatpak override --device=all`), so a drive is listed
+//! only when its node is there, and `closed_by_sandbox` says when one is
+//! hidden that way.
 
 use std::path::PathBuf;
 
@@ -35,7 +40,26 @@ pub struct HostDrive {
     pub name: String,
 }
 
-/// The host's optical drives, in device order (`libdisc::drive::list`).
+/// The host's optical drives this process can open, in device order
+/// (`libdisc::drive::list`).
 pub fn list() -> Vec<HostDrive> {
+    all().into_iter().filter(reachable).collect()
+}
+
+/// Whether the host has a drive the Flatpak's sandbox keeps from this
+/// process: listed in `/sys`, no node in `/dev`.
+pub fn closed_by_sandbox() -> bool {
+    cfg!(target_os = "linux")
+        && std::path::Path::new("/.flatpak-info").is_file()
+        && all().iter().any(|d| !reachable(d))
+}
+
+fn all() -> Vec<HostDrive> {
     libdisc::drive::list().into_iter().map(|d| HostDrive { path: PathBuf::from(d.path), name: d.name }).collect()
+}
+
+/// On Linux the drive's `/dev` node is there (elsewhere the list is the
+/// system's own and always openable by path).
+fn reachable(d: &HostDrive) -> bool {
+    !cfg!(target_os = "linux") || d.path.exists()
 }

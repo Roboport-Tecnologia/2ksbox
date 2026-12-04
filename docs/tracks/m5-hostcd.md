@@ -196,8 +196,12 @@ two drives.
   (`docs/build-macos.md` "The real drive in the sandbox"); the guest's
   eject while macOS has the disc mounted (DiskArbitration the
   candidate); the drive's button, which did nothing in the user's run.
-- The Flatpak grants `--device=all` for `/dev/sr*` since 2026-12-03
-  (user); the drive through the sandbox is still to be tried.
+- The Flatpak reaches `/dev/sr*` only with `--device=all`, which it does
+  not ask for (user, 2026-12-04, after a day of granting it): the user
+  grants it (`flatpak override --user --device=all`, Flatseal), and
+  `host_drive::list` leaves out a drive with no `/dev` node, so the
+  form's note says how (`host_drive::closed_by_sandbox`,
+  `Form::host_drive_note`). Not yet tried on a host with a drive.
 - A copy-protected original (SafeDisc 1: Crimson Skies) through the
   drive.
 - The guest's tray lock is not passed to the real drive.

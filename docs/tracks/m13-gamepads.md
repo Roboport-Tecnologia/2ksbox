@@ -33,7 +33,7 @@ defaults), `patches/qemu/README.md` (patches 26 and 27).
   `guest-tools/src/padwin.c` (`TESTS\PADWIN.EXE`).
 - Tests: the `pad` check, `tools/hid-descriptor-check.py`,
   `tools/pad-guest-test.py`.
-- `packaging/flatpak/com._2ksbox.Launcher.yml` grants `--device=all` (`--device=input` until 2026-12-03, when the host's CD/DVD drive needed every device).
+- `packaging/flatpak/com._2ksbox.Launcher.yml` grants `--device=input`.
 
 ## The design
 
@@ -171,8 +171,8 @@ All run the player, so they skip without a display. Commands and knobs:
   unknown). `pad-guest-test.py` passes `-usb -device usb-gamepad` only.
 - **PADWIN, not PADTEST.** DOS and cmd both resolve a bare name to the
   `.COM` first.
-- The Flatpak needs `/dev/input` (`--device=dri` does not cover it);
-  `--device=all` grants it since 2026-12-03. Check with `player --pads` inside the sandbox.
+- The Flatpak needs `--device=input` (`--device=dri` does not cover
+  `/dev/input`). Check with `player --pads` inside the sandbox.
 - `gilrs` links libudev on Linux (the Flatpak's runtime carries it). A host without it builds `--no-default-features` and gets the
   scripted pad only.
 - `gilrs` on Windows is XInput-first (four pads); a DualShock needs its

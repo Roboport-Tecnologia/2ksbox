@@ -1108,8 +1108,7 @@ screenshots) needs somewhere to host them.
   (ADR-028: the AppImage was dropped), for distribution rather
   than sandboxing: no distro `qemu` can replace our patch queue, and
   Flathub is where a stranger finds a Linux app. The sandbox is mostly
-  nominal (every device: `/dev/kvm`, the GPU, gamepads, the host's CD/DVD
-  drive; the network, and `--filesystem=host`,
+  nominal (`/dev/kvm`, the GPU, gamepads, the network, and `--filesystem=host`,
   because bundles store absolute paths to discs and disks). Its runtime
   is `org.gnome.Platform` 51, for GTK 4 (user decision, 2026-10-02; it
   was `org.kde.Platform` while the launcher was Qt). It builds from

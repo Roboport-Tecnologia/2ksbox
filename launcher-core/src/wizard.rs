@@ -292,6 +292,9 @@ pub struct Form {
     host_drive_speed: Option<u16>,
     host_drive_first: bool,
     host_drives: Vec<host_drive::HostDrive>,
+    /// The host has a drive the Flatpak's sandbox hides
+    /// (`host_drive::closed_by_sandbox`).
+    host_drives_closed: bool,
 
     /// Whether this host can give a guest KVM. Read once when the form
     /// opens rather than per frame: it opens `/dev/kvm` to find out (a
@@ -359,6 +362,7 @@ impl Default for Form {
             host_drive_speed: None,
             host_drive_first: false,
             host_drives: host_drive::list(),
+            host_drives_closed: host_drive::closed_by_sandbox(),
             have_kvm: player::hw_accel_available(),
             host_gpu: host_gpu::cached().gpu,
             editing: None,
@@ -954,10 +958,12 @@ impl Form {
         }
     }
 
-    /// Whether the real-drive picker is: a host with a drive, or a machine
-    /// that names one this host does not have at the moment (unplugged).
+    /// Whether the real-drive picker is: a host with a drive, a machine
+    /// that names one this host does not have at the moment (unplugged),
+    /// or a drive the Flatpak's sandbox hides, so the note can say how to
+    /// open it.
     pub fn host_drive_applies(&self) -> bool {
-        !self.host_drives.is_empty() || self.host_drive.is_some()
+        !self.host_drives.is_empty() || self.host_drive.is_some() || self.host_drives_closed
     }
 
     /// The picker's rows: None, then each of the host's drives by model,
@@ -1048,9 +1054,15 @@ impl Form {
         "Slower is quieter and reads scratched discs better."
     }
 
-    /// Under the picker.
+    /// Under the picker: what the drive is for, or, when the Flatpak's
+    /// sandbox hides the only drives there are, how to let the app reach
+    /// them.
     pub fn host_drive_note(&self) -> &'static str {
-        "A second CD drive in the machine with the disc in your real drive. Change discs in it at any time."
+        if self.host_drives.is_empty() && self.host_drives_closed {
+            "The app cannot reach this computer's CD/DVD drive. To allow it, run: flatpak override --user --device=all com._2ksbox.Launcher, then start 2ksbox again."
+        } else {
+            "A second CD drive in the machine with the disc in your real drive. Change discs in it at any time."
+        }
     }
 
     /// Whether the floppy field is: Windows 11's machine (a q35) has no
