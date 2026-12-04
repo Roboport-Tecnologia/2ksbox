@@ -227,9 +227,9 @@ apps and the packages built without that option do not carry them.
 The Flatpak's two add-ons are built from other projects' release
 sources, declared with checksums in their manifests: Qt 6 and KDE
 Frameworks for the Kirigami launcher
-(`packaging/flatpak/com._2ksbox.Launcher.KDE.yml`, LGPL-3.0 and
+(`packaging/flatpak/com._2ksbox._2ksbox.KDE.yml`, LGPL-3.0 and
 LGPL-2.1 for the most part), and **Wine** for the Direct3D executor
-below the Vulkan floor (`com._2ksbox.Launcher.Wine.yml`,
+below the Vulkan floor (`com._2ksbox._2ksbox.Wine.yml`,
 **LGPL-2.1-or-later**). Each module's licence files are its own source's.
 
 ## Rust crates

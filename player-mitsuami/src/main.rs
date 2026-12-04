@@ -202,7 +202,7 @@ fn main() {
         set_full_screen_menu_bar(FullScreenMenuBar::AtTopEdge);
     }
     App::new()
-        .id("com._2ksbox.Launcher")
+        .id(launcher_core::paths::app_id())
         .name("2ksbox")
         .icon(AppIcon::bytes(icon.as_slice()))
         .open(move || player_window(guest))

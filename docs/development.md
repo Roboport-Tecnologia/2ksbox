@@ -683,7 +683,7 @@ built it; the Flatpak is the portable answer.
 
 ```sh
 scripts/package-flatpak.sh          # build, install --user, smoke check
-flatpak run com._2ksbox.Launcher
+flatpak run com._2ksbox._2ksbox
 ```
 
 Built from source against `org.gnome.Sdk` 51 (GTK 4 from GNOME's
@@ -743,7 +743,7 @@ script names the branch in every ref.
 installation (not `FLATPAK_USER_DIR`'s, which stays the build's) as the
 remote `2ksbox-local`, with Flathub beside it for the runtime. Install
 from GNOME Software, KDE Discover or `flatpak install --user
-2ksbox-local com._2ksbox.Launcher`, the Wine add-on offered as an
+2ksbox-local com._2ksbox._2ksbox`, the Wine add-on offered as an
 add-on; each later build arrives through `flatpak update`. The remote
 is unsigned, being this machine's own build output.
 
@@ -802,12 +802,12 @@ shortcut-inhibit protocol from it (doc 03 "Input path" has the
 mechanism). The override is X11 over Xwayland for the whole app:
 
 ```sh
-flatpak override --user --nosocket=wayland --socket=x11 com._2ksbox.Launcher
+flatpak override --user --nosocket=wayland --socket=x11 com._2ksbox._2ksbox
 ```
 
 The app ships no Wine and no PE pair. Below the Vulkan floor they come
-from the app's add-on, `com._2ksbox.Launcher.Wine`
-(`packaging/flatpak/com._2ksbox.Launcher.Wine.yml`): a 64-bit Wine built
+from the app's add-on, `com._2ksbox._2ksbox.Wine`
+(`packaging/flatpak/com._2ksbox._2ksbox.Wine.yml`): a 64-bit Wine built
 from source, trimmed to what WineD3D over OpenGL needs, and the pair
 built with `org.freedesktop.Sdk.Extension.mingw-w64`, mounted at
 `lib/2ksbox/wine`. The script builds it after the app (the app is its
@@ -817,7 +817,7 @@ note names the add-on on a below-floor host.
 
 
 The launcher is GTK 4 there, and the KDE build is a second add-on,
-`com._2ksbox.Launcher.KDE` (`packaging/flatpak/com._2ksbox.Launcher.KDE.yml`,
+`com._2ksbox._2ksbox.KDE` (`packaging/flatpak/com._2ksbox._2ksbox.KDE.yml`,
 user decision 2026-10-04): the launcher built with `--features kde`, and
 the Qt 6.10.3 and KDE Frameworks it needs (Qt's base, SVG, shader tools
 and Quick, and Linguist's tools to build the frameworks' translations;

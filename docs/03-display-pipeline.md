@@ -351,7 +351,7 @@ blind under winit's window:
   bubblewrap. The way round is the X11 path over Xwayland, which runs
   outside the sandbox and asks the compositor on the grab's behalf:
   `flatpak override --user --nosocket=wayland --socket=x11
-  com._2ksbox.Launcher`, at the price of the whole app under Xwayland.
+  com._2ksbox._2ksbox`, at the price of the whole app under Xwayland.
   GNOME and KDE decide this for themselves and were not checked.
 - **X11.** An active `XGrabKeyboard` while focused, which beats the window
   manager's passive grabs on Super.

@@ -1059,7 +1059,7 @@ impl Form {
     /// them.
     pub fn host_drive_note(&self) -> &'static str {
         if self.host_drives.is_empty() && self.host_drives_closed {
-            "The app cannot reach this computer's CD/DVD drive. To allow it, run: flatpak override --user --device=all com._2ksbox.Launcher, then start 2ksbox again."
+            "The app cannot reach this computer's CD/DVD drive. To allow it, run: flatpak override --user --device=all com._2ksbox._2ksbox, then start 2ksbox again."
         } else {
             "A second CD drive in the machine with the disc in your real drive. Change discs in it at any time."
         }

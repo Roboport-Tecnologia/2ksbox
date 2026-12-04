@@ -242,7 +242,7 @@ the Wine pair, and no package ships a Wine).
 
 **Done 2026-09-23:** step 5, the community app on a real macOS 15
 (user-confirmed), step 6, WineD3D-in-guest removed in one commit, and
-step 7, the Flatpak's Wine add-on `com._2ksbox.Launcher.Wine`.
+step 7, the Flatpak's Wine add-on `com._2ksbox._2ksbox.Wine`.
 **Left:** a game through the add-on on a below-floor host (the track
 doc).
 

@@ -43,6 +43,16 @@ pub const NAME: &str = "2ksbox";
 /// forbids the underscore, so the app is `com.2ksbox.2ksbox` (`-community` for that build, ADR-011).
 pub const APP_ID: &str = "com._2ksbox.Launcher";
 
+/// The ID the windows carry: the Flatpak's own inside it (`$FLATPAK_ID`,
+/// `com._2ksbox._2ksbox`, Flathub's; user, 2026-12-04), so the desktop
+/// matches them to the desktop entry and icon it exported under that
+/// name, and `APP_ID` everywhere else (a Linux package, the Windows zip;
+/// the macOS and Microsoft Store builds have identities of their own).
+pub fn app_id() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| std::env::var("FLATPAK_ID").ok().filter(|id| !id.is_empty()).unwrap_or_else(|| APP_ID.to_string()))
+}
+
 /// The prefix this launcher is installed under, or `None` when it is a
 /// binary in a checkout's `target/`. Computed once: it is a couple of
 /// `stat`s, but callers ask per frame.

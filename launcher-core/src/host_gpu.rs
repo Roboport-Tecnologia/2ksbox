@@ -236,7 +236,7 @@ fn wine_install_hint() -> &'static str {
     if cfg!(target_os = "macos") {
         "Install Wine (WineHQ's macOS build, or CrossOver) for Direct3D through it on this Mac."
     } else if Path::new("/.flatpak-info").is_file() {
-        "Install the add-on \"Direct3D through Wine\" (com._2ksbox.Launcher.Wine) from the same store for Direct3D on this host."
+        "Install the add-on \"Direct3D through Wine\" (com._2ksbox._2ksbox.Wine) from the same store for Direct3D on this host."
     } else {
         "Install Wine (your distribution's wine package) for Direct3D through it on this host."
     }

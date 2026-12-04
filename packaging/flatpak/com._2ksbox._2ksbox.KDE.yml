@@ -28,9 +28,9 @@
 #   kde/lib/qml/           Qt Quick, Kirigami, the desktop style
 #   kde/share/             Breeze's colour schemes, the frameworks'
 #                          translations (the icons are a library)
-id: com._2ksbox.Launcher.KDE
+id: com._2ksbox._2ksbox.KDE
 branch: stable
-runtime: com._2ksbox.Launcher
+runtime: com._2ksbox._2ksbox
 runtime-version: stable
 sdk: org.gnome.Sdk//51
 build-extension: true
@@ -315,7 +315,7 @@ modules:
     build-commands:
       - cd launcher-mitsuami && cargo build --release --locked --offline --no-default-features --features kde
       - install -Dm755 launcher-mitsuami/target/release/launcher-mitsuami ${FLATPAK_DEST}/2ksbox
-      - install -Dm644 packaging/flatpak/com._2ksbox.Launcher.KDE.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
+      - install -Dm644 packaging/flatpak/com._2ksbox._2ksbox.KDE.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
     sources:
       - type: dir
         path: ../..

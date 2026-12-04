@@ -33,7 +33,7 @@ defaults), `patches/qemu/README.md` (patches 26 and 27).
   `guest-tools/src/padwin.c` (`TESTS\PADWIN.EXE`).
 - Tests: the `pad` check, `tools/hid-descriptor-check.py`,
   `tools/pad-guest-test.py`.
-- `packaging/flatpak/com._2ksbox.Launcher.yml` grants `--device=input`.
+- `packaging/flatpak/com._2ksbox._2ksbox.yml` grants `--device=input`.
 
 ## The design
 

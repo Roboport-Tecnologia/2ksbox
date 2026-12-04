@@ -3,8 +3,8 @@
      app, which is how Flathub lists it on the app's page instead of as a
      second app. -->
 <component type="addon">
-  <id>com._2ksbox.Launcher.KDE</id>
-  <extends>com._2ksbox.Launcher</extends>
+  <id>com._2ksbox._2ksbox.KDE</id>
+  <extends>com._2ksbox._2ksbox</extends>
 
   <name>KDE Plasma launcher</name>
   <summary>The launcher drawn with KDE's Kirigami in a Plasma session</summary>

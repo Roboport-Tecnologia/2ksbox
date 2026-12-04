@@ -1,6 +1,6 @@
 #!/bin/sh
 # The Flatpak's `2ksbox`: the launcher on Kirigami in a Plasma session
-# when the KDE add-on is installed (com._2ksbox.Launcher.KDE, mounted at
+# when the KDE add-on is installed (com._2ksbox._2ksbox.KDE, mounted at
 # /app/kde), the GTK one otherwise (user decision, 2026-10-04). Both are
 # the same launcher (ADR-023); each finds the app's prefix from its own
 # path, so the GTK one is /app/bin/2ksbox-gtk and the KDE one

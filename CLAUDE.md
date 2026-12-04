@@ -43,7 +43,9 @@ Detail in each one's ADR (`docs/10-decisions.md`) or design doc.
   `github.com/Roboport-Tecnologia/2ksbox`, the commands `2ksbox` / `2ksbox-player`,
   `share/2ksbox`, the data dir `~/.local/share/2ksbox` (migrated once from
   `win98-xp-virt` by `launcher-core/src/paths.rs::data_dir()`). App ID
-  `com._2ksbox.Launcher`; the underscore is required. The macOS bundle
+  `com._2ksbox.Launcher`; the underscore is required. The Flatpak's
+  (Flathub's) is `com._2ksbox._2ksbox`, its windows taking it from
+  `$FLATPAK_ID` (`paths::app_id`; user, 2026-12-04). The macOS bundle
   IDs are `com.2ksbox.2ksbox` (App Store) and
   `com.2ksbox.2ksbox-community` (Apple forbids the underscore; the
   registered App IDs, fixed forever once shipped).
@@ -135,7 +137,7 @@ Detail in each one's ADR (`docs/10-decisions.md`) or design doc.
     package and the macOS community build carry the executor's PE pair,
     and the note says which Wine to install. The Flatpak is the
     exception: its sandbox cannot run the host's Wine, so its Wine and
-    pair are the app's add-on `com._2ksbox.Launcher.Wine` (M15 step 7).
+    pair are the app's add-on `com._2ksbox._2ksbox.Wine` (M15 step 7).
   - `-global d3dpt-vga.no-exec=on` models a host with **no executor at
     all**: the device reports `D3DPT_STATUS_NO_EXEC` before opening any
     library, the driver keeps its DirectDraw half, and games fall back as

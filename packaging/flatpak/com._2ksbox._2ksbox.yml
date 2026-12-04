@@ -29,7 +29,7 @@
 # mingw-w64 (gcc 16, as a developer's host has for the guest code) and
 # llvm22. Flathub's oldest supported GNOME runtime would be the first to
 # reach end of life, so the newest.
-app-id: com._2ksbox.Launcher
+app-id: com._2ksbox._2ksbox
 runtime: org.gnome.Platform
 runtime-version: '51'
 sdk: org.gnome.Sdk
@@ -43,21 +43,21 @@ command: 2ksbox
 # the Direct3D executor in another process on Wine's d3d9 (ADR-018). The
 # sandbox cannot run the host's Wine, and Flathub lists no second app, so
 # the Wine and the executor's PE pair are an extension of this app,
-# `com._2ksbox.Launcher.Wine` (`packaging/flatpak/` has its manifest),
+# `com._2ksbox._2ksbox.Wine` (`packaging/flatpak/` has its manifest),
 # mounted at the directory the tarball uses for the pair. Not downloaded
 # with the app: a host with a Vulkan 1.3 GPU never needs it. It follows
 # this app's branch (`version` unset), and is removed with the app.
 add-extensions:
-  com._2ksbox.Launcher.Wine:
+  com._2ksbox._2ksbox.Wine:
     directory: lib/2ksbox/wine
     no-autodownload: true
     autodelete: true
   # The KDE add-on (user decision, 2026-10-04): the launcher on Kirigami,
   # which `2ksbox` (packaging/flatpak/2ksbox.sh) starts in a Plasma
   # session, with the Qt and KDE Frameworks it needs, which GNOME's
-  # runtime does not have (`com._2ksbox.Launcher.KDE.yml`). Its `lib` goes
+  # runtime does not have (`com._2ksbox._2ksbox.KDE.yml`). Its `lib` goes
   # on the loader's path. Not downloaded with the app either.
-  com._2ksbox.Launcher.KDE:
+  com._2ksbox._2ksbox.KDE:
     directory: kde
     add-ld-path: lib
     no-autodownload: true
@@ -75,7 +75,7 @@ finish-args:
   - --device=input
   # Not `--device=all`, which the host's own CD/DVD drive needs
   # (`/dev/sr*`, M5h): few users have one, so it is the user's to grant
-  # (`flatpak override --user --device=all com._2ksbox.Launcher`, or
+  # (`flatpak override --user --device=all com._2ksbox._2ksbox`, or
   # Flatseal), and the form's drive note says so when the sandbox hides
   # one (`host_drive::closed_by_sandbox`; user, 2026-12-04).
   # Wayland first, X11 as the fallback GTK takes without it.
@@ -418,18 +418,24 @@ modules:
       - mv /app/bin/2ksbox /app/bin/2ksbox-gtk
       - install -Dm755 packaging/flatpak/2ksbox.sh /app/bin/2ksbox
       - mkdir -p /app/kde
-      # Flatpak exports these three by name, so they go where it looks
-      # rather than through packaging/linux/install.sh (which rewrites
-      # Exec/Icon to absolute paths for a plain prefix install; inside
-      # the sandbox the shipped `Exec=2ksbox` / `Icon=<app-id>` are
-      # already right).
-      - install -Dm644 packaging/linux/com._2ksbox.Launcher.desktop /app/share/applications/com._2ksbox.Launcher.desktop
-      - install -Dm644 packaging/linux/com._2ksbox.Launcher.metainfo.xml /app/share/metainfo/com._2ksbox.Launcher.metainfo.xml
+      # The desktop entry, metainfo and icon go out under the Flatpak's
+      # own ID, `com._2ksbox._2ksbox` (Flathub's; user, 2026-12-04),
+      # which a Linux package does not use: it names them
+      # `com._2ksbox.Launcher` (ADR-011's amendment). So the Linux files
+      # are installed renamed, the ID inside rewritten (the metainfo's
+      # <id> and <launchable>, the entry's Icon=), not through
+      # packaging/linux/install.sh, which rewrites Exec/Icon to absolute
+      # paths for a plain prefix install; inside the sandbox `Exec=2ksbox`
+      # is already right. The launcher and the player take the same ID
+      # for their windows from $FLATPAK_ID (`paths::app_id`). What
+      # package-linux.sh staged under the Linux name goes.
+      - sed 's/com\._2ksbox\.Launcher/com._2ksbox._2ksbox/g' packaging/linux/com._2ksbox.Launcher.desktop | install -Dm644 /dev/stdin /app/share/applications/com._2ksbox._2ksbox.desktop
+      - sed 's/com\._2ksbox\.Launcher/com._2ksbox._2ksbox/g' packaging/linux/com._2ksbox.Launcher.metainfo.xml | install -Dm644 /dev/stdin /app/share/metainfo/com._2ksbox._2ksbox.metainfo.xml
+      - rm -f /app/share/icons/hicolor/*/apps/com._2ksbox.Launcher.png /app/share/2ksbox/desktop/com._2ksbox.Launcher.*
       # The icon is a raster set, not one scalable file, so each size is
-      # exported under its own directory. `package-linux.sh --prefix /app`
-      # above already staged them; these are the same files put where
-      # flatpak's export looks, and 128 is the size Flathub requires.
-      - install -Dm644 packaging/icon/2ksbox-64.png /app/share/icons/hicolor/64x64/apps/com._2ksbox.Launcher.png
-      - install -Dm644 packaging/icon/2ksbox-128.png /app/share/icons/hicolor/128x128/apps/com._2ksbox.Launcher.png
-      - install -Dm644 packaging/icon/2ksbox-256.png /app/share/icons/hicolor/256x256/apps/com._2ksbox.Launcher.png
-      - install -Dm644 packaging/icon/2ksbox-512.png /app/share/icons/hicolor/512x512/apps/com._2ksbox.Launcher.png
+      # exported under its own directory, where flatpak's export looks;
+      # 128 is the size Flathub requires.
+      - install -Dm644 packaging/icon/2ksbox-64.png /app/share/icons/hicolor/64x64/apps/com._2ksbox._2ksbox.png
+      - install -Dm644 packaging/icon/2ksbox-128.png /app/share/icons/hicolor/128x128/apps/com._2ksbox._2ksbox.png
+      - install -Dm644 packaging/icon/2ksbox-256.png /app/share/icons/hicolor/256x256/apps/com._2ksbox._2ksbox.png
+      - install -Dm644 packaging/icon/2ksbox-512.png /app/share/icons/hicolor/512x512/apps/com._2ksbox._2ksbox.png

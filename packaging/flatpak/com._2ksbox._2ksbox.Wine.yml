@@ -23,9 +23,9 @@
 # The launcher and the player find `bin/wine` by that fixed path
 # (`launcher-core/src/host_gpu.rs`, `player-core/src/companions.rs`); QEMU's
 # remote library looks beside itself for the pair, as in the tarball.
-id: com._2ksbox.Launcher.Wine
+id: com._2ksbox._2ksbox.Wine
 branch: stable
-runtime: com._2ksbox.Launcher
+runtime: com._2ksbox._2ksbox
 runtime-version: stable
 sdk: org.gnome.Sdk//51
 build-extension: true
@@ -109,7 +109,7 @@ modules:
     build-commands:
       - scripts/build-d3dpt-exec.sh --wine
       - install -Dm755 build/d3dpt/wine/d3dpt_exec.dll build/d3dpt/wine/d3dpt-exec-host.exe -t ${FLATPAK_DEST}
-      - install -Dm644 packaging/flatpak/com._2ksbox.Launcher.Wine.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
+      - install -Dm644 packaging/flatpak/com._2ksbox._2ksbox.Wine.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
     sources:
       - type: git
         path: ../..

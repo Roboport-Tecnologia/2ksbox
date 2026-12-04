@@ -33,15 +33,15 @@
 # per-user) installation as the remote `2ksbox-local`, with Flathub beside
 # it for the runtime, and refreshes its store data: install from it as a
 # user installs from Flathub (GNOME Software or KDE Discover, or
-# `flatpak install --user 2ksbox-local com._2ksbox.Launcher`, the Wine
+# `flatpak install --user 2ksbox-local com._2ksbox._2ksbox`, the Wine
 # add-on offered as the app's add-on), and later builds arrive through
 # `flatpak update`. It ignores FLATPAK_USER_DIR, which stays the build's.
 #
 # Two add-ons, each a manifest of its own built after the app, because
 # the app is their runtime:
-# - Wine (M15 step 7), `com._2ksbox.Launcher.Wine.yml`. Building Wine
+# - Wine (M15 step 7), `com._2ksbox._2ksbox.Wine.yml`. Building Wine
 #   from source takes about half an hour more.
-# - KDE, `com._2ksbox.Launcher.KDE.yml`: the launcher on Kirigami for a
+# - KDE, `com._2ksbox._2ksbox.KDE.yml`: the launcher on Kirigami for a
 #   Plasma session, with the Qt and KDE Frameworks it needs built from
 #   source (about an hour more). Only with --kde: not part of what goes
 #   to Flathub for now (user, 2026-11-29), and still built from the
@@ -66,7 +66,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-APPID=com._2ksbox.Launcher
+APPID=com._2ksbox._2ksbox
 WINEID=$APPID.Wine
 KDEID=$APPID.KDE
 # Both manifests leave the branch to the builder, so the local build is

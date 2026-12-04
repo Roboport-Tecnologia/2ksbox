@@ -421,7 +421,7 @@ The fields, and why each is what it is:
     host", slower than a Vulkan GPU;
   - neither: a plain note naming the Wine to install (inside the
     Flatpak's sandbox, where the host's Wine is out of reach, the app's
-    own add-on `com._2ksbox.Launcher.Wine`, M15 step 7); that guest has
+    own add-on `com._2ksbox._2ksbox.Wine`, M15 step 7); that guest has
     no Direct3D pass-through.
 
   While our adapter is picked on a host with no executor, the note adds
@@ -1057,7 +1057,9 @@ On macOS the `.app`'s `Contents` is the prefix, with `MacOS/` doing
 window carries the same identity through mitsuami's `App::id`, `name`
 and `icon` in `launcher-mitsuami/src/main.rs` (`paths::APP_ID`, "2ksbox"
 and the 256 px PNG), so under Wayland its `app_id` is
-`com._2ksbox.Launcher`.
+`com._2ksbox.Launcher`; in the Flatpak it is the Flatpak's ID,
+`com._2ksbox._2ksbox` (`paths::app_id` reads `$FLATPAK_ID`), under
+which its manifest installs the desktop entry, icon and metainfo.
 
 **The icon is one master and one generator.** `packaging/icon/
 2ksbox.png` and the Icon Composer document's monitor layer,

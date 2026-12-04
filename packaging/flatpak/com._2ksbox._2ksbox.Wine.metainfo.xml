@@ -3,8 +3,8 @@
      component extends the app, which is how Flathub lists it on the app's
      page instead of as a second app. -->
 <component type="addon">
-  <id>com._2ksbox.Launcher.Wine</id>
-  <extends>com._2ksbox.Launcher</extends>
+  <id>com._2ksbox._2ksbox.Wine</id>
+  <extends>com._2ksbox._2ksbox</extends>
 
   <name>Direct3D through Wine</name>
   <summary>Direct3D for hosts whose GPU has no Vulkan 1.3</summary>

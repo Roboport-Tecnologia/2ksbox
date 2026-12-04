@@ -314,7 +314,7 @@ real PS/2 mouse, turn it off with *Machine* > *Seamless Mouse*
   protocol that hands shortcuts to a window, so the title says they are
   the host's. Run the app under X11 instead, once:
   `flatpak override --user --nosocket=wayland --socket=x11
-  com._2ksbox.Launcher`. GNOME and KDE may not need this.
+  com._2ksbox._2ksbox`. GNOME and KDE may not need this.
 - **A black desktop or a stop after a display-adapter change.** Windows
   wants a driver for the new adapter. If the guest tools were installed
   before the change, Windows finds it on the next boot; otherwise switch

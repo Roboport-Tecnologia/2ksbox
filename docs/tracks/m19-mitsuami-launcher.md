@@ -627,7 +627,7 @@ macOS and KDE (user, 2026-10-01; 1060, 920 and 820 wide before). The debug verbs
   2026-10-04: the generator's merge had refused mitsuami's git crates).
 - **The Flatpak (2026-10-04).** The packager ran with this launcher on
   `org.gnome.Platform` 49 and every check passed, the Broadway window
-  grab included. The KDE build is an add-on, `com._2ksbox.Launcher.KDE`
+  grab included. The KDE build is an add-on, `com._2ksbox._2ksbox.KDE`
   (user): Qt 6.10.3 and the frameworks Kirigami needs, built from
   source, mounted at `/app/kde`; `2ksbox` starts it in a Plasma session
   (`docs/development.md` "Flatpak"). Its check: `/app/kde/2ksbox` drew
