@@ -369,7 +369,7 @@ migrated.
 Flathub fixes an app's ID for good, and there the app is named for
 itself, as the macOS bundle ID `com.2ksbox.2ksbox` is, rather than for
 its launcher. Only the Flatpak changes: its manifest, its add-ons
-(`com._2ksbox._2ksbox.Wine`, `.KDE`), and the desktop entry, icon and
+(`com._2ksbox._2ksbox.Wine`), and the desktop entry, icon and
 metainfo it installs, rewritten from the Linux files at build time. Its
 windows take the ID from `$FLATPAK_ID` (`paths::app_id`), so the desktop
 matches them. A Linux package, the Windows zip and `paths::APP_ID` keep
@@ -868,11 +868,12 @@ window check is the launcher's own `LAUNCHER_SHOT` (GTK on a private
 Broadway display, AppKit and WinUI on the desktop for a moment).
 
 **Amendment (2026-10-04, user).** The Flatpak's KDE build is an add-on,
-`com._2ksbox._2ksbox.KDE`, not a second app: one app, one library of
+`com._2ksbox.Launcher.KDE`, not a second app: one app, one library of
 machines. Since an add-on runs on the app's GNOME runtime, it carries
 the Qt and KDE Frameworks the Kirigami launcher needs, built from source,
 and the app's `2ksbox` starts it only in a Plasma session (user: the GTK
-launcher everywhere else). `docs/development.md` "Flatpak".
+launcher everywhere else). `docs/development.md` "Flatpak". **Removed
+on 2026-12-04 (user)**: the Flatpak ships the GTK launcher only.
 
 **Amendment (2026-10-16, user).** mitsuami comes from crates.io, its
 official release pinned exact (`mitsuami = "=2.5.1"` since 2026-11-24, 2.5.0 from 2026-11-20, 1.3.6 from 2026-10-20), not a git

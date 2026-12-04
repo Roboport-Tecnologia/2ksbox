@@ -21,8 +21,6 @@
 #   scripts/package-flatpak.sh --no-install just build into the repo
 #   scripts/package-flatpak.sh --no-wine    skip the Wine add-on (below)
 #   scripts/package-flatpak.sh --wine-only  only the Wine add-on, onto the installed app
-#   scripts/package-flatpak.sh --kde        the KDE add-on too (below)
-#   scripts/package-flatpak.sh --kde-only   only the KDE add-on, onto the installed app
 #   scripts/package-flatpak.sh --check      only re-run the smoke check
 #   scripts/package-flatpak.sh --local-remote
 #                                           ... then offer the build to your
@@ -37,17 +35,11 @@
 # add-on offered as the app's add-on), and later builds arrive through
 # `flatpak update`. It ignores FLATPAK_USER_DIR, which stays the build's.
 #
-# Two add-ons, each a manifest of its own built after the app, because
-# the app is their runtime:
-# - Wine (M15 step 7), `com._2ksbox._2ksbox.Wine.yml`. Building Wine
-#   from source takes about half an hour more.
-# - KDE, `com._2ksbox._2ksbox.KDE.yml`: the launcher on Kirigami for a
-#   Plasma session, with the Qt and KDE Frameworks it needs built from
-#   source (about an hour more). Only with --kde: not part of what goes
-#   to Flathub for now (user, 2026-11-29), and still built from the
-#   checkout's working tree rather than a commit.
-# The smoke check expects the Wine add-on unless --no-wine was given, and
-# the KDE one with --kde.
+# One add-on, the Wine (M15 step 7), `com._2ksbox._2ksbox.Wine.yml`: a
+# manifest of its own built after the app, because the app is its
+# runtime. Building Wine from source takes about half an hour more. The
+# smoke check expects it unless --no-wine was given. (The KDE add-on, the
+# Kirigami launcher for a Plasma session, was removed on 2026-12-04, user.)
 #
 # Before building, the manifest's pins are checked against this checkout
 # (each submodule's commit, QEMU's EDK2, the hash of the Windows-only
@@ -68,7 +60,6 @@ cd "$ROOT"
 
 APPID=com._2ksbox._2ksbox
 WINEID=$APPID.Wine
-KDEID=$APPID.KDE
 # Both manifests leave the branch to the builder, so the local build is
 # `stable` like Flathub's and the add-on's `runtime-version: stable`
 # resolves to this app. Every ref below names the branch, because an
@@ -76,19 +67,16 @@ KDEID=$APPID.KDE
 BRANCH=stable
 MANIFEST="packaging/flatpak/$APPID.yml"
 WINE_MANIFEST="packaging/flatpak/$WINEID.yml"
-KDE_MANIFEST="packaging/flatpak/$KDEID.yml"
 BUILD_DIR="${FLATPAK_BUILD_DIR:-$ROOT/build/flatpak}"
-INSTALL=1 ONLY_CHECK=0 WINE=1 KDE=0 APP=1 LOCAL_REMOTE=0
+INSTALL=1 ONLY_CHECK=0 WINE=1 APP=1 LOCAL_REMOTE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-install) INSTALL=0; shift ;;
     --no-wine) WINE=0; shift ;;
-    --wine-only) APP=0; KDE=0; shift ;;
-    --kde) KDE=1; shift ;;
-    --kde-only) APP=0; WINE=0; KDE=1; shift ;;
+    --wine-only) APP=0; shift ;;
     --check) ONLY_CHECK=1; shift ;;
     --local-remote) LOCAL_REMOTE=1; shift ;;
-    -h|--help) sed -n '2,64p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,56p' "$0"; exit 0 ;;
     *) echo "package-flatpak.sh: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -224,9 +212,7 @@ smoke() {
   local shot="$own/window-check.png"
   rm -f "$shot"
   echo "==> flatpak run $APPID (window grab on Broadway)"
-  # Not in a Plasma session as far as `2ksbox` can tell, or the KDE
-  # add-on would answer (below).
-  flatpak run --user --command=sh --env=XDG_CURRENT_DESKTOP= --env=LAUNCHER_SHOT="$shot" "$APPID//$BRANCH" -c '
+  flatpak run --user --command=sh --env=LAUNCHER_SHOT="$shot" "$APPID//$BRANCH" -c '
       gtk4-broadwayd :37 >/dev/null 2>&1 & b=$!
       sleep 1
       GDK_BACKEND=broadway BROADWAY_DISPLAY=:37 GTK_USE_PORTAL=0 timeout 60 2ksbox
@@ -237,37 +223,6 @@ smoke() {
   else
     echo "package-flatpak.sh: the app drew no window (LAUNCHER_SHOT on Broadway) — is GTK 4 in the runtime?" >&2
     fail=1
-  fi
-  # The KDE add-on: in a Plasma session `2ksbox` must start the Kirigami
-  # launcher from /app/kde, which must draw a window with the add-on's own
-  # Qt and frameworks. Qt's offscreen platform and Qt Quick's software
-  # renderer, so nothing opens on the desktop. `2ksbox` is a script that
-  # execs the launcher, so the background job's executable says which.
-  if [ "$KDE" = 0 ] && flatpak info --user "$KDEID//$BRANCH" >/dev/null 2>&1; then
-    # opt-in since the add-on left the Flathub work (user, 2026-11-29): one
-    # installed from an older build (another runtime) is not this build's
-    echo "==> a KDE add-on is installed but not checked (--kde builds and checks it)"
-  elif flatpak info --user "$KDEID//$BRANCH" >/dev/null 2>&1; then
-    rm -f "$shot"
-    echo "==> the KDE add-on is installed: flatpak run $APPID in a Plasma session (window grab offscreen)"
-    local kde
-    kde=$(flatpak run --user --env=XDG_CURRENT_DESKTOP=KDE --env=QT_QPA_PLATFORM=offscreen \
-      --env=QT_QUICK_BACKEND=software --env=LAUNCHER_SHOT="$shot" --env=LAUNCHER_SHOT_DELAY_MS=5000 --command=sh "$APPID//$BRANCH" -c \
-      '2ksbox & p=$!; sleep 2; readlink /proc/$p/exe; (sleep 60; kill $p) & wait $p' 2>/dev/null || true)
-    echo "process        $(printf '%s\n' "$kde" | tail -1)"
-    case "$kde" in */app/kde/2ksbox*) ;; *)
-      echo "package-flatpak.sh: in a Plasma session 2ksbox did not start /app/kde/2ksbox" >&2; fail=1 ;;
-    esac
-    if [ -s "$shot" ]; then
-      echo "window         $(du -h "$shot" | cut -f1) grabbed offscreen: Kirigami from the add-on"
-      rm -f "$shot"
-    else
-      echo "package-flatpak.sh: the KDE launcher drew no window (LAUNCHER_SHOT offscreen)" >&2; fail=1
-    fi
-  elif [ "$KDE" = 1 ]; then
-    echo "package-flatpak.sh: the KDE add-on $KDEID//$BRANCH is not installed" >&2; fail=1
-  else
-    echo "==> no KDE add-on installed: the GTK launcher everywhere"
   fi
   return $fail
 }
@@ -326,7 +281,6 @@ fi
 
 # --- the manifests, with this commit -------------------------------------
 # The app and the Wine add-on build this repository from git at HEAD.
-# The KDE add-on still copies the working tree, from packaging/flatpak/.
 HEAD_COMMIT=$(git rev-parse HEAD)
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "package-flatpak.sh: WARNING: uncommitted changes are not in this build; it builds HEAD ($(git rev-parse --short HEAD))" >&2
@@ -362,14 +316,6 @@ if [ "$WINE" = 1 ]; then
   [ "$INSTALL" = 1 ] || { echo "package-flatpak.sh: the Wine add-on builds against the installed app; drop --no-install or pass --no-wine" >&2; exit 2; }
   flatpak info --user "$APPID//$BRANCH" >/dev/null 2>&1 || { echo "package-flatpak.sh: $APPID//$BRANCH is not installed; build the app first" >&2; exit 1; }
   flatpak-builder "${args[@]}" --install-deps-from=flathub "$BUILD_DIR/build-wine" "$WINE_MANIFEST"
-fi
-
-if [ "$KDE" = 1 ]; then
-  # Like the Wine add-on: against the installed app, with the rust SDK
-  # extension (the launcher) the manifest names
-  [ "$INSTALL" = 1 ] || { echo "package-flatpak.sh: the KDE add-on builds against the installed app; drop --no-install or pass --no-kde" >&2; exit 2; }
-  flatpak info --user "$APPID//$BRANCH" >/dev/null 2>&1 || { echo "package-flatpak.sh: $APPID//$BRANCH is not installed; build the app first" >&2; exit 1; }
-  flatpak-builder "${args[@]}" --install-deps-from=flathub "$BUILD_DIR/build-kde" "$KDE_MANIFEST"
 fi
 
 # the repository's store data (AppStream, icons) for whoever adds it

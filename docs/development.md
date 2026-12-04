@@ -816,27 +816,11 @@ rebuilds just the add-on onto the installed app. The wizard's Direct3D
 note names the add-on on a below-floor host.
 
 
-The launcher is GTK 4 there, and the KDE build is a second add-on,
-`com._2ksbox._2ksbox.KDE` (`packaging/flatpak/com._2ksbox._2ksbox.KDE.yml`,
-user decision 2026-10-04): the launcher built with `--features kde`, and
-the Qt 6.10.3 and KDE Frameworks it needs (Qt's base, SVG, shader tools
-and Quick, and Linguist's tools to build the frameworks' translations;
-Kirigami, qqc2-desktop-style and their frameworks, Sonnet among them for
-the desktop style's QML; Breeze's widget style and its icons as a
-library), about 190 MB installed, built from source at the commits
-`org.kde.Platform` 6.10 uses, since an add-on runs on its app's runtime.
-It mounts at `/app/kde` with `lib` on the loader's path. The app's
-`2ksbox` is a script (`packaging/flatpak/2ksbox.sh`) that starts
-`/app/kde/2ksbox` when `XDG_CURRENT_DESKTOP` names KDE and the add-on is
-there, and the GTK launcher (`bin/2ksbox-gtk`) otherwise. There is no
-plasma-integration (Plasma's platform theme would bring KIO and some
-thirty frameworks), so the script asks for the Breeze style and lets
-KDE's settings read the session's `~/.config/kdeglobals` (the colour
-scheme, the icon theme). It is built only with `--kde` (or `--kde-only`,
-just the add-on): it is not part of the Flathub submission for now
-(user, 2026-11-29), and it still copies the working tree rather than
-building a commit; the check runs `2ksbox` with `XDG_CURRENT_DESKTOP=KDE` on Qt's
-offscreen platform and wants the add-on's launcher and a window grab.
+The launcher is GTK 4 there, on every desktop. The KDE add-on, the
+Kirigami launcher with its own Qt and KDE Frameworks for a Plasma
+session (`com._2ksbox.Launcher.KDE`, 2026-10-04), was removed on
+2026-12-04 (user); the launcher's `kde` feature stays for other
+packagers.
 
 ### macOS (`2ksbox.app` / `.dmg`)
 
