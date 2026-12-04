@@ -47,6 +47,8 @@ pub const DISC_FILTER: (&str, &[&str]) = ("Disc images", &["iso", "cue", "ccd", 
 /// deleted since is reported as a missing file rather than a folder disc
 /// QEMU cannot generate.
 pub fn qemu_medium(path: &Path) -> String {
+    // the portal Flatpak opens it through its grant (`grants::reach`)
+    let path = &crate::grants::reach(path);
     if path.is_dir() {
         format!("isodir:{}", path.display())
     } else {

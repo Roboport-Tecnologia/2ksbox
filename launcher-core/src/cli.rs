@@ -880,12 +880,21 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
         }
         "--picked" => {
             // What a path a dialog handed back is kept as: a document
-            // portal path becomes the file's own (`browse::picked`), any
-            // other is printed as given. `package-flatpak.sh` asks this
-            // inside the sandbox with a file it exported through the
-            // portal first.
+            // portal path becomes the file's own when the app can open
+            // that, else stays a document (`browse::picked`); any other is
+            // printed as given. `package-flatpak.sh` asks this inside the
+            // sandbox with a file it exported through the portal first.
             let path = args.next().expect("usage: --picked <path>");
             println!("{}", browse::picked(Path::new(&path)).display());
+        }
+        "--reach" => {
+            // The path a machine or the shelf opens a file by: in the
+            // Flatpak through the portal, the one under the widest grant
+            // that holds it (`grants::reach`), and whether this process is
+            // that Flatpak.
+            let path = args.next().expect("usage: --reach <path>");
+            println!("{}", grants::reach(Path::new(&path)).display());
+            println!("portal {}", grants::portal());
         }
         "--grants" => {
             // Every kept bookmark (`grants`), resolved as a launcher run

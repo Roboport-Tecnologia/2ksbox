@@ -412,10 +412,11 @@ pub fn spawn(
     // In the macOS App Sandbox the player's screenshots go to the machines
     // folder, which it can already write (the launcher's grant, inherited),
     // rather than Pictures/2ksbox, which would need the Pictures
-    // entitlement (App Review: no matching use, 2026-11-04). The library
-    // scan only reads folders, so the PNGs beside them are ignored. A
-    // caller's own PLAYER_SHOT_DIR wins.
-    if crate::grants::sandboxed() && std::env::var_os("PLAYER_SHOT_DIR").is_none() {
+    // entitlement (App Review: no matching use, 2026-11-04). The Flatpak
+    // through the portal likewise, rather than ask for xdg-pictures. The
+    // library scan only reads folders, so the PNGs beside them are
+    // ignored. A caller's own PLAYER_SHOT_DIR wins.
+    if crate::grants::grant_only() && std::env::var_os("PLAYER_SHOT_DIR").is_none() {
         cmd.env("PLAYER_SHOT_DIR", crate::library::default_dir());
     }
     // Where no terminal reads it (started from the desktop, Finder, a

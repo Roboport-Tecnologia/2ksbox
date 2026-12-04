@@ -90,12 +90,14 @@ finish-args:
   # QEMU's user-mode NAT gives the guest outbound networking, and the
   # shader-preset download fetches upstream's tarball.
   - --share=network
-  # Disc images and qcow2s live wherever the user keeps them (an external
-  # drive, a NAS mount), and a machine bundle stores absolute paths, so
-  # they must resolve without a portal round-trip. That makes the
-  # sandbox nominal. An honest `--filesystem=host` beats a narrower list
-  # that fails on someone's second disk.
-  - --filesystem=host
+  # No `--filesystem`: the user's files reach the app through the XDG
+  # document portal (since 2026-12-04, user). What the file chooser hands
+  # over is kept by the portal across runs, a folder with everything in
+  # it; the launcher asks for a disc's or disk's folder when the file
+  # reads others beside it, and opens a machine's files through the
+  # widest grant that holds them (`launcher_core::grants`). QEMU opens a
+  # portal file unlocked (patch 108). The machines folder, screenshots
+  # included, is one such grant, or the app's own data directory.
 
 build-options:
   # rust for the launcher and players, mingw for the guest-tools ISO,

@@ -1107,9 +1107,12 @@ screenshots) needs somewhere to host them.
   `scripts/package-flatpak.sh`) is the Linux store target, for Flathub
   (ADR-028: the AppImage was dropped), for distribution rather
   than sandboxing: no distro `qemu` can replace our patch queue, and
-  Flathub is where a stranger finds a Linux app. The sandbox is mostly
-  nominal (`/dev/kvm`, the GPU, gamepads, the network, and `--filesystem=host`,
-  because bundles store absolute paths to discs and disks). Its runtime
+  Flathub is where a stranger finds a Linux app. Its sandbox is the
+  macOS App Store build's model (`grants`): `/dev/kvm`, the GPU,
+  gamepads and the network, and the user's files only through the
+  document portal, each pick kept by the portal, its companions' folder
+  asked for, a machine's files opened through the grant that holds them
+  (`docs/development.md` "Flatpak"). Its runtime
   is `org.gnome.Platform` 51, for GTK 4 (user decision, 2026-10-02; it
   was `org.kde.Platform` while the launcher was Qt). It builds from
   declared sources only, as Flathub does (`docs/development.md`

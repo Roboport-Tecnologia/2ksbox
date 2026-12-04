@@ -173,22 +173,38 @@ smoke() {
       *) echo "package-flatpak.sh: $what is $path, outside /app" >&2; fail=1 ;;
     esac
   done <<< "$comp"
-  # A file picked in the portal's dialog arrives as a document-portal
-  # path, which QEMU cannot lock and which hides a disc image's companion
-  # files (doc 07, `browse::picked`). Export one the way the dialog
-  # would; the launcher in the sandbox must keep the file's own path.
-  echo "==> flatpak run $APPID --picked (a document-portal path)"
-  local real="$ROOT/packaging/icon/2ksbox.png" doc kept
-  if doc=$(flatpak document-export --app="$APPID" -r "$real" 2>/dev/null) && [ -n "$doc" ]; then
+  # The user's files reach the app only through the document portal
+  # (no `--filesystem`, `launcher_core::grants`). A file picked in the
+  # portal's dialog arrives as a document under $XDG_RUNTIME_DIR/doc; the
+  # launcher must know it is that Flatpak, keep the document as it is,
+  # and QEMU must open it, which its filesystem's refused lock test broke
+  # until patch 108. A disk image made in the app's own directory (the
+  # same path on both sides), exported the way the dialog would.
+  echo "==> the portal: a disk image picked through the document portal"
+  local own="$HOME/.var/app/$APPID" img doc kept qimg="/app/libexec/2ksbox/qemu-img"
+  img="$own/portal-check.qcow2"
+  mkdir -p "$own"; rm -f "$img"
+  case "$(flatpak run --user --command=2ksbox "$APPID//$BRANCH" --reach / 2>/dev/null | tail -1)" in
+    "portal true") echo "portal         the app reaches files through the document portal only" ;;
+    *) echo "package-flatpak.sh: the app does not see itself as the portal Flatpak (grants::portal)" >&2; fail=1 ;;
+  esac
+  if flatpak run --user --command="$qimg" "$APPID//$BRANCH" create -q -f qcow2 "$img" 16M 2>/dev/null \
+     && doc=$(flatpak document-export --app="$APPID" -r -w "$img" 2>/dev/null) && [ -n "$doc" ]; then
     kept=$(flatpak run --user --command=2ksbox "$APPID//$BRANCH" --picked "$doc" 2>/dev/null || true)
-    flatpak document-unexport "$real" >/dev/null 2>&1 || true
     echo "picked         $doc -> $kept"
-    if [ "$kept" != "$real" ]; then
-      echo "package-flatpak.sh: a document-portal path was kept as '$kept', not the file's own path" >&2; fail=1
+    [ "$kept" = "$doc" ] || {
+      echo "package-flatpak.sh: a portal document was kept as '$kept', not as itself" >&2; fail=1; }
+    if flatpak run --user --command="$qimg" "$APPID//$BRANCH" snapshot -c check "$doc" >/dev/null 2>&1 \
+       && flatpak run --user --command="$qimg" "$APPID//$BRANCH" info "$doc" 2>/dev/null | grep -q "^file format: qcow2"; then
+      echo "qemu-img       a snapshot made and the image read through the portal (patch 108)"
+    else
+      echo "package-flatpak.sh: qemu-img cannot use a portal document (patch 108?)" >&2; fail=1
     fi
+    flatpak document-unexport "$img" >/dev/null 2>&1 || true
   else
-    echo "package-flatpak.sh: flatpak document-export failed, so the picked-path check did not run" >&2; fail=1
+    echo "package-flatpak.sh: no disk image to export (qemu-img create in the sandbox, or flatpak document-export, failed)" >&2; fail=1
   fi
+  rm -f "$img"
   # The data directory is the one thing a Flatpak deliberately moves: it
   # lands under ~/.var/app/<app-id>, not ~/.local/share.
   case "$out" in *"/.var/app/$APPID/"*) ;; *)
@@ -201,11 +217,11 @@ smoke() {
   # private Broadway display started inside the sandbox (the runtime's
   # `gtk4-broadwayd`), so nothing opens on the desktop, and a PNG out of
   # it.
-  # Under $HOME, not /tmp. The sandbox has a /tmp of its own, so a grab
-  # written there is invisible to this shell and the check fails on a good
-  # package. `$HOME` is the same path on both sides, and this app has
-  # `--filesystem=host`.
-  local shot="$HOME/.2ksbox-flatpak-window.png"
+  # In the app's own directory, not /tmp: the sandbox has a /tmp of its
+  # own, so a grab written there is invisible to this shell, and the app
+  # reaches nothing else of the host's. ~/.var/app/<id> is the same path
+  # on both sides.
+  local shot="$own/window-check.png"
   rm -f "$shot"
   echo "==> flatpak run $APPID (window grab on Broadway)"
   # Not in a Plasma session as far as `2ksbox` can tell, or the KDE

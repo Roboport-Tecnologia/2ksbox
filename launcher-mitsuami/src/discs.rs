@@ -302,15 +302,19 @@ pub fn DiscShelfWindow() -> impl View {
                         @drop={move |paths: Vec<PathBuf>| {
                             discs.drop_over.set(false);
                             for path in paths {
-                                if installer::looks_like_installer(&path) {
-                                    // As a pick does: its slices granted first.
-                                    spawn_local(async move {
+                                // In the portal Flatpak a drop's grant
+                                // ends with the session: its folder is
+                                // asked for first (`grant_drop`).
+                                spawn_local(async move {
+                                    let path = crate::path_field::grant_drop(&path).await;
+                                    if installer::looks_like_installer(&path) {
+                                        // As a pick does: its slices granted first.
                                         crate::path_field::grant_companions(&path).await;
                                         discs.unpack(&path, library);
-                                    });
-                                } else {
-                                    discs.add(&path);
-                                }
+                                    } else {
+                                        discs.add(&path);
+                                    }
+                                });
                             }
                         }}
                         @drop_hover={move |over: bool| discs.drop_over.set(over)}

@@ -1681,7 +1681,35 @@ impl Machine {
                 }
             }
         }
+        // The portal Flatpak reaches a file outside the bundle through a
+        // grant (`grants::reach`): a machine made outside it names the
+        // host path, which a folder granted since holds
+        if crate::grants::portal() {
+            for file in machine.files() {
+                *file = crate::grants::reach(file);
+            }
+        }
         Ok(machine)
+    }
+
+    /// Every file or folder the bundle names (not the host drive, a
+    /// device): its own files, the discs, floppy, shader, music data and
+    /// shared folder.
+    fn files(&mut self) -> impl Iterator<Item = &mut PathBuf> {
+        [
+            Some(&mut self.disk),
+            self.efi_vars.as_mut(),
+            self.tpm_state.as_mut(),
+            self.disc.as_mut(),
+            self.floppy.as_mut(),
+            self.shader.as_mut(),
+            self.soundfont.as_mut(),
+            self.mt32_roms.as_mut(),
+            self.shared_folder.as_mut(),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(self.discs.iter_mut())
     }
 
     /// The files a bundle names relative to its own folder (`load`,

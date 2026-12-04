@@ -141,8 +141,14 @@ in-guest shelf on a real XP.
   failing with either ISO because of the images (XP's MAPMEM service
   does not start; Win98's already has the drivers, so the first `/ALL`
   stages them). Open: the driver binaries the SDK's toolchains built
-  (mingw 15.2, our Open Watcom) running a game in a guest, not only
-  installed. Windows live control (AF_UNIX) is
+  (mingw 16.2 since GNOME 51, our Open Watcom) running a game in a
+  guest, not only installed. The sandbox (2026-12-04, user): no
+  `--filesystem`, the user's files through the document portal with
+  the macOS sandbox's grants model (`grants::portal`, `reach`,
+  `ask_after_drop`; QEMU patch 108 for the portal's refused locks), and
+  `kvm`, `dri`, `input` for devices, the host drive the user's to grant.
+  Open: a picked `.cue` and its folder grant, and a drop, through the
+  real portal dialog on a desktop. Windows live control (AF_UNIX) is
   M11's item. Every packager has run with the mitsuami launcher, the
   Linux one last, on 2026-10-16 (track M19).
 - **Clone cannot be cancelled once copying.** `std::fs::copy` keeps the

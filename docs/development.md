@@ -761,12 +761,39 @@ they agree. `packaging/flatpak/flathub.json` limits Flathub's build to
 x86_64: the Wine add-on's pair is x86_64 code, and no Linux on Arm has
 run the app. The add-on's own Flathub repository needs the same file.
 
-**A file picked in the sandbox is kept by its real path.** The portal's
-dialog returns a document-portal path, which QEMU cannot lock and which
-hides a disc image's companion files; the launcher turns it back into
-the host path the portal records on the file (doc 07, `browse::picked`)
-and heals a shelf written before this on load. `launcherx --picked
-<path>` prints what is kept.
+**The app reaches your files only through the document portal**
+(user, 2026-12-04): no `--filesystem`, and the devices are `kvm`,
+`dri` and `input` (the host's CD/DVD drive is the user's to grant,
+`flatpak override --user --device=all`, and the form's drive note says
+so). It is the macOS App Store build's model (`launcher_core::grants`):
+
+- What the portal's dialog hands over is a document under
+  `$XDG_RUNTIME_DIR/doc/<id>/`, which the portal keeps across runs; a
+  folder's document holds everything in it. The launcher keeps the
+  document (`browse::picked`), not the host path it stands for.
+- A file that reads others beside it (a `.cue`'s tracks, a CloneCD or
+  Alcohol image's data, a game installer's slices, a qcow2's backing
+  disk) makes the launcher ask for their folder at once
+  (`grants::ask_after_pick`, as on macOS; a companion missing beside a
+  document counts as refused).
+- A file dropped on the window comes through the portal's file
+  transfer, whose grant ends with the session, so the launcher asks
+  for its folder too (`grants::ask_after_drop`), unless a folder
+  granted already holds it.
+- A machine and the shelf open every file through the widest grant
+  that holds it (`grants::reach`, in `Machine::load` and
+  `disc_library::qemu_medium`): a disc picked alone moves under its
+  folder once that is granted, and a machine made outside the Flatpak,
+  whose bundle names host paths, starts once their folder is granted.
+- QEMU opens a portal document unlocked (patch 108: the portal's
+  filesystem answers the lock test with EIO).
+- The player's screenshots go to the machines folder, as in the macOS
+  sandbox, rather than ask for Pictures.
+
+A qcow2 whose backing file is named by an absolute host path cannot be
+opened (QEMU reads that path from the image). `launcherx --picked
+<path>` prints what a pick is kept as, `--reach <path>` what a path is
+opened by and whether the process is the portal Flatpak.
 
 **Host shortcuts stay the host's on sway** and other wlroots
 compositors, a documented limitation (user decision, 2026-09-23): the
