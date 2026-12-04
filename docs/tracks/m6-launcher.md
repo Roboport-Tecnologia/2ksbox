@@ -147,8 +147,12 @@ in-guest shelf on a real XP.
   the macOS sandbox's grants model (`grants::portal`, `reach`,
   `ask_after_drop`; QEMU patch 108 for the portal's refused locks), and
   `kvm`, `dri`, `input` for devices, the host drive the user's to grant.
-  Open: a picked `.cue` and its folder grant, and a drop, through the
-  real portal dialog on a desktop. Windows live control (AF_UNIX) is
+  Checked in the sandbox (2026-12-04) with a folder granted over the
+  portal's D-Bus API as its dialog grants one: a `.cue` exported alone
+  gets the tracks question, and once its folder is granted `reach`
+  puts both the single document and the plain host path under the
+  folder's document, the question gone. Open: the same through the
+  real dialog on a desktop, and a drop. Windows live control (AF_UNIX) is
   M11's item. Every packager has run with the mitsuami launcher, the
   Linux one last, on 2026-10-16 (track M19).
 - **Clone cannot be cancelled once copying.** `std::fs::copy` keeps the

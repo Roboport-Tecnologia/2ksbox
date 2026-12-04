@@ -166,18 +166,20 @@ smoke() {
   # portal's dialog arrives as a document under $XDG_RUNTIME_DIR/doc; the
   # launcher must know it is that Flatpak, keep the document as it is,
   # and QEMU must open it, which its filesystem's refused lock test broke
-  # until patch 108. A disk image made in the app's own directory (the
-  # same path on both sides), exported the way the dialog would.
+  # until patch 108. A disk image made by the sandbox's qemu-img in the
+  # app's own directory, then moved where the app cannot reach it (the
+  # build directory: a file the app could open is kept by its own path),
+  # and exported the way the dialog would.
   echo "==> the portal: a disk image picked through the document portal"
-  local own="$HOME/.var/app/$APPID" img doc kept qimg="/app/libexec/2ksbox/qemu-img"
-  img="$own/portal-check.qcow2"
-  mkdir -p "$own"; rm -f "$img"
+  local own="$HOME/.var/app/$APPID" made img doc kept qimg="/app/libexec/2ksbox/qemu-img"
+  made="$own/portal-check.qcow2" img="$BUILD_DIR/portal-check.qcow2"
+  mkdir -p "$own"; rm -f "$made" "$img"
   case "$(flatpak run --user --command=2ksbox "$APPID//$BRANCH" --reach / 2>/dev/null | tail -1)" in
     "portal true") echo "portal         the app reaches files through the document portal only" ;;
     *) echo "package-flatpak.sh: the app does not see itself as the portal Flatpak (grants::portal)" >&2; fail=1 ;;
   esac
-  if flatpak run --user --command="$qimg" "$APPID//$BRANCH" create -q -f qcow2 "$img" 16M 2>/dev/null \
-     && doc=$(flatpak document-export --app="$APPID" -r -w "$img" 2>/dev/null) && [ -n "$doc" ]; then
+  if flatpak run --user --command="$qimg" "$APPID//$BRANCH" create -q -f qcow2 "$made" 16M 2>/dev/null \
+     && mv "$made" "$img" && doc=$(flatpak document-export --app="$APPID" -r -w "$img" 2>/dev/null) && [ -n "$doc" ]; then
     kept=$(flatpak run --user --command=2ksbox "$APPID//$BRANCH" --picked "$doc" 2>/dev/null || true)
     echo "picked         $doc -> $kept"
     [ "$kept" = "$doc" ] || {
