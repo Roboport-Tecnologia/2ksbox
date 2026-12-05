@@ -27,7 +27,7 @@ cargo build --no-default-features --features kde # Kirigami
 ```
 
 mitsuami comes from crates.io, its release pinned exact
-(`version = "=2.5.1"` in `Cargo.toml`; ADR-023's 2026-10-16
+(`version = "=2.5.2"` in `Cargo.toml`; ADR-023's 2026-10-16
 amendment, before that a git `rev`). To work on both
 repositories at once, override it in an uncommitted
 `launcher-mitsuami/.cargo/config.toml`:
@@ -42,7 +42,7 @@ committing here (the launcher and the player together). A dependency
 change, a new mitsuami version included, means regenerating
 `packaging/flatpak/cargo-sources.json`
 with `scripts/gen-flatpak-cargo-sources.sh` (it runs on macOS too).
-The pin is mitsuami 2.5.1 from crates.io since 2026-11-24 (below; 2.5.0 from 2026-11-20, 1.3.6 from 2026-10-20): 1.0.0 (`0e21f20`, pinned
+The pin is mitsuami 2.5.2 from crates.io since 2026-12-05 (below; 2.5.1 from 2026-11-24, 2.5.0 from 2026-11-20, 1.3.6 from 2026-10-20): 1.0.0 (`0e21f20`, pinned
 2026-10-04, 53 commits past `48e4801`: 1.0.0 and three security and
 performance passes) plus three, of which one is code: an AppKit surface
 that grabs the keyboard turns the system's shortcuts off for the grab
@@ -159,7 +159,13 @@ the player (M22). What it let us stop doing by hand:
   (2.0).
 On Windows, 2.5.0 reported a new window's creation rect as its frame
 (so the player, maximized, kept the cascade's); mitsuami `4183ec2`
-fixes it, released in 2.5.1, the pin since 2026-11-24.
+fixes it, released in 2.5.1, the pin from 2026-11-24.
+2.5.2 (the pin since 2026-12-05) changes only GTK's `GpuSurface`: on
+Wayland the subsurface is placed in the frame clock's `layout`, before
+the paint commits the window surface, as well as after it. Placed only
+after, a move waited for a later commit, so a frame that damaged
+nothing left the surface where the widget had been (M22's tiled-window
+offset, `tracks/m22-mitsuami-player.md` step 2).
 Not taken: 2.0's `Tree` for the snapshots, because it has no columns
 and the snapshots are a `Table` with Taken and VM state (user,
 2026-10-01). Clone's and the shader editor's errors are I/O failures
