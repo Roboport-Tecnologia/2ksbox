@@ -165,7 +165,7 @@ Wayland the subsurface is placed in the frame clock's `layout`, before
 the paint commits the window surface, as well as after it. Placed only
 after, a move waited for a later commit, so a frame that damaged
 nothing left the surface where the widget had been (M22's tiled-window
-offset, `tracks/m22-mitsuami-player.md` step 2).
+offset, `tracks/m22-mitsuami-player.md` step 2; fixed, user).
 Not taken: 2.0's `Tree` for the snapshots, because it has no columns
 and the snapshots are a `Table` with Taken and VM state (user,
 2026-10-01). Clone's and the shader editor's errors are I/O failures

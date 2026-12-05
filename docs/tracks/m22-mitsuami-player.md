@@ -158,17 +158,16 @@ embed library, into a target dir of its own:
    raw motion on a PS/2 guest, the tablet with the guest's cursor image,
    the menus, the close alert, Ctrl+Alt+K, full screen; then
    publish→presented against the winit player (the spike's numbers below
-   are the bar). **A mitsuami bug to fix there first:** on sway with the
+   are the bar). **A mitsuami bug, fixed in 2.5.2 (user, 2026-12-05):** on sway with the
    window *tiled*, the surface sits 5 px right of and below its area
    (the picture's centre 5 px off, a strip of window background at the
    top and left); floating, it lands exactly. GTK's surface transform in
    the tiled state, `mitsuami-gtk/src/surface.rs::place`. mitsuami 2.5.2
    (the pin since 2026-12-05) places the surface before the frame's
-   paint, so its move commits with the frame that moved the widget;
-   not run on sway yet.
+   paint, so its move commits with the frame that moved the widget.
 3. **X11, and Kirigami.** mitsuami's X11 child window: not run yet.
    **Kirigami (2026-10-01):** the KDE build runs the picture where the
-   GTK one does (and without GTK's tiled offset). Its menus were
+   GTK one does (and without GTK's tiled offset, before 2.5.2 fixed it). Its menus were
    Kirigami's menu button, a menu drawn in the window, so under the
    surface (the user's report). Opening that menu as a window of its own
    (mitsuami ac5dac9) worked about half the time: Kirigami makes the
