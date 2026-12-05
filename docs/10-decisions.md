@@ -18,7 +18,7 @@ The roadmap is doc 08.
 | 008 | A real guest display driver, staged after the DLL device | accepted |
 | 009 | The launcher and `shader-chain` are GPL-2.0-or-later | accepted, with an addendum |
 | 010 | The player ships despite the GPLv2 / Apache-2.0 conflict | accepted |
-| 011 | The product is 2ksbox, app ID `com._2ksbox.Launcher` | accepted, amended 2026-09-06 |
+| 011 | The product is 2ksbox, app ID `com._2ksbox.Launcher` (the Flatpak's `com._2ksbox._2ksbox`) | accepted, amended 2026-09-06, 2026-12-04 |
 | 012 | Win98 gets the XP driver over a shared core | accepted |
 | 013 | Below the Vulkan 1.3 floor, no DXVK device; no second executor | accepted, amended; points 1 and 3 **superseded by 018** |
 | 014 | One launcher library, front ends draw it | accepted; "two front ends" **ended by 017** |
@@ -365,6 +365,18 @@ neither is touched), and **never fatally** (a failed move is a warning
 and an empty library, fixed with one `mv`). The runtime directory is not
 migrated.
 
+**Amendment (2026-12-04, user): the Flatpak is `com._2ksbox._2ksbox`.**
+Flathub fixes an app's ID for good, and there the app is named for
+itself, as the macOS bundle ID `com.2ksbox.2ksbox` is, rather than for
+its launcher. Only the Flatpak changes: its manifest, its add-ons
+(`com._2ksbox._2ksbox.Wine`), and the desktop entry, icon and
+metainfo it installs, rewritten from the Linux files at build time. Its
+windows take the ID from `$FLATPAK_ID` (`paths::app_id`), so the desktop
+matches them. A Linux package, the Windows zip and `paths::APP_ID` keep
+`com._2ksbox.Launcher`, and the macOS and Microsoft Store identities
+are untouched. A Flatpak built before keeps its data under
+`~/.var/app/com._2ksbox.Launcher`; the old ID was never in a store.
+
 ## ADR-012: Win98 gets the same display driver as XP, over one shared core (2026-09-06)
 
 **Decision.** Win98/Me gets a native display driver for `d3dpt-vga`, with
@@ -615,7 +627,7 @@ under Rosetta.
 --companions` and `launcher --paths`. No package ships a Wine, the
 form's note says which to install. The Flatpak is the exception: the
 sandbox cannot run the host's Wine, and Flathub lists no second app, so
-its Wine is an add-on extension of the app, `com._2ksbox.Launcher.Wine`
+its Wine is an add-on extension of the app, `com._2ksbox._2ksbox.Wine`
 (user decision, 2026-09-23; M15 step 7). `-global d3dpt-vga.exec=wine` is the A/B on a host
 with both back ends, and `no-exec=on` still means no executor at all.
 
@@ -860,7 +872,8 @@ Broadway display, AppKit and WinUI on the desktop for a moment).
 machines. Since an add-on runs on the app's GNOME runtime, it carries
 the Qt and KDE Frameworks the Kirigami launcher needs, built from source,
 and the app's `2ksbox` starts it only in a Plasma session (user: the GTK
-launcher everywhere else). `docs/development.md` "Flatpak".
+launcher everywhere else). `docs/development.md` "Flatpak". **Removed
+on 2026-12-04 (user)**: the Flatpak ships the GTK launcher only.
 
 **Amendment (2026-10-16, user).** mitsuami comes from crates.io, its
 official release pinned exact (`mitsuami = "=2.5.2"` since 2026-12-05, 2.5.1 from 2026-11-24, 2.5.0 from 2026-11-20, 1.3.6 from 2026-10-20), not a git
@@ -1137,6 +1150,17 @@ whoever packages it.
 binary on GitHub, not in the stores, so no store sandbox stands between it
 and a drive; a store build of 2ksbox may then leave its live drive off
 and take the ripper's images. Parked on 2026-11-30 before a release.
+
+**Amendment (2026-11-29, user): Flathub after all.** Flathub is an app
+store, which the decision already allows ("and others that accept
+it"), so the project submits the Flatpak there: the app and the Wine
+add-on, not the KDE add-on for now. Flathub builds from declared
+sources, so the manifest builds everything from a commit of this
+repository and pinned sources, nothing made on a developer's host
+(track M6, `docs/development.md` "Flatpak"). What only builds on
+Windows (the WDDM driver, our viogpudo) comes in as the PC's builds
+published on the `windows-drivers` release, and virtio-win as Red Hat's
+ISO.
 
 ## ADR-029: Direct3D 10 and 11 through a user-mode driver of our own on the WDDM driver (2026-10-16)
 

@@ -31,7 +31,9 @@
 # its old name). A build fetched for older sources is removed first, so an
 # ISO never carries one; files put there by hand (no .key beside them) are
 # left alone. WINDOWS_DRIVERS_REPO=owner/name reads and writes another
-# repository's release. docs/build-windows.md "Prebuilt drivers".
+# repository's release. WINDOWS_DRIVERS_FROM=<dir> takes <driver>-<key>.tar.gz
+# from that directory before asking the network (the Flatpak's offline
+# build declares them as sources). docs/build-windows.md "Prebuilt drivers".
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -112,7 +114,10 @@ fetch_one() {
     echo "    WINDOWS_DRIVERS_PREBUILT=0: $NAME not fetched" >&2; return 1
   fi
   tmp=$(mktemp -d)
-  for tag in "$TAG" $OLD_TAG; do
+  if [ -n "${WINDOWS_DRIVERS_FROM:-}" ] && [ -f "$WINDOWS_DRIVERS_FROM/$d-$k.tar.gz" ]; then
+    cp "$WINDOWS_DRIVERS_FROM/$d-$k.tar.gz" "$tmp/d.tar.gz" && got=1
+  fi
+  [ -n "$got" ] || for tag in "$TAG" $OLD_TAG; do
     url="https://github.com/$REPO/releases/download/$tag/$d-$k.tar.gz"
     if curl -fsSL --connect-timeout 10 -o "$tmp/d.tar.gz" "$url"; then got=1; break; fi
   done
@@ -183,5 +188,5 @@ case "$cmd" in
         --notes "Drivers that build only on Windows (the Windows 7 WDDM driver, our viogpudo), for Linux and macOS checkouts: one asset per driver and source hash (scripts/windows-drivers.sh). Not a release."
     fi
     for d in "${ds[@]}"; do setup "$d"; publish_one "$d"; done ;;
-  *) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

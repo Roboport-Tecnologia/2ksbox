@@ -50,7 +50,8 @@ on the Mac's own hypervisor.
 
 - A 64-bit x86 PC with GTK 4.10 or newer.
 - KVM, for Windows XP, 7 and 11 at close to full speed. It is optional.
-  Windows 98 is always emulated, on purpose.
+  Windows 98 is always emulated, on purpose. The Flatpak needs KVM
+  allowed first: see [The Flatpak](#the-flatpak).
 - A graphics card with Vulkan 1.3 for the fastest Direct3D. Without it,
   Direct3D runs through Wine if Wine is installed. Without Wine either,
   the machine has no Direct3D, but OpenGL games and the Voodoo 2 still
@@ -58,6 +59,32 @@ on the Mac's own hypervisor.
 
 </TabItem>
 </Tabs>
+
+## The Flatpak
+
+The Flatpak runs in a sandbox and asks for as little as it can. Three
+things work differently from a build of your own:
+
+- **Your files.** 2ksbox opens only the files and folders you pick in
+  its dialogs or drop on its window, and keeps them open after a
+  restart. When a disc needs files beside it, such as a `.cue`'s
+  tracks, 2ksbox asks for their folder right after: click **Open**. It
+  asks the same for a disc you drop. Machines inside the machines
+  folder you chose need nothing more.
+- **Hardware virtualization and your CD or DVD drive.** The Flatpak
+  can't reach either until you allow it, so every machine is emulated
+  and **Real CD/DVD drive** is greyed out. The new-machine form says so
+  in warning colour. To allow both, turn on **All devices** for 2ksbox in Flatseal, or
+  run this, then start 2ksbox again:
+
+  ```sh
+  flatpak override --user --device=all com._2ksbox._2ksbox
+  ```
+- **Screenshots** go to your machines folder rather than Pictures.
+
+Direct3D on a graphics card without Vulkan 1.3 needs the add-on
+**Direct3D through Wine**, from the same store as 2ksbox. The
+new-machine form names it when your card needs it.
 
 ## What else you need
 

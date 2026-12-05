@@ -24,6 +24,17 @@
 //! Outside the sandbox nothing here does anything: `keep` returns at
 //! once, and an unsandboxed process can open any file anyway.
 //! `launcher --grants` lists and resolves the kept ones (`cli`).
+//!
+//! **The Flatpak has the same model through the XDG document portal**
+//! (`portal`): with no `--filesystem` beyond its own, a file the portal's
+//! dialog hands it is a path under `$XDG_RUNTIME_DIR/doc/<id>/`, kept by
+//! the portal across runs, so nothing here stores bookmarks for it. What
+//! differs from macOS is that the granted path is not the file's own:
+//! `reach` turns a host path, or a single file's document, into the path
+//! under the widest grant that holds it (a folder picked after a `.cue`
+//! holds its tracks), and the machine and the shelf are read through it.
+//! The companion questions are the macOS ones (`ask_after_pick`), a
+//! companion missing beside a document counting as refused.
 
 use std::path::{Path, PathBuf};
 
@@ -36,6 +47,85 @@ pub fn dir() -> Option<PathBuf> {
 /// every sandboxed process, the inheriting children included.
 pub fn sandboxed() -> bool {
     cfg!(target_os = "macos") && std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some()
+}
+
+/// Whether this process is a Flatpak that reaches the user's files only
+/// through the document portal: its `/.flatpak-info` grants no `host`
+/// filesystem (the manifest asks for none since 2026-12-04).
+pub fn portal() -> bool {
+    static PORTAL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PORTAL.get_or_init(|| {
+        let Ok(info) = std::fs::read_to_string("/.flatpak-info") else { return false };
+        let host = info.lines().filter_map(|l| l.strip_prefix("filesystems=")).any(|v| {
+            v.split(';').any(|f| matches!(f, "host" | "host:rw" | "host:create"))
+        });
+        !host
+    })
+}
+
+/// The devices the Flatpak's sandbox grants this process (`/.flatpak-info`'s
+/// `devices=`: the manifest's and the user's overrides together), or
+/// `None` outside a Flatpak.
+pub fn flatpak_devices() -> Option<Vec<String>> {
+    let info = std::fs::read_to_string("/.flatpak-info").ok()?;
+    let devices = info.lines().filter_map(|l| l.strip_prefix("devices=")).flat_map(|v| v.split(';')).filter(|d| !d.is_empty());
+    Some(devices.map(str::to_owned).collect())
+}
+
+/// Whether the Flatpak's sandbox keeps device `kind` (`kvm`, or any other
+/// device for `all`) from this process: granted by neither `all` nor its
+/// own name. False outside a Flatpak.
+pub fn device_closed(kind: &str) -> bool {
+    flatpak_devices().is_some_and(|d| !d.iter().any(|g| g == "all" || g == kind))
+}
+
+/// Whether picked files and folders are all this process may open (the
+/// macOS App Sandbox, or the Flatpak through the portal), so a pick's
+/// companions need asking for.
+pub fn grant_only() -> bool {
+    sandboxed() || portal()
+}
+
+/// The portal's grants this process can see: each document's path under
+/// `$XDG_RUNTIME_DIR/doc` with the host path it stands for (the
+/// `user.document-portal.host-path` attribute). A folder's document holds
+/// everything under it.
+fn documents() -> Vec<(PathBuf, PathBuf)> {
+    let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else { return Vec::new() };
+    let Ok(ids) = std::fs::read_dir(Path::new(&runtime).join("doc")) else { return Vec::new() };
+    let mut out = Vec::new();
+    for id in ids.flatten() {
+        if id.file_name() == "by-app" {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(id.path()) else { continue };
+        for entry in entries.flatten() {
+            if let Some(host) = crate::browse::host_path_of_portal_document(&entry.path()) {
+                out.push((host, entry.path()));
+            }
+        }
+    }
+    out
+}
+
+/// The path to open `path` by: in the portal Flatpak, the one under the
+/// widest grant holding it (a host path, or a single file's document, put
+/// under a folder granted since), else `path` as it is. Outside the
+/// portal Flatpak always `path`.
+pub fn reach(path: &Path) -> PathBuf {
+    if !portal() {
+        return path.to_path_buf();
+    }
+    let host = crate::browse::host_path_of_portal_document(path).unwrap_or_else(|| path.to_path_buf());
+    documents()
+        .into_iter()
+        .filter(|(h, _)| host.starts_with(h))
+        .min_by_key(|(h, _)| h.components().count())
+        .map(|(h, doc)| match host.strip_prefix(&h) {
+            Ok(rest) if !rest.as_os_str().is_empty() => doc.join(rest),
+            _ => doc,
+        })
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 /// A bookmark's file name: the path's FNV-1a hash, so picking the same
@@ -168,15 +258,25 @@ pub struct Ask {
 /// after a grant, since a cue sheet may name tracks in two folders; the
 /// front end stops when the user cancels or the same folder comes back.
 pub fn ask_after_pick(picked: &Path) -> Option<Ask> {
-    if sandboxed() { ask_for(picked) } else { None }
+    if grant_only() { ask_for(picked) } else { None }
 }
 
 /// `ask_after_pick` without the sandbox test (`cli`'s `--grant-ask`).
 /// Only a refusal asks: a file that is not there is libdisc's or QEMU's
 /// error to give, and no folder grant would fix it.
+///
+/// In the portal Flatpak the pick is first put under any folder granted
+/// since (`reach`), and a companion missing beside a document is refused:
+/// the portal exported the one file, so its folder there has nothing
+/// else. The folder asked for is then the document's own, which the
+/// portal's dialog opens at the file's real folder.
 pub fn ask_for(picked: &Path) -> Option<Ask> {
+    let picked = &reach(picked);
+    let in_doc = in_document(picked);
     let refused = companions(picked).into_iter().find(|c| {
-        std::fs::File::open(c).is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
+        std::fs::File::open(c).is_err_and(|e| {
+            e.kind() == std::io::ErrorKind::PermissionDenied || (in_doc && e.kind() == std::io::ErrorKind::NotFound)
+        })
     })?;
     let folder = refused.parent()?.to_path_buf();
     let name = picked.file_name()?.to_string_lossy().into_owned();
@@ -186,6 +286,34 @@ pub fn ask_for(picked: &Path) -> Option<Ask> {
         _ => "the disk it is based on",
     };
     Some(Ask { folder, message: format!("{name} needs {what}. Click Open to let 2ksbox read this folder.") })
+}
+
+/// What to ask for after a file or folder was dropped on the launcher, in
+/// the portal Flatpak only. A drop reaches the app through the portal's
+/// file transfer, whose grant ends with the session (unlike a dialog's),
+/// so the disc would be gone from the shelf after the user logs out: ask
+/// for its folder (a dropped folder itself), which is kept. Nothing when
+/// a folder granted already holds it (`reach` puts it under another
+/// document).
+pub fn ask_after_drop(dropped: &Path) -> Option<Ask> {
+    if !portal() || !in_document(dropped) || doc_id(&reach(dropped)) != doc_id(dropped) {
+        return None;
+    }
+    let folder = if dropped.is_dir() { dropped.to_path_buf() } else { dropped.parent()?.to_path_buf() };
+    let name = dropped.file_name()?.to_string_lossy().into_owned();
+    Some(Ask { folder, message: format!("To keep {name} after you log out, click Open to let 2ksbox read this folder.") })
+}
+
+/// The document a path under the portal's mount is in (`<id>` in
+/// `$XDG_RUNTIME_DIR/doc/<id>/...`).
+fn doc_id(path: &Path) -> Option<std::ffi::OsString> {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
+    path.strip_prefix(Path::new(&runtime).join("doc")).ok()?.components().next().map(|c| c.as_os_str().to_owned())
+}
+
+/// Whether `path` is under the document portal's mount.
+fn in_document(path: &Path) -> bool {
+    std::env::var_os("XDG_RUNTIME_DIR").is_some_and(|r| path.starts_with(Path::new(&r).join("doc")))
 }
 
 /// One kept bookmark, resolved (`restore`).

@@ -14,7 +14,8 @@
 # submodule's patched tree does not count), level with origin/main, no
 # tag of that version yet, and the version agreed on by the two
 # mitsuami workspaces, the Windows manifest, the Linux metainfo's newest
-# release and the manual's release notes.
+# release and the manual's release notes, and the metainfo's release
+# notes the manual's (scripts/metainfo-notes.py write).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -72,12 +73,20 @@ else
   bad "manual/src/content/docs/release-notes.mdx has no '## $VERSION'"
 fi
 
+if python3 scripts/metainfo-notes.py check 2>/dev/null; then
+  ok "the metainfo's release notes are the manual's"
+else
+  bad "the metainfo's release notes are not the manual's: scripts/metainfo-notes.py write"
+fi
+
 if [ "$fail" != 0 ]; then
   echo "release.sh: not ready to release $VERSION" >&2
   exit 1
 fi
 [ "$MODE" = check ] && { echo "==> ready; 'scripts/release.sh tag' tags $(git rev-parse --short HEAD) as $TAG"; exit 0; }
 
+# signed, always (user): the tag is what Flathub's manifest and every
+# store build point at
 git tag -s "$TAG" -m "2ksbox $VERSION"
 git push -q origin "$TAG"
 echo "==> tagged $(git rev-parse --short HEAD) as $TAG and pushed it"

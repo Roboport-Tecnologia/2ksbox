@@ -421,7 +421,7 @@ The fields, and why each is what it is:
     host", slower than a Vulkan GPU;
   - neither: a plain note naming the Wine to install (inside the
     Flatpak's sandbox, where the host's Wine is out of reach, the app's
-    own add-on `com._2ksbox.Launcher.Wine`, M15 step 7); that guest has
+    own add-on `com._2ksbox._2ksbox.Wine`, M15 step 7); that guest has
     no Direct3D pass-through.
 
   While our adapter is picked on a host with no executor, the note adds
@@ -980,7 +980,7 @@ so what each package carries for it is the platform's to supply:
 | package | what the launcher needs there |
 |---|---|
 | Linux tree and tarball (`scripts/package-linux.sh`; for a packager, not published, ADR-028) | the host's GTK 4, not carried; `install.sh` names the distribution's package when it is missing |
-| Flatpak (`packaging/flatpak/`) | the runtime: `org.gnome.Platform` 49, which ships GTK 4 (user decision, 2026-10-02) |
+| Flatpak (`packaging/flatpak/`) | the runtime: `org.gnome.Platform` 51 (49 until 2026-11-30), which ships GTK 4 (user decision, 2026-10-02) |
 | macOS (`scripts/package-macos.sh`) | nothing: AppKit is the system's |
 | Windows (`scripts/package-windows.sh`, and its MSIX through `package-msix.sh`) | the Windows App Runtime 2.4+ (WinUI 3); the launcher is MSVC like the whole package, with the static C runtime, and the MSIX declares the App Runtime as a `PackageDependency` |
 
@@ -1057,7 +1057,9 @@ On macOS the `.app`'s `Contents` is the prefix, with `MacOS/` doing
 window carries the same identity through mitsuami's `App::id`, `name`
 and `icon` in `launcher-mitsuami/src/main.rs` (`paths::APP_ID`, "2ksbox"
 and the 256 px PNG), so under Wayland its `app_id` is
-`com._2ksbox.Launcher`.
+`com._2ksbox.Launcher`; in the Flatpak it is the Flatpak's ID,
+`com._2ksbox._2ksbox` (`paths::app_id` reads `$FLATPAK_ID`), under
+which its manifest installs the desktop entry, icon and metainfo.
 
 **The icon is one master and one generator.** `packaging/icon/
 2ksbox.png` and the Icon Composer document's monitor layer,
@@ -1107,13 +1109,17 @@ screenshots) needs somewhere to host them.
   `scripts/package-flatpak.sh`) is the Linux store target, for Flathub
   (ADR-028: the AppImage was dropped), for distribution rather
   than sandboxing: no distro `qemu` can replace our patch queue, and
-  Flathub is where a stranger finds a Linux app. The sandbox is mostly
-  nominal (`/dev/kvm`, the GPU, the network, and `--filesystem=host`,
-  because bundles store absolute paths to discs and disks). Its runtime
-  is `org.gnome.Platform` 49, for GTK 4 (user decision, 2026-10-02; it
+  Flathub is where a stranger finds a Linux app. Its sandbox is the
+  macOS App Store build's model (`grants`): the GPU, gamepads and the
+  network (KVM and the CD/DVD drive the user's to grant), and the
+  user's files only through the
+  document portal, each pick kept by the portal, its companions' folder
+  asked for, a machine's files opened through the grant that holds them
+  (`docs/development.md` "Flatpak"). Its runtime
+  is `org.gnome.Platform` 51, for GTK 4 (user decision, 2026-10-02; it
   was `org.kde.Platform` while the launcher was Qt). It builds from
-  source (host binaries need a newer
-  glibc than the runtime's), offline, through `package-linux.sh --prefix
+  declared sources only, as Flathub does (`docs/development.md`
+  "Flatpak"), offline, through `package-linux.sh --prefix
   /app`, with QEMU's GLib, libslirp and libtpms from `build-deps.sh`'s
   declared tarballs and a build-only `distlib`. Wine and the KDE
   launcher are add-ons (`docs/development.md` "Flatpak"). Its crates, mitsuami

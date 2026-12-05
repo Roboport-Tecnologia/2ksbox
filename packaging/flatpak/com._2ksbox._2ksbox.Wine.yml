@@ -23,16 +23,20 @@
 # The launcher and the player find `bin/wine` by that fixed path
 # (`launcher-core/src/host_gpu.rs`, `player-core/src/companions.rs`); QEMU's
 # remote library looks beside itself for the pair, as in the tarball.
-id: com._2ksbox.Launcher.Wine
+id: com._2ksbox._2ksbox.Wine
 branch: stable
-runtime: com._2ksbox.Launcher
+runtime: com._2ksbox._2ksbox
 runtime-version: stable
-sdk: org.gnome.Sdk//49
+sdk: org.gnome.Sdk//51
 build-extension: true
 separate-locales: false
-appstream-compose: false
+# Its metainfo composed into the store data (the default), which is how
+# GNOME Software and KDE Discover list it under the app's Add-ons: an
+# `addon` component that `extends` the app. Off until 2026-12-05, when
+# the store showed no add-on at all.
+appstream-compose: true
 sdk-extensions:
-  # The freedesktop 25.08 extension, which org.gnome.Sdk 49 accepts the
+  # The freedesktop 26.08 extension, which org.gnome.Sdk 51 accepts the
   # way it accepts rust-stable: Wine's DLLs are PE files since Wine 8,
   # and the executor's pair is mingw's too.
   - org.freedesktop.Sdk.Extension.mingw-w64
@@ -100,25 +104,22 @@ modules:
         sha256: c07a6857933c1fc60dff5448d79f39c92481c1e9db5aa628db9d0358446e0701
 
   # The executor's Windows build and the program that runs it under Wine,
-  # from this tree's sources with the script a developer runs
-  # (`scripts/build-d3dpt-exec.sh --wine`, mingw). Only what the script
-  # reads is copied in: `d3dpt/`, DXVK's Vulkan headers (the scanout ring
-  # includes them) and the script, at the paths it expects.
+  # from this repository's sources with the script a developer runs
+  # (`scripts/build-d3dpt-exec.sh --wine`, mingw), at the commit
+  # scripts/package-flatpak.sh pins (as in the app's manifest), and DXVK
+  # at its gitlink for its Vulkan headers (the scanout ring includes them).
   - name: d3dpt-exec-wine
     buildsystem: simple
     build-commands:
       - scripts/build-d3dpt-exec.sh --wine
       - install -Dm755 build/d3dpt/wine/d3dpt_exec.dll build/d3dpt/wine/d3dpt-exec-host.exe -t ${FLATPAK_DEST}
-      - install -Dm644 com._2ksbox.Launcher.Wine.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
+      - install -Dm644 packaging/flatpak/com._2ksbox._2ksbox.Wine.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
     sources:
-      - type: dir
-        path: ../../d3dpt
-        dest: d3dpt
-      - type: dir
-        path: ../../third_party/dxvk/include/vulkan/include
-        dest: third_party/dxvk/include/vulkan/include
-      - type: file
-        path: ../../scripts/build-d3dpt-exec.sh
-        dest: scripts
-      - type: file
-        path: com._2ksbox.Launcher.Wine.metainfo.xml
+      - type: git
+        path: ../..
+        disable-submodules: true
+        # @2KSBOX-COMMIT@
+      - type: git
+        url: https://github.com/doitsujin/dxvk
+        commit: d7ac2580aa274a14a500e74edbe4ec6aae250e4a
+        dest: third_party/dxvk

@@ -78,7 +78,7 @@ fn main() {
         set_toolbar_place(ToolbarPlace::InTitleBar(ToolbarAlign::End));
     }
     App::new()
-        .id(launcher_core::paths::APP_ID)
+        .id(launcher_core::paths::app_id())
         .name("2ksbox")
         .icon(AppIcon::bytes(icon.as_slice()))
         // The machine list and its details, with room for a long path; 50

@@ -121,10 +121,40 @@ in-guest shelf on a real XP.
   drive and the shared shelf (2026-10-19, under Machine since
   2026-10-20) and View > Shader (2026-10-19). Left: a snapshot from the
   player; snapshots are the launcher's only.
-- **Packaging.** Flathub, the AppImage and a Windows installer beside
-  the zip are dropped (ADR-028, 2026-10-06: the project publishes
-  binaries only through app stores; the packagers stay for the stores
-  and for anyone packaging it). Windows live control (AF_UNIX) is
+- **Packaging.** The AppImage and a Windows installer beside the zip
+  are dropped (ADR-028, 2026-10-06: the project publishes binaries only
+  through app stores; the packagers stay for the stores and for anyone
+  packaging it). **Flathub is a store, and back** (ADR-028's amendment,
+  user 2026-11-29), on `track/m6-flathub`, in three steps: the build
+  from declared sources only (`docs/development.md` "Flatpak": HEAD
+  from git, the patch queues, EDK2, the guest-tools ISO and the drivers
+  disc built in the SDK; the pins checked by `package-flatpak.sh`), then
+  the metainfo (screenshots, branding, release notes), `flathub.json`
+  (x86_64 only: the Wine add-on's pair is x86_64 PE) and GNOME 51, then
+  a signed tag and the Flathub repository's manifest (a `url` + `tag` +
+  `commit` source where ours has `path`). The app and the Wine add-on;
+  the KDE add-on stays out for now (user). Step 1 builds and passes
+  `package-flatpak.sh`'s checks (2026-11-30, app and Wine add-on from
+  git), and `tools/setup-guest-test.sh` with the Flatpak's ISO
+  (`ISO=`) matches the host-built ISO's on both families: XP
+  (`basexp-br`) 15 of 17, Win98 (`base98-br`) 34 of 39, the same checks
+  failing with either ISO because of the images (XP's MAPMEM service
+  does not start; Win98's already has the drivers, so the first `/ALL`
+  stages them). Open: the driver binaries the SDK's toolchains built
+  (mingw 16.2 since GNOME 51, our Open Watcom) running a game in a
+  guest, not only installed. The sandbox (2026-12-04, user): no
+  `--filesystem`, the user's files through the document portal with
+  the macOS sandbox's grants model (`grants::portal`, `reach`,
+  `ask_after_drop`; QEMU patch 108 for the portal's refused locks), and
+  `dri` and `input` for devices, KVM (2026-12-05: GNOME Software's
+  "system devices" warning) and the host drive the user's to grant
+  with one `--device=all` override, which the form's notes name.
+  Checked in the sandbox (2026-12-04) with a folder granted over the
+  portal's D-Bus API as its dialog grants one: a `.cue` exported alone
+  gets the tracks question, and once its folder is granted `reach`
+  puts both the single document and the plain host path under the
+  folder's document, the question gone. Open: the same through the
+  real dialog on a desktop, and a drop. Windows live control (AF_UNIX) is
   M11's item. Every packager has run with the mitsuami launcher, the
   Linux one last, on 2026-10-16 (track M19).
 - **Clone cannot be cancelled once copying.** `std::fs::copy` keeps the

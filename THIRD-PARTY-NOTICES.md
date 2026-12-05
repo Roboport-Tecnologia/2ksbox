@@ -222,14 +222,12 @@ carry their own per-file licences. A Linux or Windows package built with
 (`shaders\` on Windows), each file with its own licence header. The Mac
 apps and the packages built without that option do not carry them.
 
-## The Flatpak's add-ons
+## The Flatpak's add-on
 
-The Flatpak's two add-ons are built from other projects' release
-sources, declared with checksums in their manifests: Qt 6 and KDE
-Frameworks for the Kirigami launcher
-(`packaging/flatpak/com._2ksbox.Launcher.KDE.yml`, LGPL-3.0 and
-LGPL-2.1 for the most part), and **Wine** for the Direct3D executor
-below the Vulkan floor (`com._2ksbox.Launcher.Wine.yml`,
+The Flatpak's add-on is built from another project's release sources,
+declared with checksums in its manifest: **Wine** for the Direct3D
+executor below the Vulkan floor
+(`packaging/flatpak/com._2ksbox._2ksbox.Wine.yml`,
 **LGPL-2.1-or-later**). Each module's licence files are its own source's.
 
 ## Rust crates

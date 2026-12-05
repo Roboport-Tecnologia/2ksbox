@@ -222,13 +222,13 @@ Numbered as ADR-018, doc 07 and CLAUDE.md cite them.
    refuse), so the manifest's "the host's own Wine" never held there.
    The Wine is an **extension** of the app, which Flathub lists on the
    app's page as an add-on:
-   - `com._2ksbox.Launcher.Wine`, declared in the app manifest under
+   - `com._2ksbox._2ksbox.Wine`, declared in the app manifest under
      `add-extensions` at `lib/2ksbox/wine` (`no-autodownload`,
      `autodelete`; `version` unset, so it follows the app's branch), the
      directory the tarball uses for the PE pair. The app ships the
      directory empty, and stages the remote library itself, since the
      tarball's stager only stages it together with the pair.
-   - `packaging/flatpak/com._2ksbox.Launcher.Wine.yml`: `build-extension`
+   - `packaging/flatpak/com._2ksbox._2ksbox.Wine.yml`: `build-extension`
      with the app as its runtime (the Flathub add-on shape), on
      `org.kde.Sdk` 6.10 then (`org.gnome.Sdk` 49 since M19 moved the app
      to GNOME's runtime) plus `org.freedesktop.Sdk.Extension.mingw-w64`

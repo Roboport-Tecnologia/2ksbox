@@ -15,7 +15,7 @@
   <project_license>GPL-2.0-only AND GPL-2.0-or-later</project_license>
 
   <developer id="com._2ksbox">
-    <name>2ksbox</name>
+    <name>Roboport Tecnologia</name>
   </developer>
 
   <description>
@@ -42,6 +42,44 @@
   </provides>
 
   <url type="homepage">https://2ksbox.com</url>
+  <url type="help">https://roboport-tecnologia.github.io/2ksbox/</url>
+  <url type="bugtracker">https://github.com/Roboport-Tecnologia/2ksbox/issues</url>
+  <url type="vcs-browser">https://github.com/Roboport-Tecnologia/2ksbox</url>
+
+  <!-- The images are the manual's (manual/public/screenshots, on GitHub
+       Pages); Flathub copies them to its own servers when it builds. -->
+  <screenshots>
+    <screenshot type="default">
+      <caption>The library of machines</caption>
+      <image>https://roboport-tecnologia.github.io/2ksbox/screenshots/library.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A new machine, with defaults for its Windows</caption>
+      <image>https://roboport-tecnologia.github.io/2ksbox/screenshots/new-machine.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Windows 98 through the CRT shader</caption>
+      <image>https://roboport-tecnologia.github.io/2ksbox/screenshots/windows-98.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Windows XP</caption>
+      <image>https://roboport-tecnologia.github.io/2ksbox/screenshots/windows-xp.png</image>
+    </screenshot>
+  </screenshots>
+
+  <!-- The icon's screen, for the store's banner behind it -->
+  <branding>
+    <color type="primary" scheme_preference="light">#a8dcda</color>
+    <color type="primary" scheme_preference="dark">#0b4a4c</color>
+  </branding>
+
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </recommends>
+  <supports>
+    <control>gamepad</control>
+  </supports>
 
   <!-- Deliberately empty. This rates 2ksbox itself, which has no chat, no
        purchasing and nothing user-to-user. Whatever runs inside a guest is
@@ -49,10 +87,83 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
-    <release version="1.3.0" date="2026-12-03"/>
-    <release version="1.2.0" date="2026-11-09"/>
-    <release version="1.1.0" date="2026-10-18"/>
-    <release version="1.0.0" date="2026-10-16"/>
+    <release version="1.3.0" date="2026-12-03">
+      <description>
+        <ul>
+          <li>The host's own CD or DVD drive can be a second CD-ROM in the guest, beside the shelf's drive (the machine's Real CD/DVD drive setting). Swapping the disc reaches the running guest, and games that check their disc with SafeDisc 2 or SecuROM 4 can pass from it.</li>
+          <li>GOG games: Add &gt; Game installer… on the shelf unpacks a GOG installer on your computer and puts the game's folder on the shelf. The game's CD goes on too, with its music.</li>
+          <li>CD music stored as OGG, FLAC or MP3 in a cue sheet plays in the guest.</li>
+          <li>Machine &gt; Seamless Mouse (Ctrl+Alt+M) turns seamless mouse off and on while the machine runs.</li>
+          <li>Windows 11 on the 2ksbox adapter runs Direct3D 11 games at feature level 11_0, with multisampling. The Witcher 3 runs, and its resolutions and full screen work. Unigine Heaven runs in Direct3D 11 on a Mac.</li>
+          <li>Direct3D 9 games on Windows 11 run much faster on the 2ksbox adapter.</li>
+          <li>Windows 11's shared folder works when 2ksbox runs on Windows too.</li>
+          <li>Windows XP's clock keeps real time on Windows and Mac hosts, so game sound no longer runs ahead of the picture (3DMark 2001's demo).</li>
+          <li>A machine that doesn't start or crashes shows a notification with the reason. Clicking it selects the machine.</li>
+          <li>The launcher and the player open where you left them.</li>
+          <li>A computer with no usable graphics for the player's window says so instead of crashing.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.2.0" date="2026-11-09">
+      <description>
+        <ul>
+          <li>Windows 11 can use the 2ksbox adapter (experimental): Direct3D 9, 10 and 11 games on your graphics card, and screen sizes up to 3840x2160. It needs Windows in test mode, and the launcher asks first. On a Mac it works for Windows 11 on Arm too.</li>
+          <li>On the 2ksbox adapter, Windows 11's screen follows the window's size.</li>
+          <li>3D frames stay on your graphics card on their way to the window, so games and the Windows 11 desktop run smoother.</li>
+          <li>The player's Machine &gt; Disc menu swaps the machine's disc, and View &gt; Shader changes its CRT look while it runs. Every shader picker has Off. In the Mac App Store app the Disc menu picks from the discs on the shelf; add a disc in the launcher's Discs window.</li>
+          <li>Windows 11's own mouse pointers look sharp at every display scaling.</li>
+          <li>Games that use shadow maps draw their shadows on Windows XP, 98 and 11. Gothic has its distance fog.</li>
+          <li>Grand Theft Auto: Vice City no longer freezes on Windows 98.</li>
+          <li>On Windows, renaming a disc on the shelf works, Escape cancels the rename, and cloning a machine shows its progress.</li>
+          <li>Starting a machine that is already running says so.</li>
+          <li>Many fixes from a security and reliability review.</li>
+          <li>A screenshot of what the window shows (Ctrl+Alt+Shift+S) no longer includes the black bars around the picture.</li>
+          <li>In the Mac App Store app, screenshots go to your machines folder.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.1.0" date="2026-10-18">
+      <description>
+        <ul>
+          <li>Windows 11 on Arm starts from the Mac App Store app. It stopped at "Guest has not initialized the display yet", because macOS keeps the app's firmware files compressed.</li>
+          <li>2ksbox asks where to keep your machines the first time it starts, and <em>Help</em> &gt; Choose Machines Folder… changes it later. In the Mac App Store app this also makes Browse… open in a machine's own folder.</li>
+          <li>The Mac's folder dialog has a New Folder button.</li>
+          <li>A launcher with no machines yet opens at its full width.</li>
+          <li>In the Mac App Store app, a machine on the network no longer lags, and its name lookups work. Windows 11 was slowest while it downloaded and installed updates.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.0.0" date="2026-10-16">
+      <description>
+        <p>The first release, on the Mac App Store and the Microsoft Store.</p>
+        <p>Machines</p>
+        <ul>
+          <li>A launcher that makes Windows 98, Windows XP, Windows 7, Windows 11, DOS and other machines, each with hardware that suits it. Each machine opens in its own window.</li>
+          <li>Windows 98 and DOS are emulated, on purpose, so old games see the kind of PC they were written for. On Windows and Linux, Windows XP and 7 can run on your computer's hypervisor.</li>
+          <li>Windows 11 installs from Microsoft's own ISO with Secure Boot and a TPM 2.0, and shares the clipboard with your computer. On a Mac or a Linux computer it can share a folder too. On a Mac it is Windows 11 on Arm.</li>
+          <li>Snapshots of a machine turned off or running, kept as a tree, and clones.</li>
+        </ul>
+        <p>Games</p>
+        <ul>
+          <li>Direct3D from DirectX 1 to 9 on your graphics card, through the 2ksbox adapter's driver on Windows 98 and XP.</li>
+          <li>OpenGL games on your graphics card, through one file next to the game.</li>
+          <li>An emulated 3dfx Voodoo 2 for Glide games, with 3dfx's own driver, from Windows 98 and from DOS.</li>
+          <li>Disc images in cue/bin, CloneCD, Alcohol and ISO, or a folder, with copy-protected discs and CD audio. The disc shelf swaps discs while a machine runs.</li>
+          <li>Sound Blaster 16 and General MIDI music, and the Roland MT-32 with ROMs you supply.</li>
+          <li>USB gamepads, a gameport joystick, and a gamepad mapped to keyboard keys.</li>
+        </ul>
+        <p>The picture</p>
+        <ul>
+          <li>The guest's picture at its own resolution, scaled in whole steps, through a CRT shader you can tune and save as a profile per machine.</li>
+        </ul>
+        <p>Known limits</p>
+        <ul>
+          <li>The Mac App Store version needs macOS 26 and a Mac with Apple Silicon.</li>
+          <li>Windows 7 is for its Aero desktop, not for games.</li>
+          <li>Windows 11's display has no 3D acceleration. Its screen follows the window's size.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.0.1" date="2026-09-05"/>
   </releases>
 </component>

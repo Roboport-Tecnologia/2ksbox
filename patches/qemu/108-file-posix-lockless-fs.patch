@@ -1,0 +1,109 @@
+2ksbox patch 108: a file on a filesystem without byte-range locks opens
+unlocked under locking=auto, instead of failing.
+
+A Flatpak app reaches a file the portal's file chooser handed it through
+the XDG document portal's FUSE mount ($XDG_RUNTIME_DIR/doc/<id>/...),
+which answers F_OFD_GETLK with EIO: every -drive, qemu-img and QMP
+medium change on such a file failed with 'Failed to get "consistent
+read" lock'. raw_open_common now tests one lock byte when locking=auto
+and, on EIO, ENOLCK, EOPNOTSUPP or ENOSYS, warns once and runs that file
+with use_lock off; raw_co_create (qemu-img create) skips its locks the
+same way. Filesystems that do locks are unchanged, and locking=on still
+insists. Drop it when the document portal answers lock tests.
+
+diff --git a/block/file-posix.c b/block/file-posix.c
+index 9a37832..3bab4d7 100644
+--- a/block/file-posix.c
++++ b/block/file-posix.c
+@@ -606,6 +606,21 @@ static QemuOptsList raw_runtime_opts = {
+ 
+ static const char *const mutable_opts[] = { "x-check-cache-dropped", NULL };
+ 
++/*
++ * Whether @fd's filesystem refuses byte-range locks outright, rather
++ * than answering whether one is held: the XDG document portal's FUSE
++ * mount (a file a Flatpak app was handed by the file chooser) answers
++ * F_OFD_GETLK with EIO. Such a file can only be used unlocked.
++ */
++static bool raw_fs_refuses_locks(int fd, int *err)
++{
++    int ret = qemu_lock_fd_test(fd, RAW_LOCK_PERM_BASE, 1, true);
++
++    *err = -ret;
++    return ret == -EIO || ret == -ENOLCK || ret == -EOPNOTSUPP ||
++           ret == -ENOSYS;
++}
++
+ static int raw_open_common(BlockDriverState *bs, QDict *options,
+                            int bdrv_flags, int open_flags,
+                            bool device, Error **errp)
+@@ -716,6 +731,16 @@ static int raw_open_common(BlockDriverState *bs, QDict *options,
+     }
+     s->fd = fd;
+ 
++    /* locking=auto on a filesystem without locks: open it unlocked */
++    if (locking == ON_OFF_AUTO_AUTO && s->use_lock) {
++        int err;
++        if (raw_fs_refuses_locks(s->fd, &err)) {
++            warn_report("'%s' is on a filesystem without file locks (%s); "
++                        "using it unlocked", filename, strerror(err));
++            s->use_lock = false;
++        }
++    }
++
+     /* Check s->open_flags rather than bdrv_flags due to auto-read-only */
+     if (s->open_flags & O_RDWR) {
+         ret = check_hdev_writable(s->fd);
+@@ -2959,6 +2984,7 @@ raw_co_create(BlockdevCreateOptions *options, Error **errp)
+     int fd;
+     uint64_t perm, shared;
+     int result = 0;
++    bool locked = true;
+ 
+     /* Validate options and set default values */
+     assert(options->driver == BLOCKDEV_DRIVER_FILE);
+@@ -2999,14 +3025,29 @@ raw_co_create(BlockdevCreateOptions *options, Error **errp)
+     perm = BLK_PERM_WRITE | BLK_PERM_RESIZE;
+     shared = BLK_PERM_ALL & ~BLK_PERM_RESIZE;
+ 
++    /* A filesystem without locks (as raw_open_common): none to take */
++    {
++        int err;
++        if (raw_fs_refuses_locks(fd, &err)) {
++            warn_report("'%s' is on a filesystem without file locks (%s); "
++                        "creating it unlocked", file_opts->filename,
++                        strerror(err));
++            locked = false;
++        }
++    }
++
+     /* Step one: Take locks */
+-    result = raw_apply_lock_bytes(NULL, fd, perm, ~shared, false, errp);
+-    if (result < 0) {
+-        goto out_close;
++    if (locked) {
++        result = raw_apply_lock_bytes(NULL, fd, perm, ~shared, false, errp);
++        if (result < 0) {
++            goto out_close;
++        }
+     }
+ 
+     /* Step two: Check that nobody else has taken conflicting locks */
+-    result = raw_check_lock_bytes(fd, perm, shared, errp);
++    if (locked) {
++        result = raw_check_lock_bytes(fd, perm, shared, errp);
++    }
+     if (result < 0) {
+         error_append_hint(errp,
+                           "Is another process using the image [%s]?\n",
+@@ -3065,7 +3106,9 @@ raw_co_create(BlockdevCreateOptions *options, Error **errp)
+     }
+ 
+ out_unlock:
+-    raw_apply_lock_bytes(NULL, fd, 0, 0, true, &local_err);
++    if (locked) {
++        raw_apply_lock_bytes(NULL, fd, 0, 0, true, &local_err);
++    }
+     if (local_err) {
+         /* The above call should not fail, and if it does, that does
+          * not mean the whole creation operation has failed.  So

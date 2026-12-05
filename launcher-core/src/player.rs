@@ -60,6 +60,14 @@ pub fn hw_accel_label() -> Option<&'static str> {
 /// present, because the feature can be installed and still turned off.
 /// On a machine where Hyper-V or WSL2 already took the root partition,
 /// this answer differs from the guess.
+/// Whether the Flatpak's sandbox hides `/dev/kvm`: the app asks for no
+/// device beyond the GPU and gamepads (GNOME Software rates `kvm` a
+/// "system device", user 2026-12-05), so KVM is the user's to grant
+/// (`flatpak override --device=all`), and the form says so.
+pub fn kvm_closed_by_sandbox() -> bool {
+    cfg!(target_os = "linux") && crate::grants::device_closed("kvm")
+}
+
 pub fn hw_accel_available() -> bool {
     #[cfg(target_os = "linux")]
     {
@@ -412,10 +420,11 @@ pub fn spawn(
     // In the macOS App Sandbox the player's screenshots go to the machines
     // folder, which it can already write (the launcher's grant, inherited),
     // rather than Pictures/2ksbox, which would need the Pictures
-    // entitlement (App Review: no matching use, 2026-11-04). The library
-    // scan only reads folders, so the PNGs beside them are ignored. A
-    // caller's own PLAYER_SHOT_DIR wins.
-    if crate::grants::sandboxed() && std::env::var_os("PLAYER_SHOT_DIR").is_none() {
+    // entitlement (App Review: no matching use, 2026-11-04). The Flatpak
+    // through the portal likewise, rather than ask for xdg-pictures. The
+    // library scan only reads folders, so the PNGs beside them are
+    // ignored. A caller's own PLAYER_SHOT_DIR wins.
+    if crate::grants::grant_only() && std::env::var_os("PLAYER_SHOT_DIR").is_none() {
         cmd.env("PLAYER_SHOT_DIR", crate::library::default_dir());
     }
     // Where no terminal reads it (started from the desktop, Finder, a

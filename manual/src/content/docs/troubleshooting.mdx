@@ -23,7 +23,8 @@ reasons:
 - **The machine needs hardware virtualization your computer doesn't
   offer.** Windows 11 does. Turn on KVM (Linux) or the Windows Hypervisor
   Platform (Windows), or set **Acceleration** to **Emulation** for an
-  older Windows.
+  older Windows. The Flatpak needs KVM allowed first: see
+  [The Flatpak](../install/#the-flatpak).
 - **The MT-32 is picked but its ROMs aren't there.** See
   [Music](../music/#roland-mt-32).
 - **"Couldn't draw the window".** The machine's window found no
@@ -84,7 +85,7 @@ compositor, the sandbox can't take the shortcuts at all. Run the app
 under X11 instead, once:
 
 ```sh
-flatpak override --user --nosocket=wayland --socket=x11 com._2ksbox.Launcher
+flatpak override --user --nosocket=wayland --socket=x11 com._2ksbox._2ksbox
 ```
 
 ## The emulation optimizations

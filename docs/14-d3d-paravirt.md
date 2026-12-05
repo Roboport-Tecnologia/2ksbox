@@ -334,7 +334,7 @@ the soname the executor looks up). The remote library and the PE pair
 libraries in its sandbox against the runtime (hence `third_party/dxvk`
 in its source copy: the executor needs its `include/native` headers);
 its pair, and the Wine that runs it, are the app's add-on
-`com._2ksbox.Launcher.Wine` mounted at that directory (M15 step 7), and
+`com._2ksbox._2ksbox.Wine` mounted at that directory (M15 step 7), and
 the player names that Wine to QEMU as `D3DPT_WINE`. No Vulkan driver
 travels with the Linux packages; the macOS app carries the LunarG loader
 and KosmicKrisp. The packaged player names the files to QEMU through

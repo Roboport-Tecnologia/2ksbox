@@ -28,9 +28,10 @@ needs a higher version than the last.
 ## Steps
 
 1. **Land everything on `main`** and push it. Bump the version in the
-   files above, write the release notes (short and plain; the stores'
-   *What's New* is taken from them), and set the metainfo release's
-   date to the day you tag.
+   files above, write the release notes in the manual (short and
+   plain; the stores' *What's New* is taken from them), copy them into
+   the metainfo with `scripts/metainfo-notes.py write`, and set the
+   metainfo release's date to the day you tag.
 2. **Run the gate on Linux** from that commit: `scripts/build.sh`,
    `scripts/test.sh all`, `scripts/package-linux.sh` and
    `scripts/package-flatpak.sh`. Compare failures against the known

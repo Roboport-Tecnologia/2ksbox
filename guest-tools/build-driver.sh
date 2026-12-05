@@ -31,6 +31,11 @@ command -v "$CC" >/dev/null || { echo "need $CC (mingw-w64)"; exit 1; }
 # (where the compiler in /opt/homebrew/bin is only a symlink, so deriving the
 # prefix from the binary's location finds nothing).
 DDK_INC="$("$CC" -print-sysroot 2>/dev/null)/i686-w64-mingw32/include/ddk"
+# the compiler's own include search list, wherever it lives (behind
+# build-wrappers.sh's msvcrt shim, or the Flatpak SDK's mingw extension)
+[ -f "$DDK_INC/video.h" ] || DDK_INC="$(echo | "$CC" -xc -E -v - 2>&1 \
+  | sed -n '/^#include <\.\.\.> search starts here:/,/^End of search list/s/^ //p' \
+  | while read -r d; do [ -f "$d/ddk/video.h" ] && { echo "$d/ddk"; break; }; done)"
 [ -f "$DDK_INC/video.h" ] || DDK_INC="$(dirname "$(dirname "$(command -v "$CC")")")/i686-w64-mingw32/include/ddk"
 [ -f "$DDK_INC/video.h" ] || DDK_INC="/usr/i686-w64-mingw32/include/ddk"
 [ -f "$DDK_INC/video.h" ] || DDK_INC="/mingw32/include/ddk"   # MSYS2

@@ -145,6 +145,16 @@ pub struct AccelNote {
 /// 11 takes minutes to start, and runs no better after.
 const TOO_SLOW: &str = "CPU emulation is too slow to run this OS.";
 
+/// How the Flatpak's user lets the app reach a device it does not ask
+/// for: the hypervisor and the CD/DVD drive alike (`--device=all`). A
+/// macro, so a `&'static str` note can `concat!` it too.
+macro_rules! allow_devices {
+    () => {
+        "To allow it, run: flatpak override --user --device=all com._2ksbox._2ksbox, then start 2ksbox again."
+    };
+}
+const ALLOW_DEVICES: &str = allow_devices!();
+
 /// A sentence's first letter in upper case.
 fn capitalized(text: &str) -> String {
     let mut chars = text.chars();
@@ -292,12 +302,17 @@ pub struct Form {
     host_drive_speed: Option<u16>,
     host_drive_first: bool,
     host_drives: Vec<host_drive::HostDrive>,
+    /// The host has a drive the Flatpak's sandbox hides
+    /// (`host_drive::closed_by_sandbox`).
+    host_drives_closed: bool,
 
     /// Whether this host can give a guest KVM. Read once when the form
     /// opens rather than per frame: it opens `/dev/kvm` to find out (a
     /// bare `exists()` misses the "not in the `kvm` group" case), and
     /// the answer cannot change while a form is on screen.
     have_kvm: bool,
+    /// The Flatpak's sandbox hides `/dev/kvm` (`player::kvm_closed_by_sandbox`).
+    kvm_closed: bool,
     /// The same, for the guest's 3D (`host_gpu`, ADR-013): a probe is a
     /// whole `VkInstance`, and the answer cannot change while a form is
     /// on screen. `cached`, so one session pays for it once.
@@ -359,7 +374,9 @@ impl Default for Form {
             host_drive_speed: None,
             host_drive_first: false,
             host_drives: host_drive::list(),
+            host_drives_closed: host_drive::closed_by_sandbox(),
             have_kvm: player::hw_accel_available(),
+            kvm_closed: player::kvm_closed_by_sandbox(),
             host_gpu: host_gpu::cached().gpu,
             editing: None,
         }
@@ -803,10 +820,16 @@ impl Form {
             (Accel::Auto, false) if not_for_this => {
                 format!("{} runs only Windows 11 here, so this machine will be emulated.", capitalized(&hw))
             }
+            (Accel::Auto, false) if self.kvm_closed => {
+                format!("The app cannot reach this computer's {hw}, so the machine will be emulated. {ALLOW_DEVICES}")
+            }
             (Accel::Auto, false) => format!("No {hw} on this host, so the machine will be emulated."),
             (Accel::Kvm, true) => format!("{} is available.", capitalized(&hw)),
             (Accel::Kvm, false) if not_for_this => {
                 format!("{} runs only Windows 11 here. This machine won't start.", capitalized(&hw))
+            }
+            (Accel::Kvm, false) if self.kvm_closed => {
+                format!("The app cannot reach this computer's {hw}. This machine won't start. {ALLOW_DEVICES}")
             }
             (Accel::Kvm, false) => format!("No {hw} on this host. This machine won't start."),
             (Accel::Tcg, _) if self.family.is_modern() => TOO_SLOW.to_string(),
@@ -829,7 +852,9 @@ impl Form {
             text.push_str(&format!("Under {hw} Windows 98 runs at full host speed, which triggers its fast-CPU bugs."));
         }
         let wont_start = matches!((self.accel, self.hw_accel()), (Accel::Kvm, false));
-        AccelNote { text, warning: wont_start || too_slow }
+        // The sandbox keeping the hypervisor away: a warning (user, 2026-12-05)
+        let closed = self.kvm_closed && self.accel != Accel::Tcg && !self.hw_accel();
+        AccelNote { text, warning: wont_start || too_slow || closed }
     }
 
     /// What this host will give the guest's 3D, under the acceleration
@@ -954,10 +979,13 @@ impl Form {
         }
     }
 
-    /// Whether the real-drive picker is: a host with a drive, or a machine
-    /// that names one this host does not have at the moment (unplugged).
+    /// Whether the real-drive picker is: a host with a drive, a machine
+    /// that names one this host does not have at the moment (unplugged),
+    /// or the Flatpak's sandbox hiding the drives, where it is shown
+    /// disabled (`host_drive_enabled`) so the note can say how to open
+    /// them (user, 2026-12-05).
     pub fn host_drive_applies(&self) -> bool {
-        !self.host_drives.is_empty() || self.host_drive.is_some()
+        !self.host_drives.is_empty() || self.host_drive.is_some() || self.host_drives_closed
     }
 
     /// The picker's rows: None, then each of the host's drives by model,
@@ -1048,9 +1076,26 @@ impl Form {
         "Slower is quieter and reads scratched discs better."
     }
 
-    /// Under the picker.
+    /// Whether the real-drive picker can be used: not while the Flatpak's
+    /// sandbox hides the drives.
+    pub fn host_drive_enabled(&self) -> bool {
+        !self.host_drives_closed
+    }
+
+    /// Whether `host_drive_note` is a warning (in the warning colour): the
+    /// sandbox's, saying how to open the drives.
+    pub fn host_drive_note_warning(&self) -> bool {
+        self.host_drives_closed
+    }
+
+    /// Under the picker: what the drive is for, or, when the Flatpak's
+    /// sandbox hides the drives, how to let the app reach them.
     pub fn host_drive_note(&self) -> &'static str {
-        "A second CD drive in the machine with the disc in your real drive. Change discs in it at any time."
+        if self.host_drives_closed {
+            concat!("The app cannot reach this computer's CD/DVD drive. ", allow_devices!())
+        } else {
+            "A second CD drive in the machine with the disc in your real drive. Change discs in it at any time."
+        }
     }
 
     /// Whether the floppy field is: Windows 11's machine (a q35) has no

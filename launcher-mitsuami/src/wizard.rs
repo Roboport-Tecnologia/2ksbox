@@ -351,6 +351,9 @@ fn Picker(
     /// have none.
     #[prop(default = true)] resettable: bool,
     #[prop(default = Value::Static(true))] is_default: Value<bool>,
+    /// Whether it can be used; the real-drive picker is shown disabled
+    /// while the Flatpak's sandbox hides the drives.
+    #[prop(default = Value::Static(true))] enabled: Value<bool>,
     on_reset: Callback<()>,
 ) -> impl View {
     let reset = resettable.then(|| {
@@ -361,7 +364,7 @@ fn Picker(
     view! {
         <Row gap=Spacing::Sm align=Align::Center>
             <Text width=LABEL_W>{label.clone()}</Text>
-            <Select label=label width=FIELD_W options=options selected=selected @change=move |i| on_choose.call(i)/>
+            <Select label=label width=FIELD_W options=options selected=selected enabled=enabled @change=move |i| on_choose.call(i)/>
             {reset}
         </Row>
     }
@@ -752,9 +755,10 @@ fn StoragePage() -> impl View {
                         resettable=false
                         options=get(wiz, Form::host_drive_labels)
                         selected=get(wiz, Form::host_drive_index)
+                        enabled=get(wiz, Form::host_drive_enabled)
                         @choose=move |i| wiz.edit(|f| f.choose_host_drive(i))
                     />
-                    <Note text=get(wiz, |f| f.host_drive_note().to_owned())/>
+                    <AccelLine note=get(wiz, |f| (f.host_drive_note().to_owned(), f.host_drive_note_warning()))/>
                     <Show when=get(wiz, Form::host_drive_speed_applies)>
                         <Picker
                             label="Drive speed"

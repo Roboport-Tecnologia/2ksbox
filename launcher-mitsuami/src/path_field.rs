@@ -119,9 +119,10 @@ pub fn PathField(
     }
 }
 
-/// After a pick in the macOS App Sandbox: the files it reads besides
-/// itself (a `.cue`'s tracks, a qcow2's backing disk) are not granted
-/// with it, so ask for their folder at once, in a folder dialog opened
+/// After a pick in the macOS App Sandbox or the Flatpak through the
+/// document portal (`launcher_core::grants::grant_only`): the files it
+/// reads besides itself (a `.cue`'s tracks, a qcow2's backing disk) are
+/// not granted with it, so ask for their folder at once, in a folder dialog opened
 /// there with `launcher_core::grants`' sentence as its prompt. Until the
 /// user cancels, or the same folder is asked for twice (they opened
 /// another one).
@@ -138,6 +139,18 @@ pub async fn grant_companions(picked: &Path) {
         };
         launcher_core::grants::keep(&folder);
     }
+}
+
+/// After a drop in the Flatpak through the document portal: the drop's
+/// grant ends with the session, so ask once for its folder
+/// (`launcher_core::grants::ask_after_drop`), and hand back the path to
+/// keep, under that folder's grant when the user gave it.
+pub async fn grant_drop(dropped: &Path) -> PathBuf {
+    if let Some(ask) = launcher_core::grants::ask_after_drop(dropped) {
+        let request = OpenFile::new().title(ask.message).directories().start_folder(ask.folder);
+        let _ = open_file(request).await;
+    }
+    launcher_core::grants::reach(dropped)
 }
 
 /// `LAUNCHER_PICK=<label>=<path>`'s path, for the field with that caption.

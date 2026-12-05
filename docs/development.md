@@ -683,27 +683,124 @@ built it; the Flatpak is the portable answer.
 
 ```sh
 scripts/package-flatpak.sh          # build, install --user, smoke check
-flatpak run com._2ksbox.Launcher
+flatpak run com._2ksbox._2ksbox
 ```
 
-Built from source against `org.gnome.Sdk` 49 (GTK 4 from GNOME's
-runtime, `org.freedesktop.Platform` 25.08 underneath; it was
-`org.kde.Platform` 6.10 while the launcher was Qt, until 2026-10-02).
+Built from source against `org.gnome.Sdk` 51 (GTK 4 from GNOME's
+runtime, `org.freedesktop.Platform` 26.08 underneath, glibc 2.44 and
+Python 3.14; 49 on 25.08 until 2026-11-30, and `org.kde.Platform` 6.10
+while the launcher was Qt, until 2026-10-02).
 Set `FLATPAK_BUILD_DIR` (and flatpak's own `FLATPAK_USER_DIR`) to keep
-the ~12 GB build tree off the root filesystem. The build is offline, as Flathub requires: every
-crate is declared with a checksum in `packaging/flatpak/cargo-sources.json`.
-Run `scripts/gen-flatpak-cargo-sources.sh` and commit the result
+the ~12 GB build tree off the root filesystem.
+
+**It builds what Flathub would build, from declared sources only**
+(track M6, 2026-11-29): this repository from git at **HEAD**, so commit
+first (uncommitted changes are left out, with a warning); the
+submodules at their gitlinks, without QEMU's roms; QEMU's meson
+subprojects at their wraps' revisions; every tarball by checksum; no
+network. Nothing built on the host goes in, so a checkout needs no
+`scripts/build.sh` before it. The guest side is built in the SDK too:
+the patch queues (`prepare-qemu.sh`, `prepare-dxvk.sh`), our EDK2
+(`build-edk2.sh x86_64`, LLVM from `org.freedesktop.Sdk.Extension.llvm22`),
+the guest-tools ISO (the mingw-w64 extension's i686 gcc 15, Pentium Pro
+by default, and an Open Watcom v2 built from source for the Win98
+driver) and Windows 11's drivers disc (the guest agent built by Rust's
+own pinned 1.99.0 with the `x86_64-pc-windows-gnu` std, since the SDK's
+rust-stable has no Windows target). rsync, xorriso, Open Watcom and that
+Rust are build-only modules, removed from the app. What only builds on
+Windows comes prebuilt: the WDDM driver and our viogpudo as the PC's
+published builds (`windows-drivers.sh`, taken from the declared files
+through `WINDOWS_DRIVERS_FROM`), virtio-win's drivers as Red Hat's ISO.
+
+The manifests carry their pins literally, as Flathub reads them, and
+`package-flatpak.sh` checks them before building: each submodule's
+commit, QEMU's `roms/edk2`, the three subprojects, and the hash of the
+Windows-only drivers' sources, and that every crates.io package of the
+four lock files is in `cargo-sources.json`. A pin that moved stops the build with
+the value it wants. The build fails on a guest-tools ISO without one of
+its driver folders, which a developer's `build-wrappers.sh` only notes,
+and the smoke check on a Wine add-on whose executor speaks another
+protocol than the checkout's.
+
+The build-only modules run no debuginfo pass: a module's pass strips
+every file in `/app` no earlier pass has seen, and stripping cuts Open
+Watcom's messages (appended to each tool) and breaks the pinned
+`rustc`'s libLLVM. Open Watcom's gcc-built tools are linked dynamically
+(the SDK has no static libm), and EDK2 and the guest builds run without
+the SDK's `CFLAGS`, as on a developer's host. It then writes the manifests to
+`$FLATPAK_BUILD_DIR/manifests` with HEAD as this repository's commit.
+Every crate is declared with a checksum in
+`packaging/flatpak/cargo-sources.json`. Run
+`scripts/gen-flatpak-cargo-sources.sh` and commit the result
 whenever a dependency changes. Both manifests take their branch from the
 builder (`--default-branch=stable`, Flathub's), so an older `master`
 build stays installed beside a new one until it is uninstalled; the
 script names the branch in every ref.
 
-**A file picked in the sandbox is kept by its real path.** The portal's
-dialog returns a document-portal path, which QEMU cannot lock and which
-hides a disc image's companion files; the launcher turns it back into
-the host path the portal records on the file (doc 07, `browse::picked`)
-and heals a shelf written before this on load. `launcherx --picked
-<path>` prints what is kept.
+**To see it as a user would**, `scripts/package-flatpak.sh
+--local-remote`: every build is also exported to an OSTree repository
+(`$FLATPAK_BUILD_DIR/repo`), and this adds it to your own per-user
+installation (not `FLATPAK_USER_DIR`'s, which stays the build's) as the
+remote `2ksbox-local`, with Flathub beside it for the runtime. Install
+from GNOME Software, KDE Discover or `flatpak install --user
+2ksbox-local com._2ksbox._2ksbox`, the Wine add-on offered as an
+add-on; each later build arrives through `flatpak update`. The remote
+is unsigned, being this machine's own build output.
+
+**What Flathub shows comes from the metainfo**
+(`packaging/linux/com._2ksbox.Launcher.metainfo.xml`): the developer
+(Roboport Tecnologia), the help, bug tracker and source links, the
+branding colours (the icon's teal, light and dark), the controls, the
+screenshots and each release's notes. The screenshots are PNGs in the
+manual, `manual/public/screenshots/` (`library.png`, `new-machine.png`,
+`windows-98.png`, `windows-xp.png`), served by its GitHub Pages; the
+metainfo names them by URL and Flathub copies them when it builds. The
+release notes are the manual's, `release-notes.mdx`, turned into
+AppStream by `scripts/metainfo-notes.py write`; `release.sh` checks
+they agree. `packaging/flatpak/flathub.json` limits Flathub's build to
+x86_64: the Wine add-on's pair is x86_64 code, and no Linux on Arm has
+run the app. The add-on's own Flathub repository needs the same file.
+
+**The app reaches your files only through the document portal**
+(user, 2026-12-04): no `--filesystem`, and the devices are `dri` and
+`input`. KVM (GNOME Software rates `--device=kvm` a "system device",
+potentially unsafe; user, 2026-12-05) and the host's CD/DVD drive are
+the user's to grant with one `flatpak override --user --device=all
+com._2ksbox._2ksbox`; until then every machine is emulated, and the
+new-machine form says how in the warning colour, under the acceleration
+row and under the real-drive row, which it shows disabled (user,
+2026-12-05). Both read the sandbox's grant from `/.flatpak-info`
+(`grants::device_closed`), not the host, so they show on a host with no
+drive or no KVM too; `launcherx --kvm` prints them. The
+files are the macOS App Store build's model (`launcher_core::grants`):
+
+- What the portal's dialog hands over is a document under
+  `$XDG_RUNTIME_DIR/doc/<id>/`, which the portal keeps across runs; a
+  folder's document holds everything in it. The launcher keeps the
+  document (`browse::picked`), not the host path it stands for.
+- A file that reads others beside it (a `.cue`'s tracks, a CloneCD or
+  Alcohol image's data, a game installer's slices, a qcow2's backing
+  disk) makes the launcher ask for their folder at once
+  (`grants::ask_after_pick`, as on macOS; a companion missing beside a
+  document counts as refused).
+- A file dropped on the window comes through the portal's file
+  transfer, whose grant ends with the session, so the launcher asks
+  for its folder too (`grants::ask_after_drop`), unless a folder
+  granted already holds it.
+- A machine and the shelf open every file through the widest grant
+  that holds it (`grants::reach`, in `Machine::load` and
+  `disc_library::qemu_medium`): a disc picked alone moves under its
+  folder once that is granted, and a machine made outside the Flatpak,
+  whose bundle names host paths, starts once their folder is granted.
+- QEMU opens a portal document unlocked (patch 108: the portal's
+  filesystem answers the lock test with EIO).
+- The player's screenshots go to the machines folder, as in the macOS
+  sandbox, rather than ask for Pictures.
+
+A qcow2 whose backing file is named by an absolute host path cannot be
+opened (QEMU reads that path from the image). `launcherx --picked
+<path>` prints what a pick is kept as, `--reach <path>` what a path is
+opened by and whether the process is the portal Flatpak.
 
 **Host shortcuts stay the host's on sway** and other wlroots
 compositors, a documented limitation (user decision, 2026-09-23): the
@@ -712,43 +809,28 @@ shortcut-inhibit protocol from it (doc 03 "Input path" has the
 mechanism). The override is X11 over Xwayland for the whole app:
 
 ```sh
-flatpak override --user --nosocket=wayland --socket=x11 com._2ksbox.Launcher
+flatpak override --user --nosocket=wayland --socket=x11 com._2ksbox._2ksbox
 ```
 
 The app ships no Wine and no PE pair. Below the Vulkan floor they come
-from the app's add-on, `com._2ksbox.Launcher.Wine`
-(`packaging/flatpak/com._2ksbox.Launcher.Wine.yml`): a 64-bit Wine built
+from the app's add-on, `com._2ksbox._2ksbox.Wine`
+(`packaging/flatpak/com._2ksbox._2ksbox.Wine.yml`): a 64-bit Wine built
 from source, trimmed to what WineD3D over OpenGL needs, and the pair
 built with `org.freedesktop.Sdk.Extension.mingw-w64`, mounted at
 `lib/2ksbox/wine`. The script builds it after the app (the app is its
 runtime) and the check expects it; `--no-wine` skips it, `--wine-only`
 rebuilds just the add-on onto the installed app. The wizard's Direct3D
-note names the add-on on a below-floor host.
+note names the add-on on a below-floor host. Its metainfo is composed
+into the store data (`appstream-compose`, an `addon` component that
+`extends` the app), which is what makes GNOME Software and KDE Discover
+list it under the app's Add-ons; it was not until 2026-12-05.
 
-Windows 11's drivers disc is made on the host by
-`scripts/build-virtio-win.sh x64` (the SDK has no Windows target for the
-agent and no ISO writer) and comes in as a file, as the patched QEMU tree
-does; the script refuses to start without it.
 
-The launcher is GTK 4 there, and the KDE build is a second add-on,
-`com._2ksbox.Launcher.KDE` (`packaging/flatpak/com._2ksbox.Launcher.KDE.yml`,
-user decision 2026-10-04): the launcher built with `--features kde`, and
-the Qt 6.10.3 and KDE Frameworks it needs (Qt's base, SVG, shader tools
-and Quick, and Linguist's tools to build the frameworks' translations;
-Kirigami, qqc2-desktop-style and their frameworks, Sonnet among them for
-the desktop style's QML; Breeze's widget style and its icons as a
-library), about 190 MB installed, built from source at the commits
-`org.kde.Platform` 6.10 uses, since an add-on runs on its app's runtime.
-It mounts at `/app/kde` with `lib` on the loader's path. The app's
-`2ksbox` is a script (`packaging/flatpak/2ksbox.sh`) that starts
-`/app/kde/2ksbox` when `XDG_CURRENT_DESKTOP` names KDE and the add-on is
-there, and the GTK launcher (`bin/2ksbox-gtk`) otherwise. There is no
-plasma-integration (Plasma's platform theme would bring KIO and some
-thirty frameworks), so the script asks for the Breeze style and lets
-KDE's settings read the session's `~/.config/kdeglobals` (the colour
-scheme, the icon theme). `--no-kde` skips it, `--kde-only` rebuilds just
-the add-on; the check runs `2ksbox` with `XDG_CURRENT_DESKTOP=KDE` on Qt's
-offscreen platform and wants the add-on's launcher and a window grab.
+The launcher is GTK 4 there, on every desktop. The KDE add-on, the
+Kirigami launcher with its own Qt and KDE Frameworks for a Plasma
+session (`com._2ksbox.Launcher.KDE`, 2026-10-04), was removed on
+2026-12-04 (user); the launcher's `kde` feature stays for other
+packagers.
 
 ### macOS (`2ksbox.app` / `.dmg`)
 

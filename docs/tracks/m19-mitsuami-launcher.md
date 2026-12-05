@@ -640,6 +640,6 @@ macOS and KDE (user, 2026-10-01; 1060, 920 and 820 wide before). The debug verbs
   a window offscreen with `XDG_CURRENT_DESKTOP=KDE`. Found on the way:
   Kirigami's desktop style imports `org.kde.sonnet` in its menus, and a
   `gtk4-broadwayd :37` left running by an earlier check holds that
-  display's port, which fails the GTK check on any build. Not yet run in
-  a real Plasma session.
+  display's port, which fails the GTK check on any build. Never run in
+  a real Plasma session; removed from the Flatpak on 2026-12-04 (user).
 - Measure the macOS floor with the AppKit launcher.

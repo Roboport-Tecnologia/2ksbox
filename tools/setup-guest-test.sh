@@ -65,7 +65,8 @@
 # Env: OUT=dir (default build/setup-test), BOOT_WAIT=s (cap, 300),
 # WARMUP_WAIT=s (cap, 300), NO_WARMUP=1, NO_KVM=1, FORCE_KVM=1 (Win98 under
 # KVM), REBOOT=1, VOODOO=1, NO_NET=1 (Win98: no network card), NO_USB=1
-# (no USB tablet), KEEP=1. A launcher machine's own image wants the knobs
+# (no USB tablet), KEEP=1, ISO=<guest-tools ISO> (default: the newest in
+# guest-tools/out; a package's, such as the Flatpak's, to test that one). A launcher machine's own image wants the knobs
 # its bundle implies: base98-br is `NO_NET=1 NO_USB=1`.
 set -euo pipefail
 
@@ -81,7 +82,7 @@ QLOG="$OUT/qemu-$FAMILY.log"
 # checkout is already close: keep the socket short and outside the tree
 SOCK="${SOCK:-/tmp/2ks-setup-$FAMILY.sock}"
 QEMU="$ROOT/build/qemu/qemu-system-i386"
-ISO="$(ls -t "$ROOT"/guest-tools/out/guest-tools-3dfx-*.iso 2>/dev/null | head -1)"
+ISO="${ISO:-$(ls -t "$ROOT"/guest-tools/out/guest-tools-3dfx-*.iso 2>/dev/null | head -1)}"
 [ -x "$QEMU" ] || { echo "no $QEMU: build QEMU first"; exit 1; }
 [ -f "$ISO" ] || { echo "no guest-tools ISO: run guest-tools/build-wrappers.sh"; exit 1; }
 

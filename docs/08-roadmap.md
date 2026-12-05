@@ -118,7 +118,7 @@ WinUI 3, GTK 4), after the Qt one (ADR-015, deleted that day) and egui
 callers. Done: the library and form (six families and their pickers),
 the disc shelf, snapshots, shader profiles with a live preview, clone.
 Packages: a Linux tarball (the host's GTK 4), a Flatpak
-(`org.gnome.Platform` 49, offline), a macOS app in two builds (ADR-019)
+(`org.gnome.Platform` 51, offline), a macOS app in two builds (ADR-019)
 and a Windows zip and Store MSIX.
 
 **Left:** a snapshot from the player, grid thumbnails, bundle
@@ -242,7 +242,7 @@ the Wine pair, and no package ships a Wine).
 
 **Done 2026-09-23:** step 5, the community app on a real macOS 15
 (user-confirmed), step 6, WineD3D-in-guest removed in one commit, and
-step 7, the Flatpak's Wine add-on `com._2ksbox.Launcher.Wine`.
+step 7, the Flatpak's Wine add-on `com._2ksbox._2ksbox.Wine`.
 **Left:** a game through the add-on on a below-floor host (the track
 doc).
 

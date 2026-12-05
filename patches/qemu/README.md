@@ -1400,6 +1400,26 @@ path. A reset or a disc change sets 2048 back; other lengths are logged
 and not taken. **Test:** the `atapi-guest` battery's MODE SELECT(6)
 cases (the raw READ(10) compared with READ CD's). **Drop:** with 51.
 
+### 108-file-posix-lockless-fs
+A file on a filesystem that refuses byte-range locks opens unlocked
+under `locking=auto` instead of failing. A Flatpak without
+`--filesystem=host` reaches what the portal's file chooser handed it
+through the XDG document portal's FUSE mount
+(`$XDG_RUNTIME_DIR/doc/<id>/...`), which answers `F_OFD_GETLK` with EIO,
+so every `-drive`, `qemu-img` and QMP medium change on such a file
+failed with "Failed to get \"consistent read\" lock". `raw_open_common`
+tests one lock byte when `locking=auto` and, on EIO, ENOLCK, EOPNOTSUPP
+or ENOSYS, warns once and sets `use_lock` off for that file;
+`raw_co_create` (`qemu-img create`) skips its locks the same way. A
+filesystem that does locks is unchanged, and `locking=on` still insists.
+The launcher already refuses a second start of a running machine, which
+is what the lock guarded. **Test:** `qemu-img info`, `snapshot -c` and
+`create` on a `flatpak document-export`ed file (EIO with `locking=on`,
+a warning and success without), and a second open of a locally held
+image still refused; the Flatpak's machines on portal paths
+(`docs/development.md` "Flatpak"). **Drop:** when the document portal
+answers lock tests.
+
 ## Dropped in M21
 
 Patches the move to QEMU 11.1 (track M21) retired. The files are gone;

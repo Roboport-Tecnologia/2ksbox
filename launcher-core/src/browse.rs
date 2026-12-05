@@ -120,18 +120,25 @@ pub fn last_dir() -> Option<PathBuf> {
 /// test with EIO ("Failed to get \"consistent read\" lock"). The
 /// portal records the real path on every exported file as the extended
 /// attribute `user.document-portal.host-path`; this returns that path
-/// when the file is reachable, which `--filesystem=host` makes it. Any
-/// other path comes back as it is. `launcherx --picked` prints the
-/// answer, and `package-flatpak.sh` asks it inside the sandbox.
+/// when the file is reachable (an app with `--filesystem=host`, as the
+/// Flatpak had until 2026-12-04). Without it (`grants::portal`) the
+/// document is what the app can open, and it is kept, put under a folder
+/// granted since if there is one (`grants::reach`), so a `.cue` picked
+/// in a folder already granted reads its tracks there. QEMU opens a
+/// document unlocked (patch 108). Any other path comes back as it is.
+/// `launcherx --picked` prints the answer, and `package-flatpak.sh`
+/// asks it inside the sandbox.
 pub fn picked(path: &Path) -> PathBuf {
     match host_path_of_portal_document(path) {
         Some(real) if real.exists() => real,
-        _ => path.to_path_buf(),
+        _ => crate::grants::reach(path),
     }
 }
 
+/// The host path the document portal records on `path`, if it is one of
+/// its documents (`grants::reach` reads it too).
 #[cfg(target_os = "linux")]
-fn host_path_of_portal_document(path: &Path) -> Option<PathBuf> {
+pub(crate) fn host_path_of_portal_document(path: &Path) -> Option<PathBuf> {
     use std::os::unix::ffi::OsStrExt;
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
     if !path.starts_with(Path::new(&runtime).join("doc")) {
@@ -151,7 +158,7 @@ fn host_path_of_portal_document(path: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn host_path_of_portal_document(_path: &Path) -> Option<PathBuf> {
+pub(crate) fn host_path_of_portal_document(_path: &Path) -> Option<PathBuf> {
     None
 }
 
