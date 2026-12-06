@@ -184,14 +184,14 @@ on macOS).
 ### 5. Windows
 
 The launcher is a WinUI 3 program built with MSVC, so the package comes
-from a Windows PC. In MSYS2's MINGW64 shell, with rustup's
-`stable-x86_64-pc-windows-msvc` toolchain and Visual Studio's C++
-tools:
+from a Windows PC. With MSYS2, rustup's `stable-x86_64-pc-windows-msvc`
+toolchain and Visual Studio's C++ tools installed, in PowerShell from
+the checkout:
 
-```sh
-scripts/build-windows.sh --msys2-deps   # once: what the build needs
-scripts/build-windows.sh
-scripts/package-windows.sh
+```powershell
+scripts\win.ps1 build --msys2-deps   # once: what the build needs from MSYS2
+scripts\win.ps1 build
+scripts\win.ps1 package
 ```
 
 The result is `build/win/package/2ksbox-<version>-windows-x86_64.zip`.

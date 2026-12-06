@@ -21,7 +21,8 @@ keeps scope, test loop, traps and open items. The design:
 
 ## Scope and files
 
-- Build: `scripts/build-windows.sh` (natively under MSYS2 MINGW64; the
+- Build: `scripts/build-windows.sh` (natively under MSYS2 MINGW64,
+  driven from PowerShell by `scripts/win.ps1`; the
   cross build from Linux, `win-cross.sh` and its container, was retired
   on 2026-10-03, ADR-026), the `--windows` mode of `scripts/configure-qemu.sh`,
   `scripts/configure-dxvk.sh` and `scripts/build-d3dpt-exec.sh` (DXVK and
@@ -49,17 +50,23 @@ keeps scope, test loop, traps and open items. The design:
 
 ## Test loop
 
-On the PC, in MSYS2's MINGW64 shell (setup in `docs/build-windows.md`
+On the PC, in PowerShell (setup in `docs/build-windows.md`
 "Building on Windows"):
 
+```powershell
+scripts\win.ps1 build                 # every stage
+scripts\win.ps1 build rust            # one stage (stages are positional)
+scripts\win.ps1 package               # the zip, checked by Windows itself
+scripts\win.ps1 package --msix        # ... and the Store MSIX
+scripts\win.ps1 run                   # the launcher out of the checkout
+scripts\win.ps1 test                  # test.sh all
+```
+
+In `scripts\win.ps1 shell` (MINGW64):
+
 ```sh
-scripts/build-windows.sh              # every stage
-scripts/build-windows.sh rust         # one stage (stages are positional)
-scripts/package-windows.sh            # the zip, checked by Windows itself
-scripts/package-windows.sh --msix     # ... and the Store MSIX
-scripts/win-run.sh launcher           # the launcher out of the checkout
 GDB=1 scripts/win-run.sh player ...   # the [player] line from launcher.log
-build/win/d3dpt-dp2-test.exe                  # with D3DPT_D3D9=dxvk and =system
+build/win/d3dpt-dp2-test.exe          # with D3DPT_D3D9=dxvk and =system
 ```
 
 When a package misbehaves, ask the user for the `2ksbox-debug.log` that

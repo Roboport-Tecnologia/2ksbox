@@ -1,8 +1,9 @@
 # Building and packaging for Windows
 
-Everything Windows is built **natively on a Windows PC** (ADR-026): in
-MSYS2's MINGW64 shell, with Visual Studio's C++ tools beside it
-("Building on Windows" below), and the zip and the MSIX are rolled and
+Everything Windows is built **natively on a Windows PC** (ADR-026):
+from PowerShell through `scripts\win.ps1`, which runs each bash script
+in MSYS2's MINGW64 shell for you, with Visual Studio's C++ tools beside
+it ("Building on Windows" below), and the zip and the MSIX are rolled and
 checked there too, by Windows itself. The cross build from Linux
 (`scripts/win-cross.sh` and its Fedora container) was retired on
 2026-10-03. What builds each part is under "The toolchains".
@@ -13,12 +14,18 @@ Names and the install layout are in doc 07.
 
 ## The short version
 
-```sh
-# on the PC, in MSYS2's MINGW64 shell ("Building on Windows"):
-scripts/build-windows.sh          # qemu-msvc rust mitsuami exec wddm edk2 virtio guest
-scripts/package-windows.sh        # the zip, checked on this PC
-scripts/package-windows.sh --msix # ... and the Store's MSIX layout ("The Store package")
+```powershell
+# on the PC, in PowerShell from the checkout ("Building on Windows"):
+scripts\win.ps1 build             # qemu-msvc rust mitsuami exec wddm edk2 virtio guest
+scripts\win.ps1 run               # the launcher, out of the checkout
+scripts\win.ps1 test              # scripts/test.sh all
+scripts\win.ps1 package           # the zip, checked on this PC
+scripts\win.ps1 package --msix    # ... and the Store's MSIX layout ("The Store package")
 ```
+
+In a MINGW64 shell the same are `scripts/build-windows.sh`,
+`scripts/win-run.sh launcher`, `scripts/test.sh all` and
+`scripts/package-windows.sh`.
 
 The artefact is `build/win/package/2ksbox-<version>-windows-x86_64.zip`,
 for testing and for whoever packages from source: the project ships
@@ -606,49 +613,64 @@ a guest and runs `test.sh`'s Direct3D checks (2026-10-03), its
 `SETUP.EXE` and the Win98 half untried. The launcher builds only here, so `scripts/package-windows.sh`
 rolls and checks the zip here too ("Packaging on Windows").
 
+**`scripts\win.ps1` is the way in from PowerShell**, and the way this
+section uses: each verb starts MSYS2's MINGW64 login shell in the
+checkout (MSYS2 from `$env:MSYS2_ROOT`, Scoop's or `C:\msys64`) with
+PowerShell's full environment, puts cargo on `PATH`
+(`scripts/win-ps1.sh`) and runs the bash script, arguments passed
+through. Nobody has to open the MINGW64 shell, and an MSYS2 bash
+started from Git Bash instead gets a stripped environment in which
+rustc finds no Visual Studio.
+
 **MINGW64, not UCRT64 or CLANG64**: the package is MSVC, so the shell
 only supplies tools (clang and lld-link for QEMU, nasm, perl, windres,
 the i686 guest toolchain), and the build was made and tested in this
-one. The scripts refuse the other two shells.
+one. The scripts refuse the other two shells, and `win.ps1` always
+starts MINGW64.
 
 Once, on the PC:
 
-```sh
-# 1. MSYS2 from https://www.msys2.org, then the "MSYS2 MINGW64" shell:
-pacman -Syu                                   # again if it asks to restart
-pacman -S git
-git config --global core.autocrlf false       # belt and braces: CRLF breaks every patch of the queue
-cd /c && git clone --recurse-submodules --shallow-submodules https://github.com/Roboport-Tecnologia/2ksbox
-cd 2ksbox && scripts/build-windows.sh --msys2-deps
-
-# 2. Rust from https://rustup.rs, with both toolchains: MSVC for QEMU's
+```powershell
+# 1. MSYS2 from https://www.msys2.org (or `winget install MSYS2.MSYS2`),
+#    then once in its shell: pacman -Syu (again if it asks to restart).
+# 2. Visual Studio (or its Build Tools) with the C++ desktop workload and the
+#    Windows 11 SDK 10.0.26100 (WHPX needs it), found by scripts/msvc-env.sh.
+# 3. Rust from https://rustup.rs, with both toolchains: MSVC for QEMU's
 #    crates, the launcher, the players and the tools, GNU for the guest
 #    agent and launcher-capi's check. Every script names the one it
 #    wants, so either can be rustup's default:
-./rustup-init.exe -y
-echo 'export PATH="$(cygpath "$USERPROFILE")/.cargo/bin:$PATH"' >> ~/.bashrc && . ~/.bashrc
+.\rustup-init.exe -y
 rustup toolchain install stable-x86_64-pc-windows-msvc stable-x86_64-pc-windows-gnu
 
-# 3. Open Watcom: the same ow-snapshot.tar.xz as on Linux (binaries in binnt64),
+# 4. The checkout, with Git for Windows' git and no CRLF conversion (it
+#    breaks every patch of the queue), then what the build needs from MSYS2.
+#    Windows runs no local script until the execution policy allows it:
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+git -c core.autocrlf=false clone --recurse-submodules --shallow-submodules https://github.com/Roboport-Tecnologia/2ksbox C:\2ksbox
+cd C:\2ksbox
+scripts\win.ps1 build --msys2-deps
+
+# 5. Open Watcom: the same ow-snapshot.tar.xz as on Linux (binaries in binnt64),
 #    open-watcom-v2's Last-CI-build release, unpacked where build-driver9x.sh
 #    looks by default (or anywhere, with WATCOM= naming it). ~ is MSYS2's
-#    /home/<user> or, when that has none, %USERPROFILE%: scripts\win.ps1's
-#    login shell and Git Bash disagree on HOME, and both are tried. Without
-#    it the ISO has no DRIVER9X\ (SETUP tells a Win98 guest "not on this
+#    /home/<user> or, when that has none, %USERPROFILE%: win.ps1's login
+#    shell and Git Bash disagree on HOME, and both are tried. Without it
+#    the ISO has no DRIVER9X\ (SETUP tells a Win98 guest "not on this
 #    disc"), and package-windows.sh refuses such an ISO:
-curl -LO https://github.com/open-watcom/open-watcom-v2/releases/download/Last-CI-build/ow-snapshot.tar.xz
-mkdir -p ~/.local/opt/open-watcom && tar -C ~/.local/opt/open-watcom -xf ow-snapshot.tar.xz
-
-# 4. Visual Studio (or its Build Tools) with the C++ desktop workload and the
-#    Windows 11 SDK 10.0.26100 (WHPX needs it), found by scripts/msvc-env.sh.
+scripts\win.ps1 shell
+#    and in that shell:
+#    curl -LO https://github.com/open-watcom/open-watcom-v2/releases/download/Last-CI-build/ow-snapshot.tar.xz
+#    mkdir -p ~/.local/opt/open-watcom && tar -C ~/.local/opt/open-watcom -xf ow-snapshot.tar.xz
 ```
 
-`--msys2-deps` also installs what `scripts/test.sh` needs here
-(`docs/testing.md` "On Windows"), and the suite runs in this same shell.
+`--msys2-deps` (`pacman -S --needed`, MSYS2's `git` among them) also
+installs what `scripts/test.sh` needs here (`docs/testing.md` "On
+Windows").
 
 Line endings: Git for Windows (the `git` outside MSYS2, which Visual
 Studio and most editors use) sets `core.autocrlf=true` system-wide, and a
-clone or `git worktree add` made with it converts. `.gitattributes`
+clone or `git worktree add` made with it converts unless told not to,
+as step 4 does. `.gitattributes`
 (`* -text`) keeps this repository's files as committed regardless. The
 submodules have their own attributes, so `build-windows.sh` runs every
 git with `core.autocrlf=false` and checks out again any submodule it
@@ -656,30 +678,34 @@ finds converted.
 
 Then, as often as needed:
 
-```sh
-scripts/build-windows.sh                  # qemu-msvc rust mitsuami exec wddm edk2 virtio, and the ISO when its sources moved
-scripts/build-windows.sh rust             # one stage
-scripts/build-windows.sh guest            # the ISO again, whatever the stamp says
-scripts/win-run.sh launcher               # the launcher, out of the checkout
-GDB=1 scripts/win-run.sh player ...       # the player under gdb
-scripts/package-windows.sh                # the zip ("Packaging on Windows")
+```powershell
+scripts\win.ps1 build                     # qemu-msvc rust mitsuami exec wddm edk2 virtio, and the ISO when its sources moved
+scripts\win.ps1 build rust                # one stage
+scripts\win.ps1 build guest               # the ISO again, whatever the stamp says
+scripts\win.ps1 run                       # the launcher, out of the checkout
+scripts\win.ps1 run player ...            # the player
+scripts\win.ps1 test [checks...]          # test.sh, all by default, from a copy (build/test-run.sh)
+scripts\win.ps1 package [args...]         # the zip ("Packaging on Windows")
+scripts\win.ps1 drivers [publish|fetch]   # windows-drivers.sh, publish by default
+scripts\win.ps1 sideload [args...]        # win-sideload.ps1, no MSYS2
+scripts\win.ps1 sh <script> [args...]     # any other script, in MINGW64
+scripts\win.ps1 shell                     # an interactive MINGW64 shell in the checkout
 ```
 
-From PowerShell, `scripts\win.ps1` does the same without opening the
-MINGW64 shell first: each verb starts MSYS2's MINGW64 login shell in
-the checkout (MSYS2 from `$env:MSYS2_ROOT`, Scoop's or `C:\msys64`),
-puts cargo on `PATH` (`scripts/win-ps1.sh`: a non-interactive shell
-skips the `~/.bashrc` line of step 2) and runs the script, arguments
-passed through:
+`scripts\win.ps1` with no verb prints this list. Arguments reach bash
+as words: PowerShell 5.1 does not quote embedded quotes for a native
+program, so keep them simple, and use `shell` for anything with an
+environment variable in front (`GDB=1 scripts/win-run.sh player ...`
+runs the player under gdb).
 
-```powershell
-scripts\win.ps1 build [stages...]          # build-windows.sh
-scripts\win.ps1 run [launcher|player|qemu] # win-run.sh, the launcher by default
-scripts\win.ps1 test [checks...]           # test.sh, all by default
-scripts\win.ps1 package [args...]          # package-windows.sh
-scripts\win.ps1 drivers [publish|fetch]    # windows-drivers.sh, publish by default
-scripts\win.ps1 sideload [args...]         # win-sideload.ps1
-scripts\win.ps1 sh <script> [args...]      # any other script; `shell` for a prompt
+The MINGW64 shell itself still works: the verbs are
+`scripts/build-windows.sh`, `scripts/win-run.sh`, `scripts/test.sh`,
+`scripts/package-windows.sh` and `scripts/windows-drivers.sh`. Started
+from MSYS2's own shortcut, that shell needs cargo on `PATH` from
+`~/.bashrc`:
+
+```sh
+echo 'export PATH="$(cygpath "$USERPROFILE")/.cargo/bin:$PATH"' >> ~/.bashrc
 ```
 
 `scripts/win-run.sh` stands in for the one-folder package: it puts

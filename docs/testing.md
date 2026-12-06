@@ -81,12 +81,18 @@ it (`exec_wine_check`, `mitsuami_check`).
 
 Everything Windows is done natively on Windows (user decision,
 2026-10-02): the suite runs in MSYS2's MINGW64 shell on what
-`scripts/build-windows.sh` built, with no Linux box involved.
+`scripts/build-windows.sh` built, with no Linux box involved. From
+PowerShell, `scripts\win.ps1` opens that shell for each command
+(`docs/build-windows.md`, "Building on Windows"):
 
-```sh
-scripts/build-windows.sh                  # qemu-msvc rust mitsuami exec wddm edk2 virtio guest, as usual
-scripts/test.sh all                       # in the MINGW64 shell
+```powershell
+scripts\win.ps1 build                     # qemu-msvc rust mitsuami exec wddm edk2 virtio guest, as usual
+scripts\win.ps1 test                      # scripts/test.sh all; or name checks: test d3dpt-dp2 whpx-i386
 ```
+
+`win.ps1 test` runs a copy of the script (`build/test-run.sh`), so
+editing `scripts/test.sh` during a run does not break it. In a MINGW64
+shell, `scripts/test.sh all` is the same run.
 
 The suite tests what the package ships (user, 2026-10-09): the QEMU
 built against MSVC's runtime (`build/win/qemu-msvc`, `docs/build-windows.md`

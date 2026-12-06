@@ -232,9 +232,11 @@ knobs, `QEMU_PYTHON` and the macOS floor: `docs/development.md`,
 carries no developer content.
 
 Windows builds **natively on Windows** (ADR-026, user decision
-2026-10-02): in MSYS2's MINGW64 shell `scripts/build-windows.sh` builds
-it, `scripts/test.sh all` tests it (`docs/testing.md` "On Windows") and
-`scripts/package-windows.sh` rolls and checks the package. The cross
+2026-10-02): from PowerShell, `scripts\win.ps1 build` builds it,
+`scripts\win.ps1 test` tests it (`docs/testing.md` "On Windows") and
+`scripts\win.ps1 package` rolls and checks the package; each verb runs
+the bash script (`build-windows.sh`, `test.sh all`,
+`package-windows.sh`) in MSYS2's MINGW64 shell. The cross
 build from Linux (`win-cross.sh` and its container) was retired on
 2026-10-03; don't bring it back. The launcher and `player-mitsuami` are
 MSVC (WinUI 3), and so are the Direct3D executor and DXVK, together

@@ -38,8 +38,8 @@ needs a higher version than the last.
    ones in `docs/00-status.md` "Open threads" before calling one new.
    After any dependency change, `scripts/gen-flatpak-cargo-sources.sh`
    first.
-3. **Run the gate on the PC**: `scripts/build-windows.sh`,
-   `scripts/test.sh all` in the MINGW64 shell, then the Store MSIX
+3. **Run the gate on the PC**: `scripts\win.ps1 build` and
+   `scripts\win.ps1 test` from PowerShell, then the Store MSIX
    (`build-windows.md` "The Store package") with Partner Center's
    identity, through the certification kit.
 4. **Run the gate on the Air**: `scripts/build.sh`, `scripts/test.sh

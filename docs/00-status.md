@@ -1,4 +1,4 @@
-# 0. Status and how to resume (updated 2026-12-03)
+# 0. Status and how to resume (updated 2026-12-06)
 
 The handoff for a new session: the tracks and what each owns, where each
 area stands, the everyday commands, open threads, next steps and the
@@ -24,7 +24,7 @@ is the index.
 | **M8** x87 / SSE fast paths | `tracks/m8-tcg-fastpaths.md` | patches 05, 06, 11, 12, `tools/x87-*`, `tools/sse-guest-test.py`, docs 13, 16 | Done · a real Direct3D workload with and without `*-fast=off` |
 | **M9** TCG on Apple Silicon | `tracks/m9-tcg-aarch64.md` | `tools/tcg-profile.*`, `tools/tcg-hot.py`, the TCG patches from 13 on | Done; optimization closed by user decision (2026-09-12); the game tests uncapped on the Air in doc 22 §6.2 (2026-09-16) · binary32 at PC=24 slower than PC=53 on aarch64, not profiled |
 | **M10** Win98 display driver | `tracks/m10-win98-driver.md` | `guest-tools/src/d3dptvid/core/` and `w9x/`, `guest-tools/build-driver*.sh`, `setup.c`'s 9x role, `tools/win98-*.sh`, doc 19, ADR-012 | Active; steps 0–4 done, step 5 (real titles) under way; Age of Empires' intro videos froze Win98 until the DCI primary became a flat pointer (2026-10-11, doc 19 §46, `gdiprobe.exe`'s DCI case) · the ACPI standby resume, the HAL's `cmd_lock` after a fault (§36, accepted for v1) |
-| **M11** Windows host | `tracks/m11-windows-host.md` | `packaging/windows/`, `build-windows.sh`, `package-windows.sh`, `package-msix.sh`, `win-run.sh`, `embed/mglcntx_embed.c`'s WGL half, `build-windows.md` | Done; Windows builds natively in MSYS2 (ADR-026), the package is all MSVC, runs guests on the user's PC and packs as a Store MSIX (Partner Center's identity, certified 2026-10-17; an installer dropped, ADR-028) · Moto Racer's speed there, live control over AF_UNIX, the Store submission (the user's), zero-copy frames |
+| **M11** Windows host | `tracks/m11-windows-host.md` | `packaging/windows/`, `build-windows.sh`, `package-windows.sh`, `package-msix.sh`, `win-run.sh`, `embed/mglcntx_embed.c`'s WGL half, `build-windows.md` | Done; Windows builds natively in MSYS2 (ADR-026), driven from PowerShell by `scripts\win.ps1`, the package is all MSVC, runs guests on the user's PC and packs as a Store MSIX (Partner Center's identity, certified 2026-10-17; an installer dropped, ADR-028) · Moto Racer's speed there, live control over AF_UNIX, the Store submission (the user's), zero-copy frames |
 | **M12** music | `tracks/m12-music.md` | `libsynth/`, patches 60–61, `soundfonts/`, `bundle::Sound` / `Music`, `tools/midi-guest-test.py`, doc 20 | All stages landed · capture Win98's failing MIDI run, a host MIDI port |
 | **M13** gamepads | `tracks/m13-gamepads.md` | `player-core/src/pad.rs`, `gamepad/`, patches 26–27, `bundle::Pad`, `tools/pad-guest-test.py` | Done · a real controller on the key mapping, the USB pad on Win98 FE / Me |
 | **M14** Voodoo 2 device | `tracks/m14-voodoo2.md` | `voodoo/`, patch 62 and the Voodoo patches after it, `tools/voodoo-guest-test.py`, `scripts/sync-86box-voodoo.sh`, doc 21 | Active on `main`; the Air done 2026-10-04 (Quake II 147.9 fps, UT 39.9, as on Linux) · a second Glide game after one has quit, a client left on a dead ring, DxDiag's Direct3D 7 `GetDC`, the Windows build (no run on the MSVC QEMU), Diablo II measured, patches 64 and 71 upstream |
@@ -97,8 +97,12 @@ scripts/build.sh --x86_64  # on the Air: the Intel build, under Rosetta, into bu
 scripts/test.sh            # host stage; `all` adds the guests (before any
                            # commit touching QEMU, embed, the D3D device, guest DLLs)
 
-# the PC, from PowerShell: each verb opens MINGW64 itself (build-windows.md)
-scripts\win.ps1 build      # build-windows.sh; also run, test, package, drivers, sideload, shell
+# the PC, from PowerShell: each verb opens MINGW64 itself (build-windows.md
+# "Building on Windows"; no verb lists them)
+scripts\win.ps1 build      # build-windows.sh [stages]; --msys2-deps once
+scripts\win.ps1 run        # win-run.sh launcher
+scripts\win.ps1 test       # test.sh all, from a copy
+scripts\win.ps1 package    # package-windows.sh; also drivers, sideload, sh, shell
 
 # a machine the way the launcher runs it
 target/release/launcherx --print-args <machine>/machine.toml   # the exact QEMU line

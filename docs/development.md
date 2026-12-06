@@ -555,7 +555,7 @@ static C runtime) and builds only on a PC (`scripts/build-windows.sh mitsuami`,
 ```sh
 (cd launcher-mitsuami && cargo run --release)
 launcher-mitsuami/target/release/launcher-mitsuami   # or the built binary
-scripts/win-run.sh launcher                          # Windows, in MSYS2's MINGW64 shell
+scripts\win.ps1 run                                  # Windows, from PowerShell (build-windows.md)
 ```
 
 It finds the player as every launcher does (doc 07: the mitsuami player
@@ -850,8 +850,9 @@ build".
 
 ### Windows (`.zip`)
 
-Built on a Windows PC, in MSYS2's MINGW64 shell
-(`scripts/build-windows.sh`, `scripts/package-windows.sh`; ADR-026):
+Built on a Windows PC, from PowerShell (`scripts\win.ps1 build`, then
+`scripts\win.ps1 package`, which run `scripts/build-windows.sh` and
+`scripts/package-windows.sh` in MSYS2's MINGW64 shell; ADR-026):
 `2ksbox.exe` (the launcher) and `2ksbox-player.exe` (`player-mitsuami`),
 WinUI 3 and MSVC, needing the Windows App Runtime 2.4 or later,
 `2ksbox-player-x86_64.exe` (Windows 11's, under WHPX with the libtpms
