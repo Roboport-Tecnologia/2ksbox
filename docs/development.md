@@ -756,7 +756,10 @@ a git `url` + `tag` + `commit` (`scripts/flathub-source.py`), with
 on the last build's repository. `docs/release.md` has the step.
 
 **What Flathub shows comes from the metainfo**
-(`packaging/linux/com._2ksbox.Launcher.metainfo.xml`): the developer
+(`packaging/linux/com._2ksbox.Launcher.metainfo.xml`, which the
+Flatpak installs through `scripts/flatpak-metainfo.py`: its ID, and one
+more paragraph in the description, the devices it does not ask for and
+how to allow them): the developer
 (Roboport Tecnologia), the help, bug tracker and source links, the
 branding colours (the icon's teal, light and dark), the controls, the
 screenshots and each release's notes. The screenshots are PNGs in the

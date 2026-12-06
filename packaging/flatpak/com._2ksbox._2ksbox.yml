@@ -415,7 +415,9 @@ modules:
       # for their windows from $FLATPAK_ID (`paths::app_id`). What
       # package-linux.sh staged under the Linux name goes.
       - sed 's/com\._2ksbox\.Launcher/com._2ksbox._2ksbox/g' packaging/linux/com._2ksbox.Launcher.desktop | install -Dm644 /dev/stdin /app/share/applications/com._2ksbox._2ksbox.desktop
-      - sed 's/com\._2ksbox\.Launcher/com._2ksbox._2ksbox/g' packaging/linux/com._2ksbox.Launcher.metainfo.xml | install -Dm644 /dev/stdin /app/share/metainfo/com._2ksbox._2ksbox.metainfo.xml
+      # The metainfo also gets the Flatpak's own paragraph: the devices it
+      # does not ask for, and how to allow them (scripts/flatpak-metainfo.py)
+      - mkdir -p /app/share/metainfo && python3 scripts/flatpak-metainfo.py packaging/linux/com._2ksbox.Launcher.metainfo.xml /app/share/metainfo/com._2ksbox._2ksbox.metainfo.xml
       - rm -f /app/share/icons/hicolor/*/apps/com._2ksbox.Launcher.png /app/share/2ksbox/desktop/com._2ksbox.Launcher.*
       # The icon is a raster set, not one scalable file, so each size is
       # exported under its own directory, where flatpak's export looks;
