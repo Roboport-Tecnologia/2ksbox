@@ -140,9 +140,11 @@ in-guest shelf on a real XP.
   (`basexp-br`) 15 of 17, Win98 (`base98-br`) 34 of 39, the same checks
   failing with either ISO because of the images (XP's MAPMEM service
   does not start; Win98's already has the drivers, so the first `/ALL`
-  stages them). Open: the driver binaries the SDK's toolchains built
-  (mingw 16.2 since GNOME 51, our Open Watcom) running a game in a
-  guest, not only installed. The sandbox (2026-12-04, user): no
+  stages them). Since GNOME 51 the SDK's guest drivers are the host's
+  (2026-12-05): the Win98 driver and mini-VDD (our Open Watcom) are
+  byte for byte the same, and the HAL and the XP driver (mingw 16.2, as
+  the host's) differ only in their link timestamps and checksums, so a
+  game on the host-built drivers covers the Flatpak's. The sandbox (2026-12-04, user): no
   `--filesystem`, the user's files through the document portal with
   the macOS sandbox's grants model (`grants::portal`, `reach`,
   `ask_after_drop`; QEMU patch 108 for the portal's refused locks), and
@@ -153,8 +155,12 @@ in-guest shelf on a real XP.
   portal's D-Bus API as its dialog grants one: a `.cue` exported alone
   gets the tracks question, and once its folder is granted `reach`
   puts both the single document and the plain host path under the
-  folder's document, the question gone. Open: the same through the
-  real dialog on a desktop, and a drop. Windows live control (AF_UNIX) is
+  folder's document, the question gone. Squash-merged to `main` on
+  2026-12-05; the user installed the Flatpak from GNOME Software (the
+  `2ksbox-local` remote) and ran it by hand: machines, and discs added
+  through the real portal dialog, all worked. Open: the screenshots
+  (the user's), then step 3, a signed tag and the Flathub repository's
+  manifest. Windows live control (AF_UNIX) is
   M11's item. Every packager has run with the mitsuami launcher, the
   Linux one last, on 2026-10-16 (track M19).
 - **Clone cannot be cancelled once copying.** `std::fs::copy` keeps the

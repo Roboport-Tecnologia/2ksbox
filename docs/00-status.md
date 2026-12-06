@@ -327,7 +327,10 @@ tracks, plus the items no track owns.
 9. **M6, launcher and packages.** `CDSHELF.EXE`'s Win98 (ASPI) run.
     The AppImage and the standalone Windows installer are dropped
     (ADR-028: binaries only through app stores). Flathub, revived
-    2026-11-29 (user), is on `track/m6-flathub` (`tracks/m6-launcher.md`).
+    2026-11-29 (user): the Flatpak is ready and on `main` (2026-12-05,
+    the user's run from GNOME Software); left are the screenshots and a
+    signed tag with the Flathub repository's manifest
+    (`tracks/m6-launcher.md`).
 9a. **M19, the launcher on mitsuami.** The flip is done (2026-10-02);
     mitsuami is the crates.io release 2.5.2 (since 2026-12-05: GTK's
     surface placed before the frame's paint; 2.5.1 from 2026-11-24,
