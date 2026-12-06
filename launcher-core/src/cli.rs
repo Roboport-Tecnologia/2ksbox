@@ -159,6 +159,12 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
                 if form.host_drive_note_warning() { " (warning)" } else { "" },
                 form.host_drive_note()
             );
+            // and under the controller row, with the USB controller picked
+            // (a new machine starts with none, which needs no gamepad)
+            form.choose_pad(bundle::Pad::Usb);
+            if let Some(note) = form.pad_sandbox_note() {
+                println!("pad note (warning): {note}");
+            }
         }
         "--host-check" => {
             // The other half of `--kvm`: what this host can do for the

@@ -25,6 +25,23 @@
 #   scripts/package-flatpak.sh --local-remote
 #                                           ... then offer the build to your
 #                                           own installation as a store would
+#   scripts/package-flatpak.sh --flathub <tag>
+#                                           write the two Flathub repositories'
+#                                           contents for release <tag>, and
+#                                           lint them; builds nothing
+#
+# --flathub <tag> wants HEAD at <tag>, the tag signed and on origin (as
+# `scripts/release.sh tag` leaves it), and the checks below passing. It
+# writes $FLATPAK_BUILD_DIR/flathub/com._2ksbox._2ksbox/ (the manifest,
+# cargo-sources.json, flathub.json) and .../com._2ksbox._2ksbox.Wine/ (its
+# manifest, flathub.json), this repository's source in each a git `url`,
+# `tag` and `commit` instead of the local checkout, and runs Flathub's
+# linter (org.flatpak.Builder's flatpak-builder-lint) on both manifests
+# and on $FLATPAK_BUILD_DIR/repo, the last build's export (the same
+# content but for where the source came from). Copy each folder into its
+# Flathub repository: the first time, a pull request to flathub/flathub
+# on a branch made from its `new-pr` branch; after that, a commit to
+# flathub/com._2ksbox._2ksbox (docs/release.md).
 #
 # Every build is also exported to an OSTree repository,
 # $FLATPAK_BUILD_DIR/repo. --local-remote adds it to your own (default,
@@ -68,7 +85,7 @@ BRANCH=stable
 MANIFEST="packaging/flatpak/$APPID.yml"
 WINE_MANIFEST="packaging/flatpak/$WINEID.yml"
 BUILD_DIR="${FLATPAK_BUILD_DIR:-$ROOT/build/flatpak}"
-INSTALL=1 ONLY_CHECK=0 WINE=1 APP=1 LOCAL_REMOTE=0
+INSTALL=1 ONLY_CHECK=0 WINE=1 APP=1 LOCAL_REMOTE=0 FLATHUB_TAG=
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-install) INSTALL=0; shift ;;
@@ -76,7 +93,8 @@ while [ $# -gt 0 ]; do
     --wine-only) APP=0; shift ;;
     --check) ONLY_CHECK=1; shift ;;
     --local-remote) LOCAL_REMOTE=1; shift ;;
-    -h|--help) sed -n '2,56p' "$0"; exit 0 ;;
+    --flathub) FLATHUB_TAG="${2:?package-flatpak.sh: --flathub <tag>}"; shift 2 ;;
+    -h|--help) sed -n '2,73p' "$0"; exit 0 ;;
     *) echo "package-flatpak.sh: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -195,21 +213,24 @@ smoke() {
     echo "package-flatpak.sh: no disk image to export (qemu-img create in the sandbox, or flatpak document-export, failed)" >&2; fail=1
   fi
   rm -f "$img"
-  # The devices the app does not ask for (KVM, the CD/DVD drive): without
-  # them the new-machine form's acceleration note and its disabled drive
-  # row say, in the warning colour, how to allow them; with the user's
+  # The devices the app does not ask for (KVM, the CD/DVD drive,
+  # gamepads): without them the new-machine form's acceleration note, its
+  # disabled drive row and its controller row say, in the warning colour,
+  # how to allow them; with the user's
   # `--device=all` neither warns and the drive row can be used. `--kvm`
   # prints what the form shows, for a new XP machine.
   echo "==> the devices the app does not ask for (the new-machine form)"
   local closed opened
   closed=$(flatpak run --user --command=2ksbox "$APPID//$BRANCH" --kvm 2>/dev/null || true)
-  printf '%s\n' "$closed" | grep -E '^(accel note|drive row)' | sed 's/^/closed         /'
+  printf '%s\n' "$closed" | grep -E '^(accel note|drive row|pad note)' | sed 's/^/closed         /'
   printf '%s\n' "$closed" | grep -q "^accel note (warning): The app cannot reach this computer's hardware virtualization" || {
     echo "package-flatpak.sh: without KVM the acceleration note does not warn how to allow it" >&2; fail=1; }
   printf '%s\n' "$closed" | grep -q "^drive row: shown, disabled; note (warning): The app cannot reach this computer's CD/DVD drive" || {
     echo "package-flatpak.sh: without devices the drive row is not shown disabled with its warning" >&2; fail=1; }
+  printf '%s\n' "$closed" | grep -q "^pad note (warning): The app cannot reach this computer's gamepads" || {
+    echo "package-flatpak.sh: without devices the controller row does not warn how to allow gamepads" >&2; fail=1; }
   opened=$(flatpak run --user --device=all --command=2ksbox "$APPID//$BRANCH" --kvm 2>/dev/null || true)
-  printf '%s\n' "$opened" | grep -E '^(accel note|drive row)' | sed 's/^/--device=all   /'
+  printf '%s\n' "$opened" | grep -E '^(accel note|drive row|pad note)' | sed 's/^/--device=all   /'
   if printf '%s\n' "$opened" | grep -q "cannot reach"; then
     echo "package-flatpak.sh: with --device=all the form still says the app cannot reach a device" >&2; fail=1
   fi
@@ -299,6 +320,48 @@ if [ -n "$missing" ]; then
 fi
 [ "$pin_fail" = 0 ] || exit 1
 
+# --- Flathub's repositories, for a release tag ---------------------------
+flathub() {
+  local tag=$FLATHUB_TAG url=https://github.com/Roboport-Tecnologia/2ksbox.git out="$BUILD_DIR/flathub" commit fail=0
+  commit=$(git rev-parse -q --verify "refs/tags/$tag^{commit}") || {
+    echo "package-flatpak.sh: no tag $tag here (scripts/release.sh tag)" >&2; return 1; }
+  [ "$(git rev-parse HEAD)" = "$commit" ] || {
+    echo "package-flatpak.sh: HEAD is not $tag; check it out first, so the checks above are the tag's" >&2; return 1; }
+  git cat-file -p "refs/tags/$tag" | grep -q -- '-----BEGIN [A-Z ]*SIGNATURE-----' || {
+    echo "package-flatpak.sh: $tag is not a signed tag (scripts/release.sh tag signs it)" >&2; return 1; }
+  [ "$(git ls-remote origin "refs/tags/$tag^{}" | cut -f1)" = "$commit" ] || {
+    echo "package-flatpak.sh: $tag is not on origin at $commit; push it first" >&2; return 1; }
+  rm -rf "$out" && mkdir -p "$out/$APPID" "$out/$WINEID"
+  cp "packaging/flatpak/$APPID.yml" packaging/flatpak/cargo-sources.json packaging/flatpak/flathub.json "$out/$APPID/"
+  cp "packaging/flatpak/$WINEID.yml" packaging/flatpak/flathub.json "$out/$WINEID/"
+  local m
+  for m in "$out/$APPID/$APPID.yml" "$out/$WINEID/$WINEID.yml"; do
+    python3 scripts/flathub-source.py "$m" "$url" "$tag" "$commit" || return 1
+  done
+  echo "==> $out"
+  find "$out" -type f | sed "s|^$out/|    |" | sort
+  # Flathub's linter, as its builders run it
+  if ! flatpak info --user org.flatpak.Builder >/dev/null 2>&1; then
+    echo "==> installing org.flatpak.Builder (Flathub's linter)"
+    flatpak install --user -y --noninteractive flathub org.flatpak.Builder >/dev/null
+  fi
+  local lint=(flatpak run --user --command=flatpak-builder-lint org.flatpak.Builder)
+  for m in "$out/$APPID/$APPID.yml" "$out/$WINEID/$WINEID.yml"; do
+    echo "==> flatpak-builder-lint manifest $(basename "$m")"
+    "${lint[@]}" manifest "$m" || fail=1
+  done
+  if [ -d "$REPO" ]; then
+    echo "==> flatpak-builder-lint repo $REPO (the last build)"
+    "${lint[@]}" repo "$REPO" || fail=1
+  else
+    echo "==> no $REPO yet: build once, then lint again for the repository's checks"
+  fi
+  if [ "$fail" = 0 ]; then echo "==> ready for Flathub: $out"; else echo "package-flatpak.sh: Flathub's linter has complaints (above)" >&2; fi
+  return $fail
+}
+REPO="$BUILD_DIR/repo"
+if [ -n "$FLATHUB_TAG" ]; then flathub; exit $?; fi
+
 # --- the manifests, with this commit -------------------------------------
 # The app and the Wine add-on build this repository from git at HEAD.
 HEAD_COMMIT=$(git rev-parse HEAD)
@@ -324,7 +387,6 @@ avail=$(df -Pk "$BUILD_DIR" | awk 'NR==2 {print int($4/1048576)}')
 echo "==> installation: ${FLATPAK_USER_DIR:-$HOME/.local/share/flatpak}"
 echo "==> build dir:    $BUILD_DIR (${avail} GB free)"
 
-REPO="$BUILD_DIR/repo"
 args=(--user --force-clean --default-branch="$BRANCH" --state-dir "$BUILD_DIR/state" --repo "$REPO")
 [ "$INSTALL" = 1 ] && args+=(--install)
 if [ "$APP" = 1 ]; then

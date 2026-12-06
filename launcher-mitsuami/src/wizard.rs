@@ -664,6 +664,7 @@ fn InputPage() -> impl View {
                         @reset=move |()| wiz.edit(Form::reset_pad)
                     />
                     <AccelLine note=get(wiz, |f| (f.pad_warning().unwrap_or_default().to_owned(), true))/>
+                    <AccelLine note=get(wiz, |f| (f.pad_sandbox_note().unwrap_or_default().to_owned(), true))/>
                     <Note text=get(wiz, |f| joined(f.pad_notes()))/>
                 </Column>
             </Show>

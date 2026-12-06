@@ -56,20 +56,19 @@ add-extensions:
 finish-args:
   # The GPU, for the shader chain and the guest's 3D.
   - --device=dri
-  # A gamepad (M13). `--device=dri` does not cover /dev/input. Without
-  # this the player's gilrs source silently sees no controller, which
-  # looks the same as a host with nothing plugged in. `player --pads`
-  # inside the sandbox tells the two apart.
-  - --device=input
   # Not `--device=kvm` (GNOME Software rates it a "system device",
-  # potentially unsafe; user, 2026-12-05) nor `--device=all`, which the
-  # host's own CD/DVD drive needs (`/dev/sr*`, M5h; user, 2026-12-04).
-  # Both are the user's to grant with one override,
+  # potentially unsafe; user, 2026-12-05), nor `--device=input` for
+  # gamepads (M13; a Flatpak older than 1.15.6 cannot install an app that
+  # asks for it, Flathub's linter wants a minimum version, and the LTS
+  # distributions ship older; user, 2026-12-06), nor `--device=all`, which
+  # the host's own CD/DVD drive needs (`/dev/sr*`, M5h; user, 2026-12-04).
+  # All three are the user's to grant with one override,
   # `flatpak override --user --device=all com._2ksbox._2ksbox` (or
   # Flatseal's "All devices"), and the new-machine form says so when the
-  # sandbox hides either (`player::kvm_closed_by_sandbox`,
-  # `host_drive::closed_by_sandbox`). Until then every machine is
-  # emulated.
+  # sandbox hides them (`player::kvm_closed_by_sandbox`,
+  # `host_drive::closed_by_sandbox`, `Form::pad_sandbox_note`). Until
+  # then every machine is emulated and the player sees no gamepad
+  # (`player --pads` in the sandbox).
   # Wayland first, X11 as the fallback GTK takes without it.
   # On a wlroots compositor the sandbox's socket never offers the
   # shortcut-inhibit protocol (doc 03 "Input path"), so host shortcuts

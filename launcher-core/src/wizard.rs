@@ -1805,6 +1805,15 @@ impl Form {
     /// steps buy a Windows game nothing. The port is still the right
     /// answer for DOS, including a DOS box under Windows, and the
     /// picker's own note says so.
+    /// Under the controller picker in the Flatpak, in the warning colour:
+    /// the sandbox keeps the host's gamepads away (the app asks for no
+    /// `input` device, which an older Flatpak cannot install; user,
+    /// 2026-12-06), so say how to allow them. Nothing for no controller.
+    pub fn pad_sandbox_note(&self) -> Option<&'static str> {
+        (self.pad != Pad::None && crate::grants::device_closed("input"))
+            .then_some(concat!("The app cannot reach this computer's gamepads. ", allow_devices!()))
+    }
+
     pub fn pad_warning(&self) -> Option<&'static str> {
         /// `Keys` and `None` are the same thing to the guest: no device.
         fn device(pad: Pad) -> Option<Pad> {

@@ -54,7 +54,17 @@ needs a higher version than the last.
    `origin`. Every package uploaded must come from the
    tagged commit; if a fix lands after the tag, it is the next version.
 6. **Upload** both packages from the store repository's submission
-   steps.
+   steps. **Flathub**: with the tag checked out,
+   `scripts/package-flatpak.sh --flathub v<version>` writes the two
+   Flathub repositories' contents (`flathub/com._2ksbox._2ksbox`, and
+   `.Wine`, under `FLATPAK_BUILD_DIR`), this repository's source in
+   each a git `url` + `tag` + `commit`, and runs Flathub's linter on
+   them and on the last build. Copy each folder into its repository: a
+   commit to `flathub/com._2ksbox._2ksbox` (and the add-on's when it
+   changed), which Flathub builds and publishes. The first time, a pull
+   request to `flathub/flathub` on a branch from its `new-pr`. The
+   `windows-drivers` release assets a manifest names must stay
+   published: every release's build downloads them.
 7. **When the listings are live**, put the store links in the manual's
    `install.mdx` (it says neither listing is up yet) and in `README.md`,
    and update `docs/00-status.md`.
