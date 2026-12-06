@@ -38,8 +38,8 @@ turn a machine off.
 
 Screenshots go to your Pictures folder, in `2ksbox`, numbered
 `2ksbox-0001.png`, `2ksbox-0002.png` and so on. The Mac App Store
-version saves them to your machines folder instead (Help > Open
-Machines Folder).
+version and the Flatpak save them to your machines folder instead
+(Help > Open Machines Folder).
 
 ## The mouse
 

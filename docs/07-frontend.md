@@ -1110,8 +1110,8 @@ screenshots) needs somewhere to host them.
   (ADR-028: the AppImage was dropped), for distribution rather
   than sandboxing: no distro `qemu` can replace our patch queue, and
   Flathub is where a stranger finds a Linux app. Its sandbox is the
-  macOS App Store build's model (`grants`): the GPU, gamepads and the
-  network (KVM and the CD/DVD drive the user's to grant), and the
+  macOS App Store build's model (`grants`): the GPU and the network
+  (KVM, gamepads and the CD/DVD drive the user's to grant), and the
   user's files only through the
   document portal, each pick kept by the portal, its companions' folder
   asked for, a machine's files opened through the grant that holds them

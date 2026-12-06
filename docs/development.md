@@ -747,8 +747,19 @@ from GNOME Software, KDE Discover or `flatpak install --user
 add-on; each later build arrives through `flatpak update`. The remote
 is unsigned, being this machine's own build output.
 
+**For Flathub**, `scripts/package-flatpak.sh --flathub <tag>` writes
+what goes into the two Flathub repositories, for a signed release tag
+checked out and pushed: each manifest with this repository's source as
+a git `url` + `tag` + `commit` (`scripts/flathub-source.py`), with
+`cargo-sources.json` and `flathub.json`, and runs Flathub's linter
+(`flatpak-builder-lint` from `org.flatpak.Builder`) on the manifests and
+on the last build's repository. `docs/release.md` has the step.
+
 **What Flathub shows comes from the metainfo**
-(`packaging/linux/com._2ksbox.Launcher.metainfo.xml`): the developer
+(`packaging/linux/com._2ksbox.Launcher.metainfo.xml`, which the
+Flatpak installs through `scripts/flatpak-metainfo.py`: its ID, and one
+more paragraph in the description, the devices it does not ask for and
+how to allow them): the developer
 (Roboport Tecnologia), the help, bug tracker and source links, the
 branding colours (the icon's teal, light and dark), the controls, the
 screenshots and each release's notes. The screenshots are PNGs in the
@@ -762,14 +773,16 @@ x86_64: the Wine add-on's pair is x86_64 code, and no Linux on Arm has
 run the app. The add-on's own Flathub repository needs the same file.
 
 **The app reaches your files only through the document portal**
-(user, 2026-12-04): no `--filesystem`, and the devices are `dri` and
-`input`. KVM (GNOME Software rates `--device=kvm` a "system device",
-potentially unsafe; user, 2026-12-05) and the host's CD/DVD drive are
-the user's to grant with one `flatpak override --user --device=all
-com._2ksbox._2ksbox`; until then every machine is emulated, and the
-new-machine form says how in the warning colour, under the acceleration
-row and under the real-drive row, which it shows disabled (user,
-2026-12-05). Both read the sandbox's grant from `/.flatpak-info`
+(user, 2026-12-04): no `--filesystem`, and the one device is `dri`.
+KVM (GNOME Software rates `--device=kvm` a "system device", potentially
+unsafe; user, 2026-12-05), gamepads (`--device=input` needs Flatpak
+1.15.6, which the LTS distributions lack, and Flathub's linter wants
+the minimum declared; user, 2026-12-06) and the host's CD/DVD drive
+are the user's to grant with one `flatpak override --user
+--device=all com._2ksbox._2ksbox`; until then every machine is
+emulated, and the form says how in the warning colour, under the
+acceleration row, under the real-drive row, which it shows disabled,
+and under the controller row (user, 2026-12-05). Both read the sandbox's grant from `/.flatpak-info`
 (`grants::device_closed`), not the host, so they show on a host with no
 drive or no KVM too; `launcherx --kvm` prints them. The
 files are the macOS App Store build's model (`launcher_core::grants`):

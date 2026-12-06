@@ -5,7 +5,7 @@ open source (the code is at <https://github.com/Roboport-Tecnologia/2ksbox>), an
 this page says what it does with your data, which is almost nothing.
 
 *This page is the privacy policy for every build of 2ksbox, from an
-app store or built from the official source. Last changed 2026-10-09.*
+app store or built from the official source. Last changed 2026-12-06.*
 
 ## What 2ksbox collects
 
@@ -25,7 +25,10 @@ open and delete:
   (the app runs in Apple's sandbox, which keeps its files in that
   container).
 - On macOS, any other build: `~/Library/Application Support/2ksbox`.
-- On Linux: `~/.local/share/2ksbox`.
+- On Linux, installed as the Flatpak (Flathub):
+  `~/.var/app/com._2ksbox._2ksbox/data/2ksbox` (Flatpak keeps each app's
+  files in its own folder there).
+- On Linux, any other build: `~/.local/share/2ksbox`.
 
 That folder holds your machines (their settings, disk images and
 snapshots), your disc shelf (paths to disc images you added), your
@@ -36,11 +39,12 @@ are never sent anywhere, and you can delete them at any time.
 
 Screenshots you take in the player (Ctrl+Alt+S, Ctrl+Alt+Shift+S) are
 saved in your Pictures folder, in `2ksbox` (the Mac App Store version
-saves them in your machines folder).
+and the Flatpak save them in your machines folder).
 
-Uninstalling the Microsoft Store package leaves that folder in place,
-so your machines survive a reinstall. Delete the folder yourself if you
-want everything gone.
+Uninstalling the Microsoft Store package or the Flatpak leaves that
+folder in place, so your machines survive a reinstall. Delete the
+folder yourself if you want everything gone (for the Flatpak,
+`flatpak uninstall --delete-data com._2ksbox._2ksbox` does it).
 
 If you got 2ksbox from an app store, the store handles the download
 (and any payment) under its own privacy policy. 2ksbox receives
@@ -70,7 +74,11 @@ There is no update check, no licence check and no "phone home".
 
 2ksbox opens the disk images, disc images and folders you point it at.
 It reads and writes them only to run your machines, and never copies or
-uploads them.
+uploads them. The Mac App Store version and the Flatpak can open only
+the files and folders you pick or drop; the system remembers those
+choices for them, and you can revoke them in the system's settings
+(Flatseal or `flatpak permission-reset com._2ksbox._2ksbox` for the
+Flatpak).
 
 ## The clipboard and a shared folder
 

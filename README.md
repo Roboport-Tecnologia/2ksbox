@@ -264,7 +264,7 @@ Keys in the player window:
 | Ctrl+Alt+K | hand the host's own shortcuts (the Windows key, Alt+Tab) back to the host, or to the guest again |
 | Ctrl+Alt+Shift+D | Ctrl+Alt+Del in the guest |
 | Ctrl+Alt+Shift+F | windowed full screen on and off |
-| Ctrl+Alt+S | save the guest's own frame as a PNG, in your Pictures folder's `2ksbox` (the Mac App Store build: the machines folder) |
+| Ctrl+Alt+S | save the guest's own frame as a PNG, in your Pictures folder's `2ksbox` (the Mac App Store build and the Flatpak: the machines folder) |
 | Ctrl+Alt+Shift+S | save what the window shows (scaled, through the CRT shader) as a PNG, in the same folder |
 | Alt+F4, Ctrl+Q | close the window; it asks first, since that stops the machine at once |
 

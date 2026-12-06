@@ -71,11 +71,12 @@ things work differently from a build of your own:
   tracks, 2ksbox asks for their folder right after: click **Open**. It
   asks the same for a disc you drop. Machines inside the machines
   folder you chose need nothing more.
-- **Hardware virtualization and your CD or DVD drive.** The Flatpak
-  can't reach either until you allow it, so every machine is emulated
-  and **Real CD/DVD drive** is greyed out. The new-machine form says so
-  in warning colour. To allow both, turn on **All devices** for 2ksbox in Flatseal, or
-  run this, then start 2ksbox again:
+- **Hardware virtualization, your CD or DVD drive, and your
+  controllers.** The Flatpak can't reach them until you allow it: every
+  machine is emulated, **Real CD/DVD drive** is greyed out, and a
+  controller does nothing. The machine's settings say so in warning
+  colour. To allow all three, turn on **All devices** for 2ksbox in
+  Flatseal, or run this, then start 2ksbox again:
 
   ```sh
   flatpak override --user --device=all com._2ksbox._2ksbox
