@@ -483,7 +483,14 @@ fn NoMachines() -> impl View {
         <Column grow=1.0 gap=Spacing::Md align=Align::Center justify=Justify::Center padding=Spacing::Xl>
             <Text text_style=TextStyle::Title>"No machines yet"</Text>
             <Text color=Color::SecondaryLabel>{move || library.read(|m| m.library_dir.display().to_string())}</Text>
-            <Button role=ButtonRole::Default @click=move || wizard.open_fresh()>"New machine"</Button>
+            // Off while the wizard is open, as each button that opens a
+            // modal window is: on Windows, one left enabled under the pointer
+            // behind the window kept taking the pointer back from it every
+            // half second, so the window's hover flickered (WinUI's
+            // microsoft-ui-xaml#10758). A disabled one drops it.
+            <Button role=ButtonRole::Default enabled=move || !wizard.is_open() @click=move || wizard.open_fresh()>
+                "New machine"
+            </Button>
         </Column>
     }
 }

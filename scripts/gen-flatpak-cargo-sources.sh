@@ -97,7 +97,10 @@ assert len(cfg) == 1, f"expected exactly one cargo config entry, got {len(cfg)}"
 # mitsuami is what the second lock file is here for; a merge that lost it
 # would be an offline build that fails hours in.
 assert any("mitsuami" in e.get("url", "") for e in merged), "no mitsuami source: launcher-mitsuami's lock did not make it in"
-json.dump(merged, open(out, "w"), indent=4)
-open(out, "a").write("\n")
+# LF on every host: Windows' Python writes CRLF by default, which
+# rewrites every line of the committed file
+with open(out, "w", newline="\n") as f:
+    json.dump(merged, f, indent=4)
+    f.write("\n")
 print(f"{len(merged)} sources: {kinds}")
 EOF

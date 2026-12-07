@@ -149,7 +149,7 @@ impl Wizard {
         self.edit(|f| f.open = false);
     }
 
-    fn is_open(&self) -> bool {
+    pub fn is_open(&self) -> bool {
         self.read(|f| f.open)
     }
 

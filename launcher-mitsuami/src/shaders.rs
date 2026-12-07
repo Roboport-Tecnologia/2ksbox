@@ -264,7 +264,12 @@ pub fn ShaderProfilesWindow() -> impl View {
             <Column grow=1.0 min_height=0>
                 {crate::shot::arm(&["profiles", "saveprofile"])}
                 <Toolbar>
-                    <Button icon=crate::machines::icons::NEW @click=move || shaders.open_editor(Editor::new_profile)>
+                    // Off while the editor is open (`NoMachines`' New machine).
+                    <Button
+                        icon=crate::machines::icons::NEW
+                        enabled=move || !shaders.editor.with(|e| e.open)
+                        @click=move || shaders.open_editor(Editor::new_profile)
+                    >
                         "New"
                     </Button>
                     <Button

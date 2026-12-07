@@ -168,7 +168,10 @@ pub fn AboutWindow() -> impl View {
                 </ScrollView>
                 <Separator/>
                 <Row padding=Spacing::Lg gap=Spacing::Md justify=Justify::SpaceBetween>
-                    <Button @click=move || about.show_licenses()>{licenses::OPEN}</Button>
+                    // Off while its window is open (`NoMachines`' New machine).
+                    <Button enabled=move || !about.licenses.get() @click=move || about.show_licenses()>
+                        {licenses::OPEN}
+                    </Button>
                     <Button role=ButtonRole::Default @click=move || about.open.set(false)>"Close"</Button>
                 </Row>
             </Column>

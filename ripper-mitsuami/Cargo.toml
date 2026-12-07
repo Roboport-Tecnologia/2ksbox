@@ -24,6 +24,6 @@ kde = ["mitsuami/kde"]
 # No C API: this links no QEMU.
 libdisc = { path = "../libdisc", default-features = false }
 # Pinned exact, as the launcher's (a distributed binary).
-mitsuami = { version = "=2.5.2", default-features = false }
+mitsuami = { version = "=2.5.3", default-features = false }
 # RIPPER_SHOT, the headless screenshot.
 png = "0.18"
