@@ -1895,6 +1895,7 @@ impl Form {
                 host_drive: None,
                 host_drive_speed: None,
                 host_drive_first: false,
+                host_drive_unplugged: false,
                 clipboard: false,
                 pad: None,
                 board: edit.board.clone(),

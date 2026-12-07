@@ -359,6 +359,26 @@ pub fn mac_x64_refusal() -> &'static str {
     }
 }
 
+/// `machine` as this start runs it. A saved real drive that is not
+/// connected now is left out (an empty drive in its place when it is the
+/// first CD-ROM, so the letters stay; `Machine::host_drive_unplugged`),
+/// and stays in the machine for the next start: QEMU cannot open a drive
+/// that is not there, and the machine would not start at all.
+/// `launcherx --start-args` prints what this gives.
+pub fn as_started(machine: &Machine) -> std::borrow::Cow<'_, Machine> {
+    match &machine.host_drive {
+        Some(dev) if !crate::host_drive::connected(dev) => {
+            crate::fatal::entry(&format!(
+                "[player] the real CD/DVD drive {} is not connected; starting {}",
+                dev.display(),
+                if machine.host_drive_leads() { "with an empty drive in its place" } else { "without it" }
+            ));
+            std::borrow::Cow::Owned(Machine { host_drive_unplugged: true, ..machine.clone() })
+        }
+        _ => std::borrow::Cow::Borrowed(machine),
+    }
+}
+
 /// Spawn `player` on `machine`. Inherits the launcher's stdout/stderr
 /// when there is a terminal to inherit. When there is not (a
 /// double-clicked launcher on Windows, which has no console and gives
@@ -383,6 +403,7 @@ pub fn spawn(
     if let Some(why) = cannot_start(machine) {
         return Err(std::io::Error::other(why));
     }
+    let machine = &*as_started(machine);
     prepare(machine)?;
     let mut args = machine.qemu_args(&pc_bios_dir(), shelf);
     if let Some(extra) = qmp_socket.and_then(crate::control::qmp_args) {

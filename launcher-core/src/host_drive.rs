@@ -46,6 +46,14 @@ pub fn list() -> Vec<HostDrive> {
     all().into_iter().filter(reachable).collect()
 }
 
+/// Whether the drive a machine saved (`Machine::host_drive`) is one this
+/// host has right now: a USB drive unplugged, or a laptop away from its
+/// dock, is not, and the machine then starts without it
+/// (`player::spawn`) rather than QEMU failing to open it.
+pub fn connected(path: &std::path::Path) -> bool {
+    list().iter().any(|d| d.path == path)
+}
+
 /// Whether the Flatpak's sandbox keeps the host's drives from this
 /// process: it grants no `all` devices (the manifest asks for none), so no
 /// `/dev/sr*` is there whether or not the host has a drive.

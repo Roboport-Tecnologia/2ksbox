@@ -156,6 +156,12 @@ two drives.
   asked if it was defective. Keep drive-hammering runs short.
 - `/dev/sr0` must be readable by the user: logind's `uaccess` ACL gives
   it to the seat's user, otherwise the `optical` group.
+- A machine whose saved drive is not connected (an unplugged USB drive)
+  failed to start: QEMU cannot open it. A start now leaves it out
+  (`player::as_started`, `host_drive::connected`), and with Real drive
+  first puts an empty drive in its place, so the shelf's drive keeps its
+  letter (user, 2026-12-06); the setting stays for the next start.
+  `launcherx --start-args` and the `drive-order` check show it.
 - macOS: a drive's node (`/dev/rdiskN`) exists only with a disc in, and
   its number changes with each disc; never store it, name the drive by
   model. Never hold the node open between commands: macOS will not eject

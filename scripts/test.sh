@@ -2731,12 +2731,29 @@ drive_order_check() { # which CD drive is first with a real drive (host_drive_fi
     *"ide-cd,bus=ide.1,id=ide1-cd0,"*"ide-cd,bus=ide.1,unit=1,id=hostcd,"*) echo "the shelf's drive first, the real drive the slave (the default)";;
     *) echo "the default order is not the shelf's drive then the real drive as the slave"; echo "$args" | tr ' ' '\n' | grep ide-cd; rc=1;;
   esac
+  # As a start runs it (--start-args): /dev/sr-test is never connected,
+  # and a drive that is not there is left out rather than QEMU failing.
+  args="$($LAUNCHERX --start-args "$bundle" 2>/dev/null)"
+  case "$args" in
+    *"id=hostcd"*) echo "a real drive that is not connected is still in the start's arguments"; rc=1;;
+    *"ide-cd,bus=ide.1,id=ide1-cd0,"*) echo "not connected, as the slave: left out of the start";;
+    *) echo "not connected: the shelf's drive is missing from the start"; echo "$args" | tr ' ' '\n' | grep ide-cd; rc=1;;
+  esac
   grep -q '^host_drive_first' "$bundle" && { echo "a default machine wrote host_drive_first"; rc=1; }
   { echo 'host_drive_first = true'; cat "$bundle"; } >"$bundle.tmp" && mv "$bundle.tmp" "$bundle"
   args="$($LAUNCHERX --print-args "$bundle")"
   case "$args" in
     *"ide-cd,bus=ide.1,id=ide1-cd0,"*"unit=1"*"ide-cd,bus=ide.1,unit=0,id=hostcd,"*) echo "host_drive_first: the real drive the master, the shelf's drive the slave";;
     *) echo "host_drive_first did not make the real drive the master"; echo "$args" | tr ' ' '\n' | grep ide-cd; rc=1;;
+  esac
+  # ... and first but not connected: an empty drive in its place, so the
+  # shelf's drive keeps its letter (no file= on hostcd0)
+  args="$($LAUNCHERX --start-args "$bundle" 2>/dev/null)"
+  case "$args" in
+    *"hostcd0,media=cdrom,readonly=on,file="*) echo "not connected, first: the start still opens the drive"; rc=1;;
+    *"ide-cd,bus=ide.1,id=ide1-cd0,"*"unit=1"*"if=none,id=hostcd0,media=cdrom,readonly=on -device ide-cd,bus=ide.1,unit=0,id=hostcd,"*)
+      echo "not connected, first: an empty drive in its place, the shelf's drive still the slave";;
+    *) echo "not connected, first: no empty drive in the real drive's place"; echo "$args" | tr ' ' '\n' | grep -E 'ide-cd|hostcd'; rc=1;;
   esac
   # into a variable first: `| grep -q` under pipefail fails whenever grep
   # quits before launcherx has written the rest (SIGPIPE)

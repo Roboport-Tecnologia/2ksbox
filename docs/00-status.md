@@ -106,6 +106,7 @@ scripts\win.ps1 package    # package-windows.sh; also drivers, sideload, sh, she
 
 # a machine the way the launcher runs it
 target/release/launcherx --print-args <machine>/machine.toml   # the exact QEMU line
+target/release/launcherx --start-args <machine>/machine.toml   # ... as a start runs it (a real drive not connected left out)
 player-mitsuami/target/release/player-mitsuami --shader third_party/slang-shaders/crt/crt-lottes.slangp -- \
   -L $PWD/qemu/pc-bios -machine pc,hpet=off -cpu pentium3 -m 256 \
   -hda <overlay>.qcow2 -vga none -device d3dpt-vga -usb -device usb-tablet \

@@ -1401,6 +1401,12 @@ pub struct Machine {
     /// letter.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub host_drive_first: bool,
+    /// This start only, never saved: `host_drive` is not connected
+    /// (`player::spawn`). The drive is left out, or, when it is the first
+    /// CD-ROM (`host_drive_leads`), an empty one takes its place, so the
+    /// shelf's drive keeps its letter in the guest (user, 2026-12-06).
+    #[serde(skip)]
+    pub host_drive_unplugged: bool,
     /// Windows 11 (M23): the clipboard shared with the host, through
     /// QEMU's `qemu-vdagent` and our agent in the guest (doc 24 §3-4).
     #[serde(default)]
@@ -1649,6 +1655,7 @@ impl Machine {
             host_drive: None,
             host_drive_speed: None,
             host_drive_first: false,
+            host_drive_unplugged: false,
             clipboard: family.is_modern(),
             pad: Some(default_pad(family)),
             extra_qemu_args: Vec::new(),
@@ -2285,11 +2292,23 @@ impl Machine {
     /// channel's slave on the era's IDE (its master with `host_drive_first`), a port of its own on Windows 11's
     /// AHCI (after the drivers disc on `ide.2`). No shelf: the disc in it
     /// is whatever is in the real drive.
+    ///
+    /// Not connected (`host_drive_unplugged`): an empty drive in its place
+    /// when it is the first CD-ROM, so the shelf's drive keeps its letter;
+    /// otherwise none, as nothing after it moves.
     fn host_drive_args(&self) -> Vec<String> {
         let Some(dev) = &self.host_drive else { return Vec::new() };
-        let medium = match self.host_drive_speed {
-            Some(x) => format!("{}{x}x:{}", crate::host_drive::PREFIX, dev.display()),
-            None => format!("{}{}", crate::host_drive::PREFIX, dev.display()),
+        if self.host_drive_unplugged && !self.host_drive_leads() {
+            return Vec::new();
+        }
+        let file = if self.host_drive_unplugged {
+            String::new()
+        } else {
+            let medium = match self.host_drive_speed {
+                Some(x) => format!("{}{x}x:{}", crate::host_drive::PREFIX, dev.display()),
+                None => format!("{}{}", crate::host_drive::PREFIX, dev.display()),
+            };
+            format!(",file={}", opt_value(&medium))
         };
         let bus = if self.family.is_modern() {
             "bus=ide.3"
@@ -2300,7 +2319,7 @@ impl Machine {
         };
         vec![
             "-drive".into(),
-            format!("if=none,id=hostcd0,media=cdrom,readonly=on,file={}", opt_value(&medium)),
+            format!("if=none,id=hostcd0,media=cdrom,readonly=on{file}"),
             "-device".into(),
             format!("ide-cd,{bus},id={},drive=hostcd0,audiodev=embed0", crate::control::HOST_CDROM_ID),
         ]

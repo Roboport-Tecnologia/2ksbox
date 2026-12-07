@@ -61,6 +61,13 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
             let machine = Machine::load(Path::new(&path)).expect("load bundle");
             println!("{}", machine.qemu_args(&player::pc_bios_dir(), None).join(" "));
         }
+        "--start-args" => {
+            // As a start runs it (`player::as_started`): a real drive that
+            // is not connected left out, or empty in its place when first.
+            let path = args.next().expect("usage: --start-args <machine.toml>");
+            let machine = Machine::load(Path::new(&path)).expect("load bundle");
+            println!("{}", player::as_started(&machine).qemu_args(&player::pc_bios_dir(), None).join(" "));
+        }
         "--machine-details" => {
             // What the machine window shows of a selected machine: the
             // line under its name, then each group and its rows, as
