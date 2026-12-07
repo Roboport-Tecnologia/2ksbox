@@ -881,7 +881,8 @@ Details: [build-windows.md](build-windows.md).
 
 - `2ksbox --paths` (the launcher; `launcherx --paths` in a checkout) prints where this build looks for each companion
   and where the library is (`library …`; `(packaged)` from an installed
-  MSIX, whose library is `%USERPROFILE%\2ksbox`, and `LAUNCHER_PACKAGED=1`
+  MSIX, whose machines are in `%USERPROFILE%\2ksbox`; `settings …` is the
+  rest, the package's `LocalState` there; `LAUNCHER_PACKAGED=1`
   makes any build answer as one); ask for it first when something says a
   file is missing. `2ksbox --diagnose` adds this host's 3D and files it
   in `launcher.log` (beside the machine library), which is what to send

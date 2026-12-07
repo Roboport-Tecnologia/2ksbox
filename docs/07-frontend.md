@@ -1007,8 +1007,10 @@ build), since Apple forbids the underscore. The data directory `~/.local/share/2
 moved once from `win98-xp-virt` (`launcher-core/src/paths.rs::data_dir`).
 On Windows it is `%APPDATA%\2ksbox\data`, except from an installed MSIX,
 where Windows would virtualise `AppData` and delete it on uninstall: a
-launcher with package identity (`paths::packaged()`) keeps the library
-at `%USERPROFILE%\2ksbox` (`build-windows.md`, "The Store package").
+launcher with package identity (`paths::packaged()`) keeps the machines
+at `%USERPROFILE%\2ksbox` and its settings in the package's own
+`LocalState`, which an uninstall deletes (`build-windows.md`, "The Store
+package").
 
 ### The install layout
 

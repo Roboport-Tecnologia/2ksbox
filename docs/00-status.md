@@ -428,6 +428,15 @@ to one subsystem lives in its design doc; pointers are at the end.
   KosmicKrisp is `libvulkan_kosmickrisp_2ksbox.dylib`; check which one
   loaded (`vulkaninfo --summary`'s `driverInfo`) before trusting a run
   on a hand-built driver (2026-11-29, track M25).
+- **An installed MSIX keeps its settings in its package and its
+  machines outside it** (user, 2026-12-06): `discs.toml`, shader
+  profiles, presets, the chosen machines folder and the logs in
+  `%LOCALAPPDATA%\Packages\<family>\LocalState`, which an uninstall
+  deletes; the default machines folder `%USERPROFILE%\2ksbox\machines`,
+  which it leaves. Not `%APPDATA%`: its virtualisation applies only to a
+  new folder, so beside a zip build's it wrote the real one, which
+  outlived the app. `--paths`' `library` and `settings` lines;
+  `build-windows.md` "The Store package".
 - **On Windows, `scripts\win.ps1`'s MSYS2 login shell has
   `HOME=/home/<user>`, Git Bash `C:\Users\<user>`.** A tool found under
   `~` is in one or the other: Open Watcom was in the profile, so a

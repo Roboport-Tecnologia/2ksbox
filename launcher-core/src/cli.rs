@@ -1150,13 +1150,21 @@ fn paths_text() -> String {
     }
     .ok();
     writeln!(s, "checkout     {}", crate::paths::checkout(".").display()).ok();
-    // The library: where machines, discs and profiles go. A packaged
-    // (MSIX) launcher keeps it outside the virtualised AppData
-    // (`paths::data_dir`), which is the one thing this line exists to show.
-    match crate::paths::data_dir() {
+    // The library: where the default machines folder goes; and the
+    // settings (discs, profiles, logs). A packaged (MSIX) launcher keeps
+    // the machines at the profile root, which an uninstall leaves, and its
+    // settings in the package's storage, which an uninstall deletes
+    // (`paths::data_dir`): the two things these lines exist to show.
+    match crate::paths::library_home() {
         Some(dir) if crate::paths::packaged() => writeln!(s, "library      {} (packaged)", dir.display()),
         Some(dir) => writeln!(s, "library      {}", dir.display()),
         None => writeln!(s, "library      (no home directory)"),
+    }
+    .ok();
+    match crate::paths::data_dir() {
+        Some(dir) if crate::paths::packaged() => writeln!(s, "settings     {} (package storage)", dir.display()),
+        Some(dir) => writeln!(s, "settings     {}", dir.display()),
+        None => writeln!(s, "settings     (no home directory)"),
     }
     .ok();
     writeln!(s, "player       {}", player::player_binary().display()).ok();

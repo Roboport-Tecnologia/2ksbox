@@ -368,31 +368,28 @@ fail=0
     done <<< "$resolved"
   fi
 
-  # The library an *installed MSIX* would use (docs/build-windows.md,
-  # "The Store package"): outside AppData, at the profile root, or an
-  # uninstall takes the user's machines with it. `LAUNCHER_PACKAGED=1`
-  # is the launcher's own switch for answering as a packaged build, and
-  # LAUNCHER_DATA_DIR is emptied so the real answer shows. Natively that
-  # answer is the user's own profile, where the launcher writes its log,
-  # so the run leaves it as it found it: a %USERPROFILE%\2ksbox this run
-  # made is removed again, and an existing launcher.log there is put back.
-  made="" kept=""
-  # The profile from Windows itself (CSIDL_PROFILE), as the launcher
-  # asks for it: USERPROFILE is not always in an MSYS2 environment.
-  home=$(cygpath -u "$(cygpath -F 40)")/2ksbox
-  if [ ! -e "$home" ]; then made=$home
-  elif [ -f "$home/launcher.log" ]; then kept=$home/launcher.log; cp -p "$kept" "$scratch/kept.log"
-  fi
-  packaged=$(runpkg LAUNCHER_PACKAGED=1 LAUNCHER_DATA_DIR= 2ksbox.exe --paths 2>/dev/null \
-      | awk '$1 == "library" { print }' || true)
-  [ -z "$made" ] || rm -rf "$made"
-  [ -z "$kept" ] || cp -p "$scratch/kept.log" "$kept"
+  # Where an *installed MSIX* would keep things (docs/build-windows.md,
+  # "The Store package"): the machines at the profile root, outside
+  # AppData, which an uninstall leaves; the settings in the package's own
+  # storage, which an uninstall deletes. `LAUNCHER_PACKAGED=1` is the
+  # launcher's own switch for answering as a packaged build, and
+  # LAUNCHER_DATA_DIR is emptied so the real answer shows. With no package
+  # behind it the settings (and the log --paths writes) are in the
+  # temporary directory, so nothing of the user's is touched.
+  paths=$(runpkg LAUNCHER_PACKAGED=1 LAUNCHER_DATA_DIR= 2ksbox.exe --paths 2>/dev/null || true)
+  packaged=$(printf '%s\n' "$paths" | awk '$1 == "library" { print }')
+  settings=$(printf '%s\n' "$paths" | awk '$1 == "settings" { print }')
   case "$packaged" in
     *"\\2ksbox (packaged)")
       echo "library        packaged build: $(printf '%s' "$packaged" | sed 's/^library *//')" ;;
     *)
-      echo "package-windows.sh: a packaged launcher would keep its library at ${packaged:-(nothing printed)}, not <profile>\\2ksbox" >&2
+      echo "package-windows.sh: a packaged launcher would keep its machines at ${packaged:-(nothing printed)}, not <profile>\\2ksbox" >&2
       fail=1 ;;
+  esac
+  case "$settings" in
+    *"\\2ksbox\\"*|*"\\2ksbox (package storage)") echo "package-windows.sh: a packaged launcher would keep its settings beside the machines: $settings" >&2; fail=1 ;;
+    *"(package storage)") echo "settings       packaged build: $(printf '%s' "$settings" | sed 's/^settings *//')" ;;
+    *) echo "package-windows.sh: a packaged launcher's settings are not in its package storage: ${settings:-(nothing printed)}" >&2; fail=1 ;;
   esac
 
   # The libraries QEMU `LoadLibrary`s by name rather than through an

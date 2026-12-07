@@ -5,8 +5,8 @@
 #   ... -NoInstall      sign only: everything that needs no administrator
 #   ... -Check          after installing, start the installed launcher's
 #                       --diagnose with package identity and read back
-#                       where it put the library
-#   ... -Remove         uninstall the package; the library stays
+#                       where it keeps its settings and machines
+#   ... -Remove         uninstall the package and its settings; the machines stay
 #
 # The Store signs its own uploads, so scripts/package-msix.sh leaves the
 # package unsigned, and Windows installs nothing unsigned. This script
@@ -14,9 +14,10 @@
 # thing Windows checks the signature against), trusts it on this machine,
 # signs a copy of the package and installs it; the app is then in the
 # Start menu. With -Check it also runs the installed launcher's
-# `--diagnose` *with package identity* and reads back where it put the
-# library: outside AppData, or an uninstall would take the user's
-# machines (paths::packaged()). Off by default: it starts the app, which
+# `--diagnose` *with package identity* and reads back where it keeps
+# things: its settings in the package's own LocalState, which an
+# uninstall deletes, and its machines at the profile root, outside
+# AppData, which an uninstall leaves (paths::data_dir, library_home). Off by default: it starts the app, which
 # an install does not need (user). The one step that needs an
 # administrator is trusting the certificate (LocalMachine\TrustedPeople),
 # and it is done once, through a UAC prompt, in a shell of its own.
@@ -61,7 +62,7 @@ if ($Remove) {
   $pkg = Get-AppxPackage -Name $name
   if (-not $pkg) { "not installed"; exit 0 }
   $pkg | Remove-AppxPackage
-  "removed        $($pkg.PackageFullName); the library in $env:USERPROFILE\2ksbox stays"
+  "removed        $($pkg.PackageFullName) and its settings; the machines in $env:USERPROFILE\2ksbox stay"
   exit 0
 }
 
@@ -124,17 +125,19 @@ if (-not $pkg) { throw 'win-sideload: installed, but Get-AppxPackage does not li
 "               $($pkg.InstallLocation)"
 if (-not $Check) { "               2ksbox is in the Start menu (-Check reads back where it keeps its library)"; exit 0 }
 
-# --- the check: where does the installed launcher keep its library? -----
-# `--diagnose` files `--paths`' answer in launcher.log beside the library,
-# so the log's location is itself the answer, and its `library` line says
-# whether the launcher knew it was packaged. Run through
+# --- the check: where does the installed launcher keep things? ----------
+# `--diagnose` files `--paths`' answer in launcher.log among the settings,
+# which must be the package's own LocalState (deleted on uninstall), so
+# the log's location is itself the answer; its `library` line must be the
+# profile root (left on uninstall) and say the launcher knew it was
+# packaged. Run through
 # Invoke-CommandInDesktopPackage so the process has package identity, as
 # a Start-menu launch has; an .exe run by path out of WindowsApps does not
 # always get it. The command is the executable's full path: the cmdlet
 # resolves a bare name against the caller's directory, not the package's,
 # and a bare `2ksbox.exe` gave "could not find 2ksbox.exe".
-$lib = Join-Path $env:USERPROFILE '2ksbox'
-$log = Join-Path $lib 'launcher.log'
+$state = Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalState"
+$log = Join-Path $state 'launcher.log'
 $before = 0
 if (Test-Path $log) { $before = (Get-Content $log | Measure-Object -Line).Lines }
 $exe = Join-Path $pkg.InstallLocation '2ksbox.exe'
@@ -152,5 +155,8 @@ if (-not $line) {
   throw "win-sideload: the installed launcher wrote no library line to $log within 60 s (a log under %APPDATA% would mean it did not see its package identity)"
 }
 if ($line -notmatch '\(packaged\)$') { throw "win-sideload: the installed launcher does not think it is packaged: $line" }
+$lib = Join-Path $env:USERPROFILE '2ksbox'
+if ($line -notmatch [regex]::Escape("$lib (packaged)")) { throw "win-sideload: the installed launcher's machines are not at $lib : $line" }
 "library        $($line -replace '^library\s+', '')"
-"ok             the installed package keeps its library outside AppData"
+"settings       $state"
+"ok             the installed package keeps its settings in its own storage and its machines outside AppData"

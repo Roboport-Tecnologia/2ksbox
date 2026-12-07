@@ -171,12 +171,14 @@ pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
-/// The user's own directory: `machines/`, `discs.toml`, `shader-profiles/`
-/// and a downloaded preset collection (`~/.local/share/2ksbox` on Linux,
-/// `~/Library/Application Support/2ksbox` on macOS, `%APPDATA%\2ksbox\data`
-/// on Windows, and `%USERPROFILE%\2ksbox` when the launcher runs as an
-/// installed MSIX, below). `None` only where the platform has no home
-/// directory at all, which every caller answers with a bare relative path.
+/// The launcher's own directory: `discs.toml`, `shader-profiles/`, a
+/// downloaded preset collection, the window's state, the chosen machines
+/// folder, the logs, and by default `machines/` (`library_home`)
+/// (`~/.local/share/2ksbox` on Linux, `~/Library/Application
+/// Support/2ksbox` on macOS, `%APPDATA%\2ksbox\data` on Windows, and the
+/// package's own storage when the launcher runs as an installed MSIX,
+/// below). `None` only where the platform has no home directory at all,
+/// which every caller answers with a bare relative path.
 ///
 /// It was `win98-xp-virt` until the repository took the product's name
 /// (ADR-011), so an existing library is **moved once** here, the first
@@ -186,35 +188,69 @@ pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
 /// directories (two versions run side by side) keeps both and is told
 /// which one is in use; nothing is merged.
 ///
-/// **A packaged launcher keeps its library outside `AppData`.** Windows
-/// virtualises a packaged app's `%APPDATA%`: every write lands in the
-/// package's private copy, and an uninstall deletes that copy, which
-/// here would be the user's machines and their disks. The Store refuses
-/// the capability that turns the virtualisation off, so the library goes
-/// to the profile root instead, `%USERPROFILE%\2ksbox`, as VirtualBox
-/// keeps its `VirtualBox VMs` there: neither virtualised nor synced by
-/// OneDrive, and untouched by an uninstall. The zip's library is not
-/// adopted (a rename out of a virtualised directory is not a rename);
-/// `docs/build-windows.md` "The Store package" says what to copy.
+/// **A packaged launcher keeps its settings in the package and its
+/// machines outside it** (user, 2026-12-06). An uninstall must take the
+/// settings with it, or a user has no way to clear them, and must leave
+/// the machines and their disks. The settings go to the package's own
+/// `LocalState` (`%LOCALAPPDATA%\Packages\<family>\LocalState`, what
+/// `ApplicationData.LocalFolder` names), which Windows deletes on
+/// uninstall and does not virtualise. Not `%APPDATA%`: Windows
+/// virtualises a packaged app's writes there only where the folder is
+/// new, so beside a zip build's `%APPDATA%\2ksbox` they went to the real
+/// folder and outlived the app. The machines' default folder is the
+/// profile root, `%USERPROFILE%\2ksbox\machines` (`library_home`), as
+/// VirtualBox keeps its `VirtualBox VMs` there: neither virtualised nor
+/// synced by OneDrive, and untouched by an uninstall. Nothing is moved
+/// in from elsewhere (user): an older packaged build's settings in
+/// `%USERPROFILE%\2ksbox` are not read, and the first start asks for the
+/// machines folder again.
 ///
-/// `LAUNCHER_DATA_DIR` overrides all of it (an empty value is unset). It
-/// is how `scripts/package-windows.sh` keeps its checks out of the user's
-/// own library on Windows, where Windows' known folders, not the
-/// environment, place `%APPDATA%`, and no wine prefix stands in between.
+/// `LAUNCHER_DATA_DIR` overrides all of it, the machines' folder too (an
+/// empty value is unset). It is how `scripts/package-windows.sh` keeps
+/// its checks out of the user's own library on Windows, where Windows'
+/// known folders, not the environment, place `%APPDATA%`, and no wine
+/// prefix stands in between.
 pub fn data_dir() -> Option<&'static Path> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
     DIR.get_or_init(|| {
-        if let Some(dir) = std::env::var_os("LAUNCHER_DATA_DIR").filter(|d| !d.is_empty()) {
-            return Some(PathBuf::from(dir));
+        if let Some(dir) = data_dir_override() {
+            return Some(dir);
         }
         if packaged() {
-            return Some(directories::BaseDirs::new()?.home_dir().join(NAME));
+            return package_storage();
         }
         let dir = directories::ProjectDirs::from("", "", NAME)?.data_dir().to_path_buf();
         migrate_data_dir(&dir);
         Some(dir)
     })
     .as_deref()
+}
+
+fn data_dir_override() -> Option<PathBuf> {
+    std::env::var_os("LAUNCHER_DATA_DIR").filter(|d| !d.is_empty()).map(PathBuf::from)
+}
+
+/// The folder the default machines folder (`machines/`) goes in:
+/// `data_dir`, except from an installed MSIX, whose `data_dir` an
+/// uninstall deletes: there `%USERPROFILE%\2ksbox`.
+pub fn library_home() -> Option<PathBuf> {
+    if data_dir_override().is_none() && packaged() {
+        return Some(directories::BaseDirs::new()?.home_dir().join(NAME));
+    }
+    data_dir().map(Path::to_path_buf)
+}
+
+/// The package's own storage, deleted with it: `LocalState` under
+/// `%LOCALAPPDATA%\Packages\<family name>`. `LAUNCHER_PACKAGED=1` without
+/// a package has no family name, so it answers with a folder in the
+/// temporary directory, for the checks that ask where it would be.
+fn package_storage() -> Option<PathBuf> {
+    match package_family_name() {
+        Some(family) => {
+            Some(directories::BaseDirs::new()?.data_local_dir().join("Packages").join(family).join("LocalState"))
+        }
+        None => Some(std::env::temp_dir().join("2ksbox-packaged")),
+    }
 }
 
 /// Whether this process runs with package identity, i.e. out of an
@@ -258,6 +294,30 @@ fn package_identity() -> bool {
 #[cfg(not(windows))]
 fn package_identity() -> bool {
     false
+}
+
+/// The package's family name (`2ksbox.dev_8a0n9ez4czhpp`), the name of its
+/// folder under `%LOCALAPPDATA%\Packages`; `None` without package identity.
+#[cfg(windows)]
+fn package_family_name() -> Option<String> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentPackageFamilyName(length: *mut u32, name: *mut u16) -> i32;
+    }
+    let mut buf = [0u16; 256];
+    let mut len = buf.len() as u32;
+    // SAFETY: `buf` holds `len` UTF-16 units; Windows writes at most that
+    // many, the terminating NUL included, and sets `len` to what it wrote.
+    let rc = unsafe { GetCurrentPackageFamilyName(&mut len, buf.as_mut_ptr()) };
+    if rc != 0 || len == 0 {
+        return None;
+    }
+    Some(String::from_utf16_lossy(&buf[..len as usize - 1]))
+}
+
+#[cfg(not(windows))]
+fn package_family_name() -> Option<String> {
+    None
 }
 
 /// The `win98-xp-virt` → `2ksbox` move, done once. Every failure is only

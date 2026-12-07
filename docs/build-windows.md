@@ -98,7 +98,8 @@ pc-bios\  soundfonts\  guest-tools\  shaders\  tools\  doc\
 
 `launcher-core/src/paths.rs` takes the executable's directory as the
 prefix, with `pc-bios\` as the marker. User data lives in
-`%APPDATA%\2ksbox\data` (from an installed MSIX, `%USERPROFILE%\2ksbox`;
+`%APPDATA%\2ksbox\data` (from an installed MSIX, the machines in
+`%USERPROFILE%\2ksbox` and the settings in the package's own storage;
 "The Store package").
 
 **Both programs are windowed** (`windows_subsystem = "windows"`), or a
@@ -185,7 +186,9 @@ fails here instead of being found in MSYS2. `LAUNCHER_DATA_DIR` points
 the launcher's data (library, `launcher.log`, the check's machine) at a
 scratch directory, because Windows' known folders, not the environment,
 place `%APPDATA%`. The `LAUNCHER_PACKAGED=1` check has to see the real
-`%USERPROFILE%\2ksbox`; a run leaves it as it found it. Since the
+`%USERPROFILE%\2ksbox` as the machines' folder, but writes nothing
+there: with no package, its settings and log go to the temporary
+directory. Since the
 checks run from the package's folder, anything written into the working
 directory would ship: `DXVK_LOG_PATH`, `%ProgramData%` (without which
 NVIDIA's driver makes `NVIDIA Corporation\umdlogs` there) and
@@ -502,35 +505,51 @@ installed launcher's `--diagnose` **with package identity**
 (`Invoke-CommandInDesktopPackage`, given the executable's full path: a
 bare name resolves against the caller's directory) and reads the
 `library` line back out of the `launcher.log` it wrote: the line must
-end in `(packaged)` and the log must be under `%USERPROFILE%\2ksbox`,
-or the script fails. The check is off by default because it starts the
+be `%USERPROFILE%\2ksbox (packaged)` and the log must be in the
+package's `LocalState`, or the script fails. The check is off by default because it starts the
 app, which an install does not need (user). `package-msix.sh --pfx` is
 the same signing for a PFX of your own. The Windows App Certification Kit runs against the installed
 package (`appcert.exe test -appxpackagepath <msix> -reportoutputpath
 report.xml`), and certification runs the same checks, so run it before
 an upload.
 
-**What differs from the zip: the library is `%USERPROFILE%\2ksbox`.**
-A packaged app's writes to `%APPDATA%` are **virtualised**: they land
-in `%LOCALAPPDATA%\Packages\<family>\LocalCache\Roaming`, the package's
-own copy, and **an uninstall deletes that copy**, which for the zip's
-layout would be the user's machines and their disks. The
-`unvirtualizedResources` capability would turn that off, but Microsoft
-reserves it for its partners' games (it "could compromise the system's
-ability to uninstall cleanly"), so it is not declared. Instead the
-launcher asks Windows whether it runs with package identity
+**What differs from the zip: the machines in `%USERPROFILE%\2ksbox`,
+the settings in the package.** An uninstall must leave the user's
+machines and their disks, and take the settings with it, or a user has
+no way to clear them (user, 2026-12-06). A packaged app's writes to
+`%APPDATA%` are **virtualised** into
+`%LOCALAPPDATA%\Packages\<family>\LocalCache\Roaming`, which an
+uninstall deletes, but only where the folder is new: beside a zip
+build's `%APPDATA%\2ksbox` they went to the real folder and outlived
+the app. The `unvirtualizedResources` capability would turn that off,
+but Microsoft reserves it for its partners' games (it "could compromise
+the system's ability to uninstall cleanly"), so it is not declared.
+Instead the launcher asks Windows whether it runs with package identity
 (`GetCurrentPackageFullName`, `paths::packaged()`) and, when it does,
-keeps the library at the profile root, `%USERPROFILE%\2ksbox`, as
-VirtualBox keeps `VirtualBox VMs` there: not virtualised, not synced by
-OneDrive as `Documents` is, and untouched by an uninstall. `2ksbox.exe
---paths` (and `--diagnose`'s copy in `launcher.log`) prints it as
-`library … (packaged)`; `LAUNCHER_PACKAGED=1` makes a plain build answer
-the same, for a check without an install, and `scripts/win-sideload.ps1`
-checks the real thing from an installed package. `launcher.log` and
-`player.log` move with it. A library the zip build made in
-`%APPDATA%\2ksbox\data` is not adopted (a rename out of a virtualised
-directory is not a rename): copy its `machines`, `discs.toml` and
-`shader-profiles` into `%USERPROFILE%\2ksbox` by hand.
+keeps:
+
+- **the default machines folder** at the profile root,
+  `%USERPROFILE%\2ksbox\machines` (`paths::library_home`), as VirtualBox
+  keeps `VirtualBox VMs` there: not virtualised, not synced by OneDrive
+  as `Documents` is, and untouched by an uninstall;
+- **everything else** (the chosen machines folder, `discs.toml`, shader
+  profiles, downloaded presets, the window's state, `launcher.log`,
+  `player.log`) in the package's own `LocalState`,
+  `%LOCALAPPDATA%\Packages\<family>\LocalState` (`paths::data_dir`,
+  `GetCurrentPackageFamilyName`), which Windows deletes on uninstall and
+  does not virtualise.
+
+`2ksbox.exe --paths` (and `--diagnose`'s copy in `launcher.log`) prints
+them as `library … (packaged)` and `settings … (package storage)`;
+`LAUNCHER_PACKAGED=1` makes a plain build answer the same, its settings
+in the temporary directory, for a check without an install, and
+`scripts/win-sideload.ps1 -Check` checks the real thing from an installed
+package. Nothing is moved in from elsewhere (user): settings a packaged
+build before 2026-12-06 kept in `%USERPROFILE%\2ksbox` are not read, and
+the first start asks for the machines folder again. A library the zip
+build made in `%APPDATA%\2ksbox\data` is not adopted either: pick its
+`machines` folder at that question, or copy it into
+`%USERPROFILE%\2ksbox`.
 
 **Certification, before the upload.** The Windows App Certification Kit
 (`appcert.exe`, in the Windows SDK) runs the checks certification runs,
@@ -954,6 +973,7 @@ Notes:
 
 Unzip anywhere and run `2ksbox.exe`; machines, `discs.toml`, shader
 profiles and downloaded presets live in `%APPDATA%\2ksbox\data` (a Store
-install keeps them in `%USERPROFILE%\2ksbox` instead). When
+install keeps its machines in `%USERPROFILE%\2ksbox` and the rest in
+its package's storage instead). When
 something misbehaves, run `2ksbox-debug.bat` and send
 `2ksbox-debug.log`.

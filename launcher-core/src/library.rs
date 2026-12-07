@@ -27,9 +27,10 @@ pub fn default_dir() -> PathBuf {
 }
 
 /// The folder a launcher uses before one is chosen: `machines` in the
-/// platform data dir.
+/// platform data dir, or at the profile root from an installed MSIX,
+/// whose data dir an uninstall deletes (`paths::library_home`).
 fn platform_dir() -> PathBuf {
-    crate::paths::data_dir().map(|d| d.join("machines")).unwrap_or_else(|| PathBuf::from("machines"))
+    crate::paths::library_home().map(|d| d.join("machines")).unwrap_or_else(|| PathBuf::from("machines"))
 }
 
 /// The machines folder the user chose (`choose_dir`), if it is still there.

@@ -125,8 +125,10 @@ In a build of your own, run `2ksbox-debug.bat` from the 2ksbox folder.
 It runs `--diagnose` in a console window. With the Microsoft Store
 build, attach the two logs.
 
-The logs are in `%USERPROFILE%\2ksbox` for the Microsoft Store build,
-and `%APPDATA%\2ksbox\data` for any other.
+The logs are in the app's own storage for the Microsoft Store build:
+in `%LOCALAPPDATA%\Packages`, the folder whose name starts with
+`2ksbox`, then `LocalState`. Any other build keeps them in
+`%APPDATA%\2ksbox\data`.
 
 </TabItem>
 <TabItem label="Linux">

@@ -18,7 +18,9 @@ computer or what you run to us or to anyone else.
 Everything 2ksbox keeps stays on your computer, in a folder you can
 open and delete:
 
-- On Windows, installed from the Microsoft Store: `%USERPROFILE%\2ksbox`.
+- On Windows, installed from the Microsoft Store: your machines in
+  `%USERPROFILE%\2ksbox`, and everything else in the app's own storage,
+  `%LOCALAPPDATA%\Packages\<the app's package>\LocalState`.
 - On Windows, any other build: `%APPDATA%\2ksbox\data`.
 - On macOS, installed from the Mac App Store:
   `~/Library/Containers/com.2ksbox.2ksbox/Data/Library/Application Support/2ksbox`
@@ -41,7 +43,9 @@ Screenshots you take in the player (Ctrl+Alt+S, Ctrl+Alt+Shift+S) are
 saved in your Pictures folder, in `2ksbox` (the Mac App Store version
 and the Flatpak save them in your machines folder).
 
-Uninstalling the Microsoft Store package or the Flatpak leaves that
+Uninstalling the Microsoft Store package deletes its own storage (the
+disc shelf, shader profiles, downloaded shaders, settings and logs) and
+leaves your machines in place. Uninstalling the Flatpak leaves its
 folder in place, so your machines survive a reinstall. Delete the
 folder yourself if you want everything gone (for the Flatpak,
 `flatpak uninstall --delete-data com._2ksbox._2ksbox` does it).
