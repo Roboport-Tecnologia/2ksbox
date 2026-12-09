@@ -85,8 +85,8 @@ command -v shasum >/dev/null || shasum() { shift 2; sha256sum "$@"; }
 # iasl for the x86_64 build (OvmfPkg's ACPI tables): ACPICA's own, pinned,
 # built once with Visual Studio from its msvc2017 projects (retargeted),
 # whose grammar steps run MSYS2's bison and flex
-ACPICA=R2025_04_04
-ACPICA_SHA=9991ec103b3660d17715780406ee7409f705cf87ac55e9a32374affe1a6f275a
+ACPICA=20260930
+ACPICA_SHA=feddab0f42f1e01afa3b8ec04f3aaef5e61e891225b8dc8776953ca9f3df1449
 IASL_DIR=build/deps/iasl-$ACPICA
 
 # The stamp: the pin, our patches, this script (and for x86_64 iasl's
