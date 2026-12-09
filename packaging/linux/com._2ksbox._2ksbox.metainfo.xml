@@ -20,18 +20,16 @@
 
   <description>
     <p>
-      2ksbox runs Windows 98, Windows XP and DOS the way the machines of
-      the era did. Period 3D games run accelerated on your GPU, the
-      picture goes through a CRT shader, and the CD-ROM drive runs raw
-      dumps of the discs you own, copy protection included. It also runs
-      Windows 7 for its Aero desktop, and Windows 11.
+      2ksbox runs Windows 98 and XP virtual machines with full 3D acceleration, so 90s and 2000s
+      games play on Linux, Windows and macOS. Windows 7, 10, 11 and DOS run well too.
+      A CRT shader makes period games look as intended, not pixelated or blurry,
+      and the CD-ROM drive runs raw dumps of the discs you own.
     </p>
     <p>
-      The launcher keeps a library of machines and creates each one from
-      a short form with defaults for its family. Every machine shares one
-      shelf of disc images, discs can be swapped while a machine runs, and
-      the launcher takes snapshots. Each machine opens in its own player
-      window.
+      It's based on a heavily patched QEMU, with a convenient manager and player
+      GUI on top. Easily create machines with default settings for each family, or
+      customize it if you want. Share a CD library between all machines. Customize
+      CRT shaders to look just like your old monitor did.
     </p>
   </description>
 
