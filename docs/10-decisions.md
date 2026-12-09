@@ -382,8 +382,7 @@ are untouched. A Flatpak built before keeps its data under
 One ID for 2ksbox on Linux: the tarball's desktop entry, icon and
 metainfo are `com._2ksbox._2ksbox` (`packaging/linux/`), and so is
 `paths::APP_ID` on Linux, so the Flatpak installs those files as they
-are. `install.sh` removes the `com._2ksbox.Launcher` files an older
-install left. The Windows zip keeps `com._2ksbox.Launcher`.
+are. The Windows zip keeps `com._2ksbox.Launcher`.
 
 ## ADR-012: Win98 gets the same display driver as XP, over one shared core (2026-09-06)
 

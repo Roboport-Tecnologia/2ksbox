@@ -30,10 +30,6 @@ done
 # desktop matches window to launcher by (and what a Flatpak will require).
 app=2ksbox
 appid=com._2ksbox._2ksbox
-# the ID before 2026-12-09, whose entry, metainfo and icons an older
-# install left: removed by both an install and an uninstall, or the menu
-# shows 2ksbox twice
-old_appid=com._2ksbox.Launcher
 desktop_dir=$prefix/share/applications
 # The icons arrive with the wholesale `share/` copy below, already under
 # `share/icons/hicolor/<n>x<n>/apps/`. These name the size the desktop
@@ -46,9 +42,8 @@ metainfo_dir=$prefix/share/metainfo
 if [ "$uninstall" = 1 ]; then
   rm -rf "$prefix/lib/$app" "$prefix/libexec/$app" "$prefix/share/$app" "$prefix/share/doc/$app"
   rm -f "$prefix/bin/$app" "$prefix/bin/$app-player" "$prefix/bin/$app-player-"*
-  for id in "$appid" "$old_appid"; do
-    rm -f "$desktop_dir/$id.desktop" "$metainfo_dir/$id.metainfo.xml" "$icon_dir"/*/apps/"$id.png"
-  done
+  rm -f "$desktop_dir/$appid.desktop" "$metainfo_dir/$appid.metainfo.xml"
+  rm -f "$icon_dir"/*/apps/"$appid.png"
   command -v update-desktop-database >/dev/null && update-desktop-database "$desktop_dir" 2>/dev/null || true
   echo "removed $app from $prefix"
   exit 0
@@ -77,8 +72,6 @@ done
 # prefix's `share/` is on XDG_DATA_DIRS, which a private prefix is not, so
 # the entry names one size outright. The whole set is still installed, and
 # a desktop that does see the prefix picks the size it wants.
-rm -f "$desktop_dir/$old_appid.desktop" "$metainfo_dir/$old_appid.metainfo.xml" \
-  "$icon_dir"/*/apps/"$old_appid.png" "$prefix/share/$app/desktop/$old_appid".*
 mkdir -p "$desktop_dir"
 sed -e "s|^Exec=.*|Exec=$prefix/bin/$app|" \
     -e "s|^Icon=.*|Icon=$icon_dir/${icon_size}x${icon_size}/apps/$appid.png|" \
