@@ -37,6 +37,7 @@ pub const IMAGE_FILTER: Filter<'static> = ("Images", &["png", "jpg", "jpeg", "bm
 /// What the preset-collection row says, on both screens. The profile
 /// list is where someone discovers they have no shaders at all, and the
 /// editor is where an empty preset field stops them mid-profile.
+#[derive(Clone, PartialEq)]
 pub enum PresetState {
     /// A collection is on disk: nothing to say, the picker just works.
     Ready(PathBuf),
@@ -87,8 +88,11 @@ impl Presets {
     }
 
     /// The row's current state, advancing a finished download into the
-    /// cached directory on the way past. Safe to call as often as a
-    /// front end likes, once per frame or from a timer.
+    /// cached directory on the way past, and into the starter profiles
+    /// in the profile library (`shader_library::create_defaults`, as the
+    /// first-run offer does: the library's default too, if it had none).
+    /// Safe to call as often as a front end likes, once per frame or from
+    /// a timer.
     pub fn state(&mut self) -> PresetState {
         if let Some(download) = &self.download {
             match download.status() {
@@ -97,6 +101,7 @@ impl Presets {
                     self.download = None;
                     self.dir = Some(dir.clone());
                     self.looked = true;
+                    crate::shader_library::create_defaults(&crate::shader_library::default_dir(), &dir);
                     return PresetState::Ready(dir);
                 }
                 Status::Failed(err) => {

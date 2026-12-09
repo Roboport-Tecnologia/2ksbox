@@ -750,11 +750,17 @@ and runs without live control.
   (codeload sends no `Content-Length`). It unpacks into a `.part` sibling and renames
   over the old collection only once the result has presets, so an
   interrupted download never reads as installed. Symlinks, special
-  entries and `..` paths are skipped.
+  entries and `..` paths are skipped. `LAUNCHER_SHADERS_URL` replaces
+  the tarball's address, for a test with no network.
 - **The first run** (`launcher_core::firstrun`) offers the download once
   at start-up, as a modal question over the machine window, when no collection
   exists anywhere (a button two windows deep is where a new user never
-  looks); the profile manager has the button too. Answering either way
+  looks); the profile manager has the button too, and its download
+  writes the same starter profiles when it lands (`editor::Presets::
+  state`, 2026-12-09: it had written none). A front end draws the row
+  from a signal it publishes the model's state to, never from the model
+  itself, whose every read is a mutation no view can subscribe to (the
+  list's row once showed nothing while the download ran). Answering either way
   writes `first-run.txt` into the *profile* directory (a download
   replaces the preset directory by a rename and would take a marker
   with it). A yes writes the starter profiles

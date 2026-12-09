@@ -309,10 +309,15 @@ pub fn MachinesWindow() -> impl View {
             discs.insert(&disc);
         }
     }
-    // `profiles`: the profile list; `editor:<preset>[;<image>[;<p>=<v>]]`:
+    // `profiles[:download]`: the profile list (its Download presets pressed); `editor:<preset>[;<image>[;<p>=<v>]]`:
     // the editor on a preset and a picture, the preview rendered.
-    if crate::shot::screen("profiles").is_some() {
-        shaders.open_list();
+    // `profiles:download`: the list's Download presets button pressed
+    if let Some(arg) = crate::shot::screen("profiles") {
+        if arg == "download" {
+            crate::shaders::download_probe(shaders);
+        } else {
+            shaders.open_list();
+        }
     }
     if let Some(preset) = crate::shot::screen("saveprofile") {
         crate::shaders::save_probe(shaders, &preset);

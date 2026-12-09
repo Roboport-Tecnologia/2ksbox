@@ -38,6 +38,10 @@ pub struct Shaders {
     profiles: Signal<Vec<ProfileEntry>>,
     editor: Signal<Editor>,
     presets: Signal<Presets>,
+    /// What `presets` said when last asked (`poll_presets`), for the
+    /// views to read: asking the model is an `update`, which no view can
+    /// subscribe to, so a row that asked it directly never redrew.
+    preset: Signal<PresetState>,
     /// The preview's device, made on the first render and dropped when
     /// the editor closes. Never set: a `Copy` handle, as `Library`'s.
     ///
@@ -59,6 +63,7 @@ impl Store for Shaders {
             profiles: signal(Vec::new()),
             editor: signal(Editor::default()),
             presets: signal(Presets::default()),
+            preset: signal(PresetState::Missing { install_dir: PathBuf::new(), size: "" }),
             preview: signal(Rc::new(RefCell::new(None))),
             frame: signal(None),
             preview_error: signal(None),
@@ -80,12 +85,14 @@ impl Shaders {
     /// again, and for the starter profiles written with it.
     pub fn presets_changed(&self) {
         self.presets.update(Presets::forget);
+        self.poll_presets();
         self.refresh();
     }
 
     pub fn open_list(&self) {
         self.refresh();
         self.presets.update(Presets::forget);
+        self.poll_presets();
         self.open.set(true);
     }
 
@@ -101,6 +108,7 @@ impl Shaders {
     }
 
     pub fn open_editor(&self, f: impl FnOnce(&mut Editor)) {
+        self.poll_presets();
         self.frame.set(None);
         self.preview_error.set(None);
         self.edit(f);
@@ -119,25 +127,32 @@ impl Shaders {
         self.editor.with(f)
     }
 
-    fn preset_state(&self) -> PresetState {
+    /// Ask the model, and publish its answer to `preset` when it moved.
+    fn poll_presets(&self) -> PresetState {
         let mut state = None;
         self.presets.update(|p| state = Some(p.state()));
-        state.expect("set by the update")
+        let state = state.expect("set by the update");
+        if self.preset.with_untracked(|s| *s != state) {
+            self.preset.set(state.clone());
+        }
+        state
     }
 
     /// Start the preset download, and poll it until it ends: the row
-    /// shows its megabytes, then the collection.
+    /// shows its megabytes, then the collection, and the list the starter
+    /// profiles the finished download wrote (`Presets::state`).
     fn download(&self) {
         self.presets.update(Presets::start_download);
+        self.poll_presets();
         let shaders = *self;
         spawn_local(async move {
             loop {
                 sleep(Duration::from_millis(300)).await;
-                let running = matches!(shaders.preset_state(), PresetState::Downloading(_));
-                if !running {
+                if !matches!(shaders.poll_presets(), PresetState::Downloading(_)) {
                     break;
                 }
             }
+            shaders.refresh();
         });
     }
 
@@ -199,7 +214,7 @@ impl Shaders {
 #[component]
 fn PresetCollection() -> impl View {
     let shaders = use_store::<Shaders>();
-    let state = move || match shaders.preset_state() {
+    let state = move || match shaders.preset.get() {
         PresetState::Ready(_) => (0, String::new(), String::new()),
         PresetState::Missing { install_dir, size } => (1, size.to_owned(), install_dir.display().to_string()),
         PresetState::Downloading(mb) => (2, format!("{mb:.1}"), String::new()),
@@ -251,7 +266,7 @@ pub fn ShaderProfilesWindow() -> impl View {
     // The table is the content's top, edge to edge, so on macOS it scrolls
     // under the glass title bar and toolbar as Finder's does; the presets'
     // note goes under it, inset, while there is one (user).
-    let presets_note = move || !matches!(shaders.preset_state(), PresetState::Ready(_));
+    let presets_note = move || !shaders.preset.with(|s| matches!(s, PresetState::Ready(_)));
     view! {
         <Window
             title="Shader profiles"
@@ -453,7 +468,7 @@ pub fn ShaderEditorWindow() -> impl View {
                     label="Preset (.slangp)"
                     filter=PRESET_FILTER
                     // Presets live where nobody would navigate by hand.
-                    empty_dir=move || match shaders.preset_state() {
+                    empty_dir=move || match shaders.preset.get() {
                         PresetState::Ready(dir) => Some(dir),
                         _ => None,
                     }
@@ -685,6 +700,25 @@ pub fn save_probe(shaders: Shaders, preset: &str) {
     shaders.close_editor();
     shaders.refresh();
     eprintln!("[launcher] saveprofile: saved {saved}, error {error:?}, list {}", shaders.profiles.with_untracked(Vec::len));
+}
+
+/// For the headless `profiles:download` screen: the list with no presets,
+/// its Download button pressed. Every state the window's row is drawn from
+/// is logged as it changes, and the list's length, so a check sees the row
+/// move (it once never did) and the starter profiles arrive.
+pub fn download_probe(shaders: Shaders) {
+    shaders.open_list();
+    effect(move || {
+        let line = match shaders.preset.get() {
+            PresetState::Ready(dir) => format!("ready {}", dir.display()),
+            PresetState::Missing { .. } => "missing".to_owned(),
+            PresetState::Downloading(_) => "downloading".to_owned(),
+            PresetState::Failed(e) => format!("failed {e}"),
+        };
+        eprintln!("[launcher] presets: {line}");
+    });
+    effect(move || eprintln!("[launcher] profiles: {}", shaders.profiles.with(Vec::len)));
+    shaders.download();
 }
 
 /// For the headless `editor:<preset>[;<image>[;<param>=<value>]]`

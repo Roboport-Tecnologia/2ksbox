@@ -182,7 +182,10 @@ pub fn fetch(dest: &Path, bytes: &AtomicU64) -> std::io::Result<()> {
     if let Some(parent) = staging.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let counted = Counting { inner: get(TARBALL_URL)?, bytes };
+    // `LAUNCHER_SHADERS_URL` stands in for the tarball in a test, which
+    // must not need the network (test.sh's `mitsuami`, a local server).
+    let url = std::env::var("LAUNCHER_SHADERS_URL").unwrap_or_else(|_| TARBALL_URL.to_owned());
+    let counted = Counting { inner: get(&url)?, bytes };
     unpack(counted, &staging)?;
     if !has_presets(&staging) {
         std::fs::remove_dir_all(&staging).ok();

@@ -1311,6 +1311,33 @@ mitsuami_check() ( # the launcher's window, driven through its probes (doc 07, t
     || { echo "the offer did not ask with the model's headline"; rc=1; }
   printf '%s' "$o" | grep -q "firstrun settled: open=false" || { echo "No did not settle the offer"; rc=1; }
   [ -f "$dir/profiles/first-run.txt" ] || { echo "declining wrote no marker"; rc=1; }
+  # The profile list's Download presets button, pressed in the window:
+  # the row's state moves while it runs (it once never redrew), and the
+  # finished download writes the starter profiles, CRT Aperture the
+  # default, as the first-run offer does. The three starter presets as a
+  # tarball from a local server, so no network (LAUNCHER_SHADERS_URL).
+  mkdir -p "$dir/dl/src/slang-shaders-master" "$dir/dl/profiles"
+  for f in crt/crt-aperture.slangp crt/crt-royale.slangp presets/apple-monitor-II.slangp; do
+    mkdir -p "$dir/dl/src/slang-shaders-master/${f%/*}"
+    cp "third_party/slang-shaders/$f" "$dir/dl/src/slang-shaders-master/$f"
+  done
+  tar -czf "$dir/dl/slang.tar.gz" -C "$dir/dl/src" slang-shaders-master
+  local port=$((18000 + RANDOM % 1000)) server
+  ( cd "$dir/dl" && exec python3 -m http.server "$port" --bind 127.0.0.1 ) >/dev/null 2>&1 &
+  server=$!
+  for _ in $(seq 50); do curl -fs -o /dev/null "http://127.0.0.1:$port/slang.tar.gz" && break; sleep 0.1; done
+  o="$(LAUNCHER_SHADER_PROFILES_DIR="$dir/dl/profiles" LAUNCHER_SHADERS_DIR="$dir/dl/shaders" \
+       LAUNCHER_SHADERS_URL="http://127.0.0.1:$port/slang.tar.gz" LAUNCHER_SHOT_DELAY_MS=3000 \
+       probe profiles:download download)"
+  kill "$server" 2>/dev/null; wait "$server" 2>/dev/null
+  printf '%s\n' "$o" | grep -E '^\[launcher\] (presets|profiles):' | sed 's/^/  /'
+  printf '%s' "$o" | grep -q '^\[launcher\] presets: downloading' \
+    || { echo "the list's row never showed the download: $o"; rc=1; }
+  printf '%s' "$o" | grep -q '^\[launcher\] presets: ready' || { echo "the download never finished: $o"; rc=1; }
+  printf '%s' "$o" | grep -q '^\[launcher\] profiles: 3$' \
+    || { echo "the list did not get the three starter profiles: $o"; rc=1; }
+  [ "$(cat "$dir/dl/profiles/default-profile.txt" 2>/dev/null)" = crt-aperture ] \
+    || { echo "the download did not make CRT Aperture the default"; rc=1; }
   # A new launcher asks for a machines folder before the shader offer;
   # in the App Store build (the sandbox, as macOS's variable says) a pick.
   if [ "$OS" = Darwin ]; then
