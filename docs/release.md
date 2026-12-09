@@ -17,7 +17,7 @@ they agree:
 |---|---|
 | `launcher-mitsuami/Cargo.toml`, `player-mitsuami/Cargo.toml` | their own workspaces, so their own `version` |
 | `packaging/windows/app.manifest` | `assemblyIdentity version="A.B.C.0"` |
-| `packaging/linux/com._2ksbox.Launcher.metainfo.xml` | the first `<release>`, newest first, with the release's date |
+| `packaging/linux/com._2ksbox._2ksbox.metainfo.xml` | the first `<release>`, newest first, with the release's date |
 | `manual/src/content/docs/release-notes.mdx` | a `## A.B.C` section |
 
 The macOS `Info.plist` and the MSIX take the version from `Cargo.toml`

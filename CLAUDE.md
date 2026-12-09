@@ -43,9 +43,9 @@ Detail in each one's ADR (`docs/10-decisions.md`) or design doc.
   `github.com/Roboport-Tecnologia/2ksbox`, the commands `2ksbox` / `2ksbox-player`,
   `share/2ksbox`, the data dir `~/.local/share/2ksbox` (migrated once from
   `win98-xp-virt` by `launcher-core/src/paths.rs::data_dir()`). App ID
-  `com._2ksbox.Launcher`; the underscore is required. The Flatpak's
-  (Flathub's) is `com._2ksbox._2ksbox`, its windows taking it from
-  `$FLATPAK_ID` (`paths::app_id`; user, 2026-12-04). The macOS bundle
+  on Linux `com._2ksbox._2ksbox`, the Flatpak's (Flathub's; user,
+  2026-12-04) and the tarball's (user, 2026-12-09); the Windows zip's
+  `com._2ksbox.Launcher` (`paths::APP_ID`); the underscore is required. The macOS bundle
   IDs are `com.2ksbox.2ksbox` (App Store) and
   `com.2ksbox.2ksbox-community` (Apple forbids the underscore; the
   registered App IDs, fixed forever once shipped).

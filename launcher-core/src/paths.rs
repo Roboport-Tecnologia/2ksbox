@@ -41,13 +41,21 @@ pub const NAME: &str = "2ksbox";
 /// one (`flatpak build-init` rejects `com.2ksbox.…`; the same convention
 /// gives `7-zip.org` `org._7zip.…`). Not the macOS bundle ID: Apple
 /// forbids the underscore, so the app is `com.2ksbox.2ksbox` (`-community` for that build, ADR-011).
+///
+/// On Linux it is the Flatpak's (Flathub's), `com._2ksbox._2ksbox`, for the
+/// tarball too (user, 2026-12-09); the Windows zip keeps the first one,
+/// `com._2ksbox.Launcher`.
+#[cfg(target_os = "linux")]
+pub const APP_ID: &str = "com._2ksbox._2ksbox";
+#[cfg(not(target_os = "linux"))]
 pub const APP_ID: &str = "com._2ksbox.Launcher";
 
-/// The ID the windows carry: the Flatpak's own inside it (`$FLATPAK_ID`,
-/// `com._2ksbox._2ksbox`, Flathub's; user, 2026-12-04), so the desktop
-/// matches them to the desktop entry and icon it exported under that
-/// name, and `APP_ID` everywhere else (a Linux package, the Windows zip;
-/// the macOS and Microsoft Store builds have identities of their own).
+/// The ID the windows carry: the Flatpak's own inside it (`$FLATPAK_ID`),
+/// so the desktop matches them to the desktop entry and icon it exported
+/// under that name (the same as `APP_ID`, unless a build is repackaged
+/// under another ID), and `APP_ID` everywhere else (the Linux tarball, the
+/// Windows zip; the macOS and Microsoft Store builds have identities of
+/// their own).
 pub fn app_id() -> &'static str {
     static ID: OnceLock<String> = OnceLock::new();
     ID.get_or_init(|| std::env::var("FLATPAK_ID").ok().filter(|id| !id.is_empty()).unwrap_or_else(|| APP_ID.to_string()))

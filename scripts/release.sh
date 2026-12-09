@@ -66,7 +66,7 @@ expect "packaging/windows/app.manifest" \
   "$(sed -n 's/.*assemblyIdentity .*version="\([0-9.]*\)\.0".*/\1/p' packaging/windows/app.manifest)"
 # the first <release> is the newest, as AppStream wants them
 expect "the Linux metainfo's newest release" \
-  "$(grep -o '<release version="[^"]*"' packaging/linux/com._2ksbox.Launcher.metainfo.xml | head -1 | cut -d'"' -f2)"
+  "$(grep -o '<release version="[^"]*"' packaging/linux/com._2ksbox._2ksbox.metainfo.xml | head -1 | cut -d'"' -f2)"
 if grep -qx "## $VERSION" manual/src/content/docs/release-notes.mdx; then
   ok "the manual's release notes have $VERSION"
 else

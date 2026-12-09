@@ -1000,8 +1000,9 @@ Windows the window shows briefly, on macOS under
 ### The names
 
 The product is **2ksbox** and the application ID
-**`com._2ksbox.Launcher`** (ADR-011, which says which name goes where
-and why the underscore); the macOS app's bundle ID is
+**`com._2ksbox._2ksbox`** on Linux, the Flatpak and the tarball alike,
+and `com._2ksbox.Launcher` in the Windows zip (ADR-011, which says which
+name goes where and why the underscore); the macOS app's bundle ID is
 `com.2ksbox.2ksbox` (`com.2ksbox.2ksbox-community` for the community
 build), since Apple forbids the underscore. The data directory `~/.local/share/2ksbox` was
 moved once from `win98-xp-virt` (`launcher-core/src/paths.rs::data_dir`).
@@ -1059,9 +1060,9 @@ On macOS the `.app`'s `Contents` is the prefix, with `MacOS/` doing
 window carries the same identity through mitsuami's `App::id`, `name`
 and `icon` in `launcher-mitsuami/src/main.rs` (`paths::APP_ID`, "2ksbox"
 and the 256 px PNG), so under Wayland its `app_id` is
-`com._2ksbox.Launcher`; in the Flatpak it is the Flatpak's ID,
-`com._2ksbox._2ksbox` (`paths::app_id` reads `$FLATPAK_ID`), under
-which its manifest installs the desktop entry, icon and metainfo.
+`com._2ksbox._2ksbox`, the name of the desktop entry, icon and metainfo
+in both the tarball and the Flatpak (`paths::app_id`, which inside a
+Flatpak reads `$FLATPAK_ID`).
 
 **The icon is one master and one generator.** `packaging/icon/
 2ksbox.png` and the Icon Composer document's monitor layer,
@@ -1091,7 +1092,7 @@ binary, the winit player's until 2026-10-11, links an object instead). A host wi
 and an icon-less binary with the default manifest. The loose `.ico`
 ships too, for shortcuts.
 
-**AppStream metadata** (`com._2ksbox.Launcher.metainfo.xml`, into
+**AppStream metadata** (`com._2ksbox._2ksbox.metainfo.xml`, into
 `share/metainfo`) carries a deliberately **empty** OARS rating: it
 rates 2ksbox itself, which has no chat, purchasing or user-to-user
 content, and the software someone runs in a guest is their own (the

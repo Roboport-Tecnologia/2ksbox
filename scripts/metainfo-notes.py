@@ -19,7 +19,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NOTES = ROOT / "manual/src/content/docs/release-notes.mdx"
-METAINFO = ROOT / "packaging/linux/com._2ksbox.Launcher.metainfo.xml"
+METAINFO = ROOT / "packaging/linux/com._2ksbox._2ksbox.metainfo.xml"
 
 
 def inline(text):

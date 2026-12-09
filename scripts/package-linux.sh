@@ -55,8 +55,9 @@
 #                                     licenses/, the texts the notices name
 #   install.sh                        copy the above into a prefix
 #
-# `2ksbox` is the product (2ksbox.com); `com._2ksbox.Launcher` is the
-# application ID the desktop entry, the icon and the Wayland app_id carry.
+# `2ksbox` is the product (2ksbox.com); `com._2ksbox._2ksbox` is the
+# application ID the desktop entry, the icon and the Wayland app_id carry
+# (the Flatpak's too, since 2026-12-09; `com._2ksbox.Launcher` before).
 # A name segment may not start with a digit and flatpak rejects
 # `com.2ksbox...`, so the leading digit is escaped, as `7-zip.org` gets
 # `org._7zip...`. Everything else carries the product name, including the
@@ -193,8 +194,8 @@ if [ "$SHADERS" = 1 ]; then
   tar -c --exclude='.git*' -C third_party/slang-shaders . | tar -x -C "$STAGE/share/2ksbox/shaders"
 fi
 
-install -m644 packaging/linux/com._2ksbox.Launcher.desktop "$STAGE/share/2ksbox/desktop/"
-install -m644 packaging/linux/com._2ksbox.Launcher.metainfo.xml "$STAGE/share/2ksbox/desktop/"
+install -m644 packaging/linux/com._2ksbox._2ksbox.desktop "$STAGE/share/2ksbox/desktop/"
+install -m644 packaging/linux/com._2ksbox._2ksbox.metainfo.xml "$STAGE/share/2ksbox/desktop/"
 # The icon goes in at its final path,
 # `share/icons/hicolor/<n>x<n>/apps/<app id>.png`, where a desktop looks
 # for it. `install.sh` copies `share/` wholesale, so the same tree works
@@ -205,7 +206,7 @@ install -m644 packaging/linux/com._2ksbox.Launcher.metainfo.xml "$STAGE/share/2k
 for icon in packaging/icon/2ksbox-*.png; do
   size=${icon##*-}; size=${size%.png}
   [ "$size" -le 512 ] || continue
-  install -Dm644 "$icon" "$STAGE/share/icons/hicolor/${size}x${size}/apps/com._2ksbox.Launcher.png"
+  install -Dm644 "$icon" "$STAGE/share/icons/hicolor/${size}x${size}/apps/com._2ksbox._2ksbox.png"
 done
 install -m755 packaging/linux/install.sh "$STAGE/install.sh"
 install -m644 COPYING THIRD-PARTY-NOTICES.md README.md "$STAGE/share/doc/2ksbox/"
@@ -361,7 +362,7 @@ case "$args" in
 esac
 [ -s "$scratch/machines/package-check/disk.qcow2" ] \
   || { echo "package-linux.sh: the packaged qemu-img did not create a disk" >&2; fail=1; }
-desktop-file-validate "$STAGE/share/2ksbox/desktop/com._2ksbox.Launcher.desktop" \
+desktop-file-validate "$STAGE/share/2ksbox/desktop/com._2ksbox._2ksbox.desktop" \
   || { echo "package-linux.sh: the desktop entry is not valid" >&2; fail=1; }
 # The AppStream metadata, which Flathub requires and GNOME Software / KDE
 # Discover read. `--no-net` because a package build must not depend on the
@@ -369,7 +370,7 @@ desktop-file-validate "$STAGE/share/2ksbox/desktop/com._2ksbox.Launcher.desktop"
 # screenshot is a real gap (they need hosting) but no reason to refuse to
 # package.
 if command -v appstreamcli >/dev/null; then
-  metainfo_out=$(appstreamcli validate --no-net "$STAGE/share/2ksbox/desktop/com._2ksbox.Launcher.metainfo.xml" 2>&1) || true
+  metainfo_out=$(appstreamcli validate --no-net "$STAGE/share/2ksbox/desktop/com._2ksbox._2ksbox.metainfo.xml" 2>&1) || true
   if printf '%s\n' "$metainfo_out" | grep -q '^E:'; then
     echo "$metainfo_out" >&2
     echo "package-linux.sh: the AppStream metadata has errors" >&2

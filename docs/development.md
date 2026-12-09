@@ -675,7 +675,7 @@ it**: it needs the distribution's GTK 4, 4.10 or later (Arch and
 Fedora: `gtk4`; Debian/Ubuntu: `libgtk-4-1`), and `install.sh` names
 it when the loader cannot find it. The extracted tree runs in place (`bin/2ksbox`); `install.sh`
 copies it into a prefix (`~/.local` by default) with a desktop entry,
-`com._2ksbox.Launcher.desktop` (the window's `app_id`). The tarball
+`com._2ksbox._2ksbox.desktop` (the window's `app_id`, the Flatpak's ID; `com._2ksbox.Launcher` before 2026-12-09, whose files it removes). The tarball
 ships no system libraries, so it wants a host much like the one that
 built it; the Flatpak is the portable answer.
 
@@ -754,8 +754,8 @@ a git `url` + `tag` + `commit` (`scripts/flathub-source.py`), with
 on the last build's repository. `docs/release.md` has the step.
 
 **What Flathub shows comes from the metainfo**
-(`packaging/linux/com._2ksbox.Launcher.metainfo.xml`, which the
-Flatpak installs through `scripts/flatpak-metainfo.py`: its ID, and one
+(`packaging/linux/com._2ksbox._2ksbox.metainfo.xml`, which the
+Flatpak installs through `scripts/flatpak-metainfo.py` with one
 more paragraph in the description, the devices it does not ask for and
 how to allow them): the developer
 (Roboport Tecnologia), the help, bug tracker and source links, the

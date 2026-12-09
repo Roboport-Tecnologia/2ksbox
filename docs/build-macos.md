@@ -314,7 +314,7 @@ The `Info.plist` is written once, at the end of the staging, with
 Its `CFBundleIdentifier` is `com.2ksbox.2ksbox` for the App Store
 build and `com.2ksbox.2ksbox-community` for the community one (the
 registered App IDs; ADR-011: Apple forbids the underscore of
-`com._2ksbox.Launcher`), so the two install side by side. Neither may
+`com._2ksbox._2ksbox`), so the two install side by side. Neither may
 change once shipped.
 
 **The Vulkan driver** is the one companion no load command names. The

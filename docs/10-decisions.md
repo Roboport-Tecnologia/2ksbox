@@ -18,7 +18,7 @@ The roadmap is doc 08.
 | 008 | A real guest display driver, staged after the DLL device | accepted |
 | 009 | The launcher and `shader-chain` are GPL-2.0-or-later | accepted, with an addendum |
 | 010 | The player ships despite the GPLv2 / Apache-2.0 conflict | accepted |
-| 011 | The product is 2ksbox, app ID `com._2ksbox.Launcher` (the Flatpak's `com._2ksbox._2ksbox`) | accepted, amended 2026-09-06, 2026-12-04 |
+| 011 | The product is 2ksbox, app ID `com._2ksbox._2ksbox` on Linux (the Windows zip's `com._2ksbox.Launcher`) | accepted, amended 2026-09-06, 2026-12-04, 2026-12-09 |
 | 012 | Win98 gets the XP driver over a shared core | accepted |
 | 013 | Below the Vulkan 1.3 floor, no DXVK device; no second executor | accepted, amended; points 1 and 3 **superseded by 018** |
 | 014 | One launcher library, front ends draw it | accepted; "two front ends" **ended by 017** |
@@ -377,6 +377,13 @@ matches them. A Linux package, the Windows zip and `paths::APP_ID` keep
 `com._2ksbox.Launcher`, and the macOS and Microsoft Store identities
 are untouched. A Flatpak built before keeps its data under
 `~/.var/app/com._2ksbox.Launcher`; the old ID was never in a store.
+
+**Amended 2026-12-09 (user): the Linux tarball takes the Flatpak's ID.**
+One ID for 2ksbox on Linux: the tarball's desktop entry, icon and
+metainfo are `com._2ksbox._2ksbox` (`packaging/linux/`), and so is
+`paths::APP_ID` on Linux, so the Flatpak installs those files as they
+are. `install.sh` removes the `com._2ksbox.Launcher` files an older
+install left. The Windows zip keeps `com._2ksbox.Launcher`.
 
 ## ADR-012: Win98 gets the same display driver as XP, over one shared core (2026-09-06)
 

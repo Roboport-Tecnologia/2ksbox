@@ -3,7 +3,7 @@
      read by GNOME Software / KDE Discover; `appstreamcli validate` checks
      it, and scripts/package-linux.sh runs that on every package. -->
 <component type="desktop-application">
-  <id>com._2ksbox.Launcher</id>
+  <id>com._2ksbox._2ksbox</id>
 
   <name>2ksbox</name>
   <summary>Run Windows 98, XP and DOS machines</summary>
@@ -35,7 +35,7 @@
     </p>
   </description>
 
-  <launchable type="desktop-id">com._2ksbox.Launcher.desktop</launchable>
+  <launchable type="desktop-id">com._2ksbox._2ksbox.desktop</launchable>
   <provides>
     <binary>2ksbox</binary>
     <binary>2ksbox-player</binary>

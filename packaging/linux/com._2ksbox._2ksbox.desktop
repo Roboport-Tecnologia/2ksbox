@@ -6,7 +6,7 @@ Comment=Run Windows 98, XP and DOS machines with period 3D and a CRT shader
 # Rewritten to an absolute path by packaging/linux/install.sh, so the entry
 # works whether or not the install prefix's bin/ is on PATH.
 Exec=2ksbox
-Icon=com._2ksbox.Launcher
+Icon=com._2ksbox._2ksbox
 Terminal=false
 StartupNotify=true
 Categories=System;Emulator;
