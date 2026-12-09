@@ -17,7 +17,7 @@ NOTE = (
     "      To use hardware virtualization, your CD or DVD drive and your\n"
     "      controllers, allow 2ksbox all devices: in Flatseal, or with\n"
     "      <code>flatpak override --user --device=all com._2ksbox._2ksbox</code>.\n"
-    "      Until then, machines are emulated.\n"
+    "      Until then, hardware virtualization won't be available.\n"
     "    </p>\n"
 )
 
