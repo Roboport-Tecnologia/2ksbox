@@ -49,7 +49,7 @@ dependency, kept independent of 2ksbox so it can be published on its own
 guest SMB client ─TCP→ 10.0.2.4:445 (slirp) ─AF_UNIX→ <runtime dir>/smb.sock ─→ libsmb (player thread)
 ```
 
-- libslirp 4.9.5 has `slirp_add_unix(slirp, path, guest_addr, port)`.
+- libslirp (4.9.8) has `slirp_add_unix(slirp, path, guest_addr, port)`.
   For each guest connection it opens a new connection to a Unix socket,
   so the server sees ordinary per-connection streams. QEMU's
   `guestfwd=` knows only `cmd:` and a chardev, and a chardev carries one

@@ -880,7 +880,7 @@ through libslirp's `slirp_add_unix()` (track M23, doc 24 §2.1). It is how
 the player's SMB server, libsmb, sees a Windows guest's `\\10.0.2.4\…`
 as ordinary per-connection streams; a chardev target carries one
 connection for the machine's life, and `cmd:` spawns a process per
-connection. libslirp 4.9.5 has it on Unix only; on Windows
+connection. libslirp (4.9.8) has it on Unix only; on Windows
 `patches/deps/libslirp/03-windows-unix-guestfwd` turns it on over
 Winsock's `AF_UNIX` (M23 step 7, 2026-11-27).
 **Test:** `tools/win11-spike.py` with `SMB=` (docs/testing.md); the

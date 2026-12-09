@@ -654,9 +654,9 @@ architecture named (`--arch x86_64` for the Intel build) and
 stamped by name, version and floor, so a floor change rebuilds all and
 a recipe change for the same version wants `--clean`.
 
-- **QEMU's side**: glib 2.90 with pcre2 10.48 and the libffi and stub
+- **QEMU's side**: glib 2.90 with pcre2 10.49 and the libffi and stub
   libintl that glib's own tarball carries as subprojects, pixman 0.46,
-  libslirp 4.9 and zstd 1.5, as **static archives** whose `.pc` files
+  libslirp 4.9 and zstd 1.6, as **static archives** whose `.pc` files
   carry their private link lines publicly. `configure-qemu.sh` sets
   `PKG_CONFIG_LIBDIR` to that prefix and the SDK's own `.pc` files, so
   `libqemu-embed-i386.dylib`, `qemu-system-i386` and `qemu-img` carry
@@ -664,7 +664,7 @@ a recipe change for the same version wants `--clean`.
   would auto-detect from Homebrew (libpng, jpeg-turbo) is simply not
   found, and `--disable-png --disable-vnc-jpeg` say so on purpose. Not
   meson's `prefer_static`: QEMU turns it into `-static`, fatal on macOS.
-- **libtpms 0.10.2 with OpenSSL 3.5's libcrypto**, static, for the TPM
+- **libtpms 0.10.3 with OpenSSL 3.5's libcrypto**, static, for the TPM
   2.0 behind `-tpmdev libtpms` (track M20, patch 75).
 - **spice-protocol 0.14.5's headers**, nothing linked: QEMU builds its
   `qemu-vdagent` chardev with them, the clipboard's channel to a guest
