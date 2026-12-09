@@ -1,19 +1,30 @@
 #!/usr/bin/env bash
-# Our Windows drivers that build only on the PC, prebuilt for the hosts
-# that cannot build them. Each is published as a GitHub release asset
-# named by a hash of the sources it is built from, and Linux and macOS
-# fetch the one that matches their checkout. A source change is a new
-# name, so a fetch never gets a driver older than its checkout.
+# Our Windows guest binaries that only the PC is sure to build, prebuilt
+# for the hosts and packages that do not build them. Each is published as
+# a GitHub release asset named by a hash of the sources it is built from,
+# and the others fetch the one that matches their checkout. A source
+# change is a new name, so a fetch never gets a build older than its
+# checkout.
 #
 #   wddm      the WDDM display driver: Windows 7's (track M18) in
 #             build/wddm/x86 and 64-bit Windows 11's (track M20) in
-#             build/wddm/x64, which the guest-tools ISO carries in WDDM#             and WDDM64\. Built by build-windows.sh's wddm stage (the
+#             build/wddm/x64, which the guest-tools ISO carries in WDDM\
+#             and WDDM64\. Built by build-windows.sh's wddm stage (the
 #             EWDK 10.0.19041).
 #   viogpudo  our viogpudo for Windows 11 (track M24): ARM64 and x64
 #             viogpudo.{sys,inf} with the resolution service (vgpusrv,
 #             viogpuap) in build/viogpudo, for build-viogpudo.sh iso, which
 #             takes the installer from the source tree. Built by
 #             build-viogpudo.sh build.
+#   driver9x  the Win98 display driver (doc 19): d3dpt9x.drv, d3dpt9v.vxd,
+#             d3dpt9hl.dll and the INF in build/driver9x, for
+#             guest-tools/build-wrappers.sh on a host without Open Watcom
+#             (the Flatpak). Built by guest-tools/build-driver9x.sh; a host
+#             with Open Watcom builds its own.
+#   agent     the 2ksbox agent for Windows 11 (track M23), x64, in
+#             build/agent, for build-virtio-win.sh on a host without Rust's
+#             x86_64-pc-windows-gnu target (the Flatpak). Built by cargo
+#             from guest-agent/; a host with the target builds its own.
 #
 #   scripts/windows-drivers.sh key <driver>       the hash of its sources
 #   scripts/windows-drivers.sh fetch [driver...]  download the matching
@@ -23,7 +34,8 @@
 #                                                 build what is not built
 #                                                 for these sources, then
 #                                                 upload it (the PC; gh,
-#                                                 logged in; all by default)
+#                                                 logged in; all by default,
+#                                                 `scripts\win.ps1 drivers`)
 #
 # fetch exits 0 when every driver asked for is there for this checkout,
 # 1 (with the reason) when one is not: nothing published for these
@@ -41,7 +53,7 @@ cd "$ROOT"
 
 REPO="${WINDOWS_DRIVERS_REPO:-${WDDM_PREBUILT_REPO:-Roboport-Tecnologia/2ksbox}}"
 TAG=windows-drivers
-DRIVERS=(wddm viogpudo)
+DRIVERS=(wddm viogpudo driver9x agent)
 
 # Per driver: OUT, the files under it, the sources its hash covers (every
 # file the build compiles or copies, and the script that builds it;
@@ -81,8 +93,47 @@ setup() {
       SOURCES=(patches/viogpudo scripts/build-viogpudo.sh)
       OLD_TAG=
       BUILD=(scripts/build-viogpudo.sh build) ;;
+    driver9x)
+      NAME="the Win98 display driver"
+      OUT=build/driver9x
+      FILES=(d3dpt9x.drv d3dpt9v.vxd d3dpt9hl.dll d3dpt9x.inf)
+      # the .drv, the VxD and the HAL (which links the shared core); the
+      # probes build-driver9x.sh also makes are not part of it
+      SOURCES=(guest-tools/src/d3dptvid/w9x guest-tools/src/d3dptvid/ddk9x
+               guest-tools/src/d3dptvid/core guest-tools/src/d3dptvid/d3dpt_esc.h
+               guest-tools/src/d3dptvid/kcrt.c guest-tools/src/guestlog.h
+               d3dpt/d3dpt_fb.h d3dpt/d3dpt_enc.h d3dpt/d3dpt_proto.h
+               guest-tools/build-driver9x.sh guest-tools/msys2-i686.sh)
+      OLD_TAG=
+      BUILD=(build_driver9x) ;;
+    agent)
+      NAME="the 2ksbox agent"
+      OUT=build/agent
+      FILES=(2ksbox-agent.exe)
+      # the installer and autounattend.xml go on the disc from the tree
+      SOURCES=(guest-agent/Cargo.toml guest-agent/Cargo.lock guest-agent/src)
+      OLD_TAG=
+      BUILD=(build_agent) ;;
     *) echo "windows-drivers.sh: no driver '$1' (${DRIVERS[*]})" >&2; exit 2 ;;
   esac
+}
+
+# The two built here rather than by a stage of their own: each is a copy of
+# a build another script makes for itself, staged where a fetch puts it.
+build_driver9x() {
+  guest-tools/build-driver9x.sh
+  mkdir -p "$OUT"
+  cp "${FILES[@]/#/guest-tools/out/driver9x/}" "$OUT/"
+  key > "$OUT/.key"
+}
+build_agent() {
+  # On the PC by the GNU toolchain itself, as build-virtio-win.sh does
+  local c=(cargo)
+  [ "${MSYSTEM:-}" != MINGW64 ] || c=(cargo +stable-x86_64-pc-windows-gnu)
+  ( cd guest-agent && "${c[@]}" build --release --locked --target x86_64-pc-windows-gnu )
+  mkdir -p "$OUT"
+  cp guest-agent/target/x86_64-pc-windows-gnu/release/2ksbox-agent.exe "$OUT/"
+  key > "$OUT/.key"
 }
 
 if command -v sha256sum >/dev/null 2>&1; then SHA=(sha256sum); else SHA=(shasum -a 256); fi
@@ -185,8 +236,8 @@ case "$cmd" in
     if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
       gh release create "$TAG" -R "$REPO" --prerelease --latest=false \
         --title "Windows drivers, prebuilt" \
-        --notes "Drivers that build only on Windows (the Windows 7 WDDM driver, our viogpudo), for Linux and macOS checkouts: one asset per driver and source hash (scripts/windows-drivers.sh). Not a release."
+        --notes "Windows guest binaries the PC builds (the WDDM driver, our viogpudo, the Win98 display driver, the 2ksbox agent), for the hosts and packages that do not build them: one asset per driver and source hash (scripts/windows-drivers.sh). Not a release."
     fi
     for d in "${ds[@]}"; do setup "$d"; publish_one "$d"; done ;;
-  *) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

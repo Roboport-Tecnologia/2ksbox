@@ -295,7 +295,7 @@ for w in berkeley-softfloat-3 berkeley-testfloat-3 keycodemapdb; do
   rev=$(git -C qemu show "$(gitlink qemu):subprojects/$w.wrap" | sed -n 's/^revision = //p')
   pin "$MANIFEST" "https://gitlab.com/qemu-project/$w.git" "$rev"
 done
-for d in wddm viogpudo; do
+for d in wddm viogpudo driver9x agent; do
   k=$(scripts/windows-drivers.sh key "$d")
   grep -q "/windows-drivers/$d-$k.tar.gz\$" "$MANIFEST" || {
     echo "package-flatpak.sh: the manifest's $d is not the build of these sources ($d-$k.tar.gz):" >&2

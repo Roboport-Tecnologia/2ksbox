@@ -74,10 +74,18 @@ fi
 # rustup's x86_64-pc-windows-gnu and mingw-w64 build it). On Windows by
 # the GNU toolchain itself, whatever rustup's default: under the MSVC one
 # its build scripts would want Microsoft's link.exe, which MSYS2's
-# coreutils `link` shadows.
+# coreutils `link` shadows. A Rust without that target (the Flatpak's
+# SDK) takes the PC's build for the same sources instead
+# (scripts/windows-drivers.sh fetch agent).
 AGENT=guest-agent/target/x86_64-pc-windows-gnu/release/2ksbox-agent.exe
 AGENT_CARGO=(cargo)
 [ "${MSYSTEM:-}" != MINGW64 ] || AGENT_CARGO=(cargo +stable-x86_64-pc-windows-gnu)
+AGENT_BUILD=1
+if [ "${MSYSTEM:-}" != MINGW64 ] \
+   && ! [ -d "$(rustc --print sysroot 2>/dev/null)/lib/rustlib/x86_64-pc-windows-gnu" ]; then
+  AGENT_BUILD=
+  AGENT=build/agent/2ksbox-agent.exe
+fi
 # viogpudo's resolution helpers (vgpusrv, viogpuap) are ours, from our
 # viogpudo's build (track M24, patch 03: upstream's viogpuap stops at the
 # first display device that is not virtio-gpu's, the standard VGA or ramfb
@@ -110,9 +118,15 @@ if ! [ -f "$SRC" ] || [ "$(shasum -a 256 "$SRC" | cut -d' ' -f1)" != "$SHA256" ]
   mv "$SRC.part" "$SRC"
 fi
 
-echo "==> the 2ksbox agent (x64)"
-( cd guest-agent && "${AGENT_CARGO[@]}" build --release --locked --target x86_64-pc-windows-gnu ) || {
-  echo "build-virtio-win: the agent did not build (rustup target add x86_64-pc-windows-gnu; mingw-w64)" >&2; exit 1; }
+if [ -n "$AGENT_BUILD" ]; then
+  echo "==> the 2ksbox agent (x64)"
+  ( cd guest-agent && "${AGENT_CARGO[@]}" build --release --locked --target x86_64-pc-windows-gnu ) || {
+    echo "build-virtio-win: the agent did not build (rustup target add x86_64-pc-windows-gnu; mingw-w64)" >&2; exit 1; }
+else
+  echo "==> the 2ksbox agent (x64): no x86_64-pc-windows-gnu here, the PC's build"
+  scripts/windows-drivers.sh fetch agent || {
+    echo "build-virtio-win: no agent (rustup target add x86_64-pc-windows-gnu, or publish it on the PC: scripts/windows-drivers.sh publish agent)" >&2; exit 1; }
+fi
 
 # A driver's folder on the disc: setup's, but viogpudo's (above)
 on_disc() { [ "$1" = viogpudo ] && echo 2ksbox/viogpudo || echo "\$WinPEDriver\$/$1"; }

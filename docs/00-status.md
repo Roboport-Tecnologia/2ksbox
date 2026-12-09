@@ -49,8 +49,8 @@ rebased on `main` before pushing and merged when green. Edit shared files
 message. In this doc a track edits only its own row here, its "Where
 things stand" row and its lines under "Next steps"; everything else goes
 in its track doc. A merged track's branch and worktree are deleted.
-Open branch: `track/m6-flathub` (M6's Flathub build, worktree
-`.claude/worktrees/parallel`). Merged branches still on the remote:
+Open branch: `track/m6-flathub-submit` (M6's Flathub submission,
+worktree `.claude/worktrees/parallel`). Merged branches still on the remote:
 `track/m10-win98-driver`, `parallel-wt1`, `track/m25-fl11` (feature
 level 11_0, on `main` since 2026-11-27) and `track/review-fixes`
 (squashed as `3e281956`). Parked: `track/m9-hwmmu` (the hardware-MMU
@@ -333,9 +333,13 @@ tracks, plus the items no track owns.
     The AppImage and the standalone Windows installer are dropped
     (ADR-028: binaries only through app stores). Flathub, revived
     2026-11-29 (user): the Flatpak is ready and on `main` (2026-12-05,
-    the user's run from GNOME Software); left are the screenshots and a
-    signed tag with the Flathub repository's manifest
-    (`tracks/m6-launcher.md`).
+    the user's run from GNOME Software); left are a signed tag and the
+    Flathub repository's manifest (`tracks/m6-launcher.md`). Since
+    2026-12-09 (user) it builds no Open Watcom and no Windows Rust: the
+    Win98 display driver and the guest agent are the PC's published
+    builds, as the WDDM driver is (`windows-drivers.sh` `driver9x`,
+    `agent`); publish them from the PC, then fill in the manifest's two
+    `sha256`.
 9a. **M19, the launcher on mitsuami.** The flip is done (2026-10-02);
     mitsuami is the crates.io release 2.5.3 (since 2026-12-07: WinUI's
     window-modal dialogs disable their owner; 2.5.2 from 2026-12-05,

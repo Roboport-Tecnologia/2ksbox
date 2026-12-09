@@ -358,25 +358,38 @@ mkdir -p "$OUT/iso/DRIVER" && cp "$ROOT"/guest-tools/out/driver/* "$OUT/iso/DRIV
 # folder from the Windows it is running on.
 #
 # It needs a second toolchain, Open Watcom, because a 16-bit NE `.drv` and
-# a ring-0 LE `.vxd` are formats mingw cannot make. This script will not
-# install it, so a host without it still builds a usable ISO with the 98
-# driver missing and a note saying so. A silently smaller ISO is how a
-# guest ends up being told a component is "not on this disc".
+# a ring-0 LE `.vxd` are formats mingw cannot make. A host without it
+# takes the PC's build for the same sources (scripts/windows-drivers.sh
+# fetch driver9x: the Flatpak, a Mac that never unpacked Watcom); a host
+# with neither still builds a usable ISO with the 98 driver missing and a
+# note saying so. A silently smaller ISO is how a guest ends up being told
+# a component is "not on this disc".
+#
+# The files are named: the HAL DLL too, because the INF's CopyFiles names
+# it, so a disc without it gets an Update Driver wizard asking for
+# d3dpt9hl.dll (the headless tools copy it into the image themselves, so
+# they do not catch this); and not the test VxDs build-driver9x.sh also
+# makes (bsodvxd.vxd blue-screens on load).
+DRV9X_FILES=(d3dpt9x.drv d3dpt9v.vxd d3dpt9hl.dll d3dpt9x.inf)
+drv9x_from=
 if drv9x_log="$("$ROOT/guest-tools/build-driver9x.sh" 2>&1)"; then
-  # The HAL DLL too: the INF's CopyFiles names it, so a disc without it
-  # gets an Update Driver wizard asking for d3dpt9hl.dll. The headless
-  # tools copy it into the image themselves, so they do not catch this.
-  mkdir -p "$OUT/iso/DRIVER9X" && cp "$ROOT"/guest-tools/out/driver9x/*.drv \
-    "$ROOT"/guest-tools/out/driver9x/*.vxd "$ROOT"/guest-tools/out/driver9x/*.inf \
-    "$ROOT"/guest-tools/out/driver9x/d3dpt9hl.dll "$OUT/iso/DRIVER9X/"
+  drv9x_from="$ROOT/guest-tools/out/driver9x"
+elif [ "${drv9x_log#need Open Watcom}" != "$drv9x_log" ] \
+     && "$ROOT/scripts/windows-drivers.sh" fetch driver9x >&2; then
+  # no Watcom here, and the PC's build of these sources is
+  drv9x_from="$ROOT/build/driver9x"
 else
   # Say *why*, not just "no Watcom". The driver build fails for other
   # reasons too (a HAL that will not link, a bad export), and blaming
   # Watcom for those sends the reader looking in the wrong place.
   # build-driver9x.sh's own first line is "need Open Watcom …" when that
-  # is the cause; otherwise its last lines are the real error.
+  # is the cause (and then no build of the PC's was found, above);
+  # otherwise its last lines are the real error.
   echo "note: the Win98 display driver is NOT on this ISO — build-driver9x.sh failed:" >&2
   printf '%s\n' "$drv9x_log" | tail -3 | sed 's/^/    /' >&2
+fi
+if [ -n "$drv9x_from" ]; then
+  mkdir -p "$OUT/iso/DRIVER9X" && cp "${DRV9X_FILES[@]/#/$drv9x_from/}" "$OUT/iso/DRIVER9X/"
 fi
 
 # SETUP.EXE at the root: the installer that reads the folders above and

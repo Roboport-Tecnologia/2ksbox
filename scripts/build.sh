@@ -596,7 +596,7 @@ if want guest; then
   # into build/wddm (x86, x64) before the stamp reads it. Nothing published
   # means an ISO without WDDM\, as before (WINDOWS_DRIVERS_PREBUILT=0
   # never asks). Our viogpudo (M24) comes along for Windows 11 tests.
-  scripts/windows-drivers.sh fetch || true
+  scripts/windows-drivers.sh fetch wddm viogpudo || true
   # the stamp is computed before the tool check, so a host that cannot
   # build the ISO can still say whether the one it has is out of date
   if STAMP_GITS="third_party/qemu-3dfx" \

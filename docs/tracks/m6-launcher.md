@@ -144,7 +144,11 @@ in-guest shelf on a real XP.
   (2026-12-05): the Win98 driver and mini-VDD (our Open Watcom) are
   byte for byte the same, and the HAL and the XP driver (mingw 16.2, as
   the host's) differ only in their link timestamps and checksums, so a
-  game on the host-built drivers covers the Flatpak's. The sandbox (2026-12-04, user): no
+  game on the host-built drivers covers the Flatpak's. Since 2026-12-09
+  (user) the Win98 driver and the guest agent are the PC's published
+  builds instead (`windows-drivers.sh driver9x`, `agent`), as the WDDM
+  driver and our viogpudo are: no Open Watcom and no Rust with the
+  Windows std in the build (~25 min and two toolchains less). The sandbox (2026-12-04, user): no
   `--filesystem`, the user's files through the document portal with
   the macOS sandbox's grants model (`grants::portal`, `reach`,
   `ask_after_drop`; QEMU patch 108 for the portal's refused locks), and

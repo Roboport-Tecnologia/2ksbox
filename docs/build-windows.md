@@ -837,31 +837,43 @@ leaves them out, so editing one needs no new build from this PC.
 
 ## Prebuilt drivers
 
-Two of our drivers build only on this PC: Windows 7's WDDM driver (M18,
-the EWDK 10.0.19041) and our viogpudo (M24, the WDK from NuGet). Linux
-and macOS get the PC's builds through `scripts/windows-drivers.sh`
-(user, 2026-10-09: "so they can just fetch"):
+Four of our guest binaries are built on this PC and published for the
+hosts and packages that do not build them, through
+`scripts/windows-drivers.sh` (user, 2026-10-09: "so they can just
+fetch"): Windows 7's WDDM driver (M18, the EWDK 10.0.19041) and our
+viogpudo (M24, the WDK from NuGet), which build only here, and the Win98
+display driver (`driver9x`, Open Watcom) and the guest agent (`agent`,
+Rust's `x86_64-pc-windows-gnu`), which the Flatpak takes rather than
+carry a toolchain for each (2026-12-09, user). A host with Open Watcom
+or that Rust target builds its own; `build-wrappers.sh` and
+`build-virtio-win.sh` fetch only when it has neither.
 
 ```sh
-scripts/windows-drivers.sh publish          # the PC: build what is stale, upload both
-scripts/windows-drivers.sh fetch            # elsewhere (build.sh's guest stage does it)
+scripts/windows-drivers.sh publish          # the PC: build what is stale, upload all four
+scripts/windows-drivers.sh fetch wddm       # elsewhere (build.sh's guest stage fetches wddm, viogpudo)
 scripts/windows-drivers.sh key viogpudo     # one driver's source hash
 ```
 
-Each build is `<driver>-<hash>.tar.gz` in the repository's
+`scripts\win.ps1 drivers` is `publish` from PowerShell. Each build is
+`<driver>-<hash>.tar.gz` in the repository's
 `windows-drivers` release (a prerelease that holds nothing else; `gh`,
 logged in; the script finds GitHub CLI's install folder when MSYS2's
 PATH lacks it), the hash over the committed sources the driver is built
 from. `publish` refuses sources with uncommitted changes, so a name
 always means committed sources, and builds a driver whose `.key` is not
-the checkout's (`build-windows.sh wddm`, `build-viogpudo.sh build`)
-before uploading it. `fetch` downloads the asset for its own hash (and
+the checkout's (`build-windows.sh wddm`, `build-viogpudo.sh build`,
+`build-driver9x.sh`, cargo in `guest-agent/`) before uploading it.
+`fetch` downloads the asset for its own hash (and
 removes one fetched for other sources). The `wddm` asset holds both
 pairs, `x86/` (Windows 7) and `x64/` (Windows 11, track M20, with
 `d3dptumd32.dll`); the older `wddm-prebuilt` release, the x86 files alone,
 is no longer read. `WINDOWS_DRIVERS_PREBUILT=0`
 (or the old `WDDM_PREBUILT=0`) never fetches, and
-`WINDOWS_DRIVERS_REPO=owner/name` uses another repository.
+`WINDOWS_DRIVERS_REPO=owner/name` uses another repository. **After a
+commit that changes any of their sources, publish from the PC**: the
+Flatpak's manifest names each asset by its hash, and
+`package-flatpak.sh` refuses a manifest whose hashes are not the
+checkout's.
 
 ## The WDDM driver
 
