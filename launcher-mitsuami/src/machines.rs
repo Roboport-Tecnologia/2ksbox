@@ -311,7 +311,6 @@ pub fn MachinesWindow() -> impl View {
     }
     // `profiles[:download]`: the profile list (its Download presets pressed); `editor:<preset>[;<image>[;<p>=<v>]]`:
     // the editor on a preset and a picture, the preview rendered.
-    // `profiles:download`: the list's Download presets button pressed
     if let Some(arg) = crate::shot::screen("profiles") {
         if arg == "download" {
             crate::shaders::download_probe(shaders);
