@@ -179,7 +179,7 @@ adapter" below).
 | Disk, CD | AHCI: disk on `ide.0`, the user's CD on `ide.1`, the drivers disc on `ide.2` | `ich9-ahci,id=ide`, the same layout |
 | Video | `virtio-vga` alone (viogpudo from the drivers disc; `std` plus `virtio-gpu-pci` until 2026-10-22); or, picked in the form, `d3dpt-vga,irq=on,vgamem_mb=512` alone with our WDDM driver (tracks M20, M25: 512 MiB so the driver offers sizes up to 3840x2160, where the default 128 stops at 1920x1200) | `virtio-vga` alone (QEMU patch 100; viogpudo from the drivers disc; `ramfb` plus `virtio-gpu-pci` until 2026-10-23); or, picked in the form, `d3dpt-vga,irq=on,vgamem_mb=512,bar64=on` alone with the WDDM driver's Arm build (M25) |
 | Sound | HD Audio (none) | HD Audio (none) |
-| Net | e1000e when on | `virtio-net-pci` when on (NetKVM from the drivers disc) |
+| Net | e1000e, on by default (its setup cannot finish without a network; user, 2026-12-10) | `virtio-net-pci`, on by default (NetKVM from the drivers disc) |
 | Input | PS/2 keyboard; tablet and pad on `qemu-xhci` | `usb-kbd`, `usb-tablet` (or `usb-mouse`) on `qemu-xhci` |
 
 A new machine gets the host's own architecture (`Arch::native`). A Mac
@@ -201,7 +201,7 @@ Modeled as a ~1994 PC: the same board, a Sound Blaster, and nothing else.
 | Video | `std` (`cirrus`) | a DOS title programs the adapter itself, so the choice is **which VESA BIOS it finds**: the Bochs adapter's VBE 2.0 with a linear frame buffer (the default, user decision) or the Cirrus's period one. The A/B for a game whose modes come out wrong. No `d3dpt-vga`: it has no DOS driver |
 | Sound | SB16 + OPL3 (Gravis Ultrasound, AdLib alone, none) | what DOS software talks to (`BLASTER=A220 I5 D1 H5 P330 T6` names the MIDI port too); the Gravis for games written for one; the bare AdLib is the 1990 machine |
 | Music | MPU-401 at 0x330, General MIDI (CM-32L, none) | what a setup screen means by "General MIDI", "MPU-401" or "Roland" |
-| Net | PCnet when on (off by default, as everywhere) | DOS networks only through a packet driver installed by hand |
+| Net | PCnet when on (off by default, as on every era family) | DOS networks only through a packet driver installed by hand |
 | Pointer | PS/2 only (`seamless_mouse = false`) | a DOS mouse driver talks to the PS/2 controller and would find no tablet. A click grabs, Ctrl+Alt+G releases |
 | Gamepad | none (gameport at 0x201, key mapping) | no USB stack. A DOS game reads the port by arming four one-shots and counting, so the count depends on guest speed; unpaced, an untouched axis wanders by half. Another reason this family is paced |
 | Boot | floppy + `boot` on the machine | a DOS machine usually boots from one |

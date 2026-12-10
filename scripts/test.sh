@@ -922,8 +922,11 @@ sharing_check() { # Windows 11's clipboard and shared folder, from the form to t
   # the window's size is remembered beside the bundle (M22)
   o="$($LAUNCHERX --print-player-args "$bundle")"
   [ "$o" = "--window-state $(dirname "$bundle")/window.toml --machine $bundle" ]     || { echo "no --window-state beside the bundle, or no --machine for the Disc menu: $o"; return 1; }
+  # a new Windows 11 machine has the network, which its setup needs
+  # (bundle::default_network; user, 2026-12-10)
+  grep -qx 'network = true' "$bundle" || { echo "a new Windows 11 machine has no network"; return 1; }
   # a folder without the network is not shared; with it, the player serves it
-  edit - - - - - - - - - - - - - "$dir/folder" || return 1
+  edit - - - nonet - - - - - - - - - "$dir/folder" || return 1
   o="$(player_args "$bundle")"
   [ -z "$o" ] || { echo "a share without the network: $o"; return 1; }
   edit - - - net || return 1
@@ -1006,36 +1009,31 @@ win11snap_check() { # a Windows 11 machine's offline snapshot holds its firmware
   return $rc
 }
 
-libfolder_check() { # the machines folder, asked for once at start and chosen from Help (doc 07)
+libfolder_check() { # the machines folder, asked for at start until chosen, and from Help (doc 07)
   local dir="$OUT/libfolder" o bundle
-  rm -rf "$dir"; mkdir -p "$dir/data" "$dir/sdata" "$dir/mine" "$dir/elsewhere"
-  # A plain launcher asks until it has an answer; "Use Default Folder"
-  # keeps the one it used before
+  rm -rf "$dir"; mkdir -p "$dir/data" "$dir/sdata" "$dir/mine" "$dir/elsewhere" "$dir/cwd"
+  # A new launcher has no machines folder and asks until one is picked;
+  # there is no default to keep (1.3.0)
   local bare=(env -u APP_SANDBOX_CONTAINER_ID -u LAUNCHER_LIBRARY_DIR LAUNCHER_DATA_DIR="$dir/data")
   o="$("${bare[@]}" $LAUNCHERX --library)"
-  echo "$o" | grep -qx 'asks   yes' && echo "$o" | grep -qx 'other  Use Default Folder' \
-    || { echo "a new launcher does not ask, or offers no default:"; echo "$o"; return 1; }
-  o="$("${bare[@]}" $LAUNCHERX --keep-default-library)"
-  [ "$o" = "$dir/data/machines" ] || { echo "the default answer kept $o"; return 1; }
-  o="$("${bare[@]}" $LAUNCHERX --library)"
-  echo "$o" | grep -qx "dir    $dir/data/machines" && echo "$o" | grep -qx 'asks   no' \
-    || { echo "the default answer did not stick:"; echo "$o"; return 1; }
-  # Help's item picks another all the same
+  echo "$o" | grep -qx 'asks   yes' && echo "$o" | grep -qx 'dir    (none)' && echo "$o" | grep -qx 'answer Choose Folder…' \
+    || { echo "a new launcher does not ask, or has a folder:"; echo "$o"; return 1; }
+  # A new machine waits for a folder, and never lands in the working directory
+  if (cd "$dir/cwd" && "${bare[@]}" $LAUNCHERX --wizard-new win98 "Nowhere" 1 >/dev/null 2>&1); then
+    echo "a new machine was made with no machines folder"; return 1
+  fi
+  [ -z "$(ls -A "$dir/cwd")" ] || { echo "a machine with no folder went to the working directory"; return 1; }
+  # Help's item picks one
   "${bare[@]}" $LAUNCHERX --choose-library "$dir/elsewhere" >/dev/null || { echo "--choose-library failed"; return 1; }
   o="$("${bare[@]}" $LAUNCHERX --library)"
-  echo "$o" | grep -qx "dir    $dir/elsewhere" || { echo "a pick did not stick:"; echo "$o"; return 1; }
+  echo "$o" | grep -qx "dir    $dir/elsewhere" && echo "$o" | grep -qx 'asks   no' || { echo "a pick did not stick:"; echo "$o"; return 1; }
   # The sandbox (the variable macOS sets for it, which only macOS reads)
-  # has no default to keep: "Later" keeps nothing, and it asks until a
-  # folder is picked. Elsewhere the rest runs as a plain launcher.
+  # asks the same; a pick keeps its bookmark there. Elsewhere the rest
+  # runs as a plain launcher.
   local sbx=(env -u LAUNCHER_LIBRARY_DIR APP_SANDBOX_CONTAINER_ID=test LAUNCHER_DATA_DIR="$dir/sdata"
     LAUNCHER_BROWSE_MEMORY="$dir/last-browse.txt" LAUNCHER_QEMU_IMG_BIN=$QIMG)
-  if [ "$OS" = Darwin ]; then
-    o="$("${sbx[@]}" $LAUNCHERX --library)"
-    echo "$o" | grep -qx 'asks   yes' && echo "$o" | grep -qx 'other  Later' || { echo "the sandbox's question is wrong:"; echo "$o"; return 1; }
-    [ "$("${sbx[@]}" $LAUNCHERX --keep-default-library)" = "(nothing kept)" ] || { echo "Later kept a folder in the sandbox"; return 1; }
-    o="$("${sbx[@]}" $LAUNCHERX --library)"
-    echo "$o" | grep -qx 'asks   yes' || { echo "the sandbox stopped asking after Later"; return 1; }
-  fi
+  o="$("${sbx[@]}" $LAUNCHERX --library)"
+  echo "$o" | grep -qx 'asks   yes' || { echo "the sandbox does not ask:"; echo "$o"; return 1; }
   "${sbx[@]}" $LAUNCHERX --choose-library "$dir/mine" >/dev/null || { echo "--choose-library failed in the sandbox"; return 1; }
   o="$("${sbx[@]}" $LAUNCHERX --library)"
   echo "$o" | grep -qx "dir    $dir/mine" && echo "$o" | grep -qx 'asks   no' || { echo "the sandbox's pick did not stick:"; echo "$o"; return 1; }
@@ -1049,7 +1047,7 @@ libfolder_check() { # the machines folder, asked for once at start and chosen fr
   rm -rf "$dir/mine"
   o="$("${sbx[@]}" $LAUNCHERX --library)"
   echo "$o" | grep -qx 'asks   yes' || { echo "a vanished folder is not asked for again"; return 1; }
-  echo "asked until answered, the default kept, a pick kept (with its bookmark in the sandbox), new machines in it"
+  echo "asked until chosen, no default, no machine without a folder, a pick kept (with its bookmark in the sandbox), new machines in it"
 }
 
 compressed_check() { # a file macOS keeps compressed reads as data (patch 95; the App Store's firmware)
@@ -1121,16 +1119,11 @@ shaderdefaults_check() { # the first-run shader offer and its starter profiles (
   # manager's button runs. What can go wrong quietly is the question's
   # *once-only* rule and the profiles written after a "yes".
 
-  # A launcher with no collection asks, and says what it will do.
+  # A launcher with no collection asks, in the user's words (2026-12-10;
+  # the size and the destination are the profile manager's row's).
   export LAUNCHER_SHADERS_DIR="$dir/empty"
   o="$($LAUNCHERX --first-run status)" || { echo "--first-run status failed"; return 1; }
-  case "$o" in asking:*) ;; *) echo "a launcher with no presets did not ask: $o"; rc=1;; esac
-  case "$o" in *"$dir/empty"*) ;; *) echo "the question does not name where the collection would land"; echo "$o"; rc=1;; esac
-  # It names the profiles it is offering, so the sentence and
-  # `DEFAULT_PROFILES` cannot drift apart.
-  for n in "CRT Aperture" "CRT Royale" "Apple II"; do
-    case "$o" in *"$n"*) ;; *) echo "the question does not mention the $n profile"; rc=1;; esac
-  done
+  case "$o" in "asking: Optional CRT filter"*) ;; *) echo "a launcher with no presets did not ask: $o"; rc=1;; esac
 
   # A launcher that *has* one never asks, which is why nobody working in
   # a checkout sees this dialog (the submodule is a collection).
@@ -1315,7 +1308,7 @@ mitsuami_check() ( # the launcher's window, driven through its probes (doc 07, t
   # and never again (the marker).
   o="$(probe firstrun:no firstrun)"
   printf '%s\n' "$o" | grep '^\[launcher\] firstrun' | sed 's/^/  /'
-  printf '%s' "$o" | grep -q "firstrun Asking: No CRT shader presets are installed yet" \
+  printf '%s' "$o" | grep -q "firstrun Asking: Optional CRT filter" \
     || { echo "the offer did not ask with the model's headline"; rc=1; }
   printf '%s' "$o" | grep -q "firstrun settled: open=false" || { echo "No did not settle the offer"; rc=1; }
   [ -f "$dir/profiles/first-run.txt" ] || { echo "declining wrote no marker"; rc=1; }
@@ -1347,26 +1340,28 @@ mitsuami_check() ( # the launcher's window, driven through its probes (doc 07, t
     || { echo "the list did not get the three starter profiles: $o"; rc=1; }
   [ "$(cat "$dir/dl/profiles/default-profile.txt" 2>/dev/null)" = crt-aperture ] \
     || { echo "the download did not make CRT Aperture the default"; rc=1; }
-  # A new launcher asks for a machines folder before the shader offer;
-  # in the App Store build (the sandbox, as macOS's variable says) a pick.
+  # A new launcher asks for a machines folder before the shader offer,
+  # with one answer, the folder dialog; a pick is kept (in the App Store
+  # build's sandbox too, as macOS's variable says), and a dialog cancelled
+  # leaves the window with no folder (1.3.0)
+  mkdir -p "$dir/sbx" "$dir/mine/kept" "$dir/plain"
+  cp "$dir/library/probe-box/machine.toml" "$dir/mine/kept/"
   if [ "$OS" = Darwin ]; then
-    mkdir -p "$dir/sbx" "$dir/mine/kept"
-    cp "$dir/library/probe-box/machine.toml" "$dir/mine/kept/"
     o="$( (unset LAUNCHER_LIBRARY_DIR; export APP_SANDBOX_CONTAINER_ID=test LAUNCHER_DATA_DIR="$dir/sbx"
            probe "firstrun:choose,$dir/mine" folder) )"
     printf '%s\n' "$o" | grep '^\[launcher\] firstrun' | sed 's/^/  /'
-    printf '%s' "$o" | grep -q "firstrun Asking: Choose a folder for your machines" \
+    printf '%s' "$o" | grep -q "firstrun Asking: Choose a folder for your machines .*\[Choose Folder…\]" \
       || { echo "the sandboxed start did not ask for a machines folder"; rc=1; }
     [ "$(cat "$dir/sbx/library.txt" 2>/dev/null)" = "$dir/mine" ] || { echo "the pick was not kept"; rc=1; }
   fi
-  # Everywhere else the same question, answered with the default folder
   o="$( (unset LAUNCHER_LIBRARY_DIR APP_SANDBOX_CONTAINER_ID; export LAUNCHER_DATA_DIR="$dir/plain"
-         probe "firstrun:use" plainfolder) )"
+         probe "firstrun:choose,cancel" nofolder) )"
   printf '%s\n' "$o" | grep '^\[launcher\] firstrun' | sed 's/^/  /'
-  printf '%s' "$o" | grep -q "firstrun Asking: Choose a folder for your machines" \
-    || { echo "a plain start did not ask for a machines folder"; rc=1; }
-  # (Windows joins the default with a backslash: the same folder)
-  [ "$(tr '\\' / < "$dir/plain/library.txt" 2>/dev/null)" = "$dir/plain/machines" ] || { echo "Use Default Folder kept no folder"; rc=1; }
+  printf '%s' "$o" | grep -q "firstrun Asking: Choose a folder for your machines .*\[Choose Folder…\]" \
+    || { echo "a plain start did not ask for a machines folder with its one answer"; rc=1; }
+  printf '%s' "$o" | grep -q "firstrun machines folder: none chosen" || { echo "the cancelled dialog was not taken"; rc=1; }
+  [ ! -e "$dir/plain/library.txt" ] || { echo "a cancelled dialog kept a folder: $(cat "$dir/plain/library.txt")"; rc=1; }
+  [ -s "$dir/nofolder.png" ] || { echo "the window with no folder drew nothing"; rc=1; }
   # About, with the credits.
   o="$(probe about about)"
   [ -s "$dir/about.png" ] || { echo "About drew nothing: $o"; rc=1; }

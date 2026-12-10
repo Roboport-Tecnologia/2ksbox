@@ -16,7 +16,6 @@ use launcher_core::wizard::{
     AccelNote, DISK_FILTER, FLOPPY_FILTER, Field, Form, MEDIA_FILTER, SOUNDFONT_FILTER, Section,
     VOODOO2_LABEL, VOODOO2_UNDITHER_LABEL, HOST_DRIVE_FIRST_LABEL,
 };
-use launcher_core::library;
 use mitsuami::core::{CurrentWindow, Ui};
 use mitsuami::prelude::*;
 use std::path::PathBuf;
@@ -39,11 +38,25 @@ pub struct Wizard {
     /// reopening the same machine puts it back on that page (the core
     /// leaves that to the front end).
     last: Signal<(Option<PathBuf>, Section)>,
+    /// A new machine's quick page instead of the whole form (user,
+    /// 2026-12-10): a shortcut of this launcher's over the core's form,
+    /// which stays whole underneath (`QuickPage`).
+    quick: Signal<bool>,
 }
+
+/// The footer's switch between the quick page and the whole form, by
+/// what it goes to.
+const TO_ADVANCED: &str = "Advanced";
+const TO_QUICK: &str = "Quick";
 
 impl Store for Wizard {
     fn create() -> Wizard {
-        Wizard { form: signal(Form::default()), profiles: signal(Vec::new()), last: signal((None, Section::General)) }
+        Wizard {
+            form: signal(Form::default()),
+            profiles: signal(Vec::new()),
+            last: signal((None, Section::General)),
+            quick: signal(true),
+        }
     }
 }
 
@@ -60,13 +73,17 @@ impl Wizard {
         self.profiles.set(shader_library::scan(&shader_library::default_dir()));
     }
 
+    /// A new machine, on the quick page.
     pub fn open_fresh(&self) {
         self.scan_profiles();
+        self.quick.set(true);
         self.edit(Form::open_fresh);
     }
 
+    /// A machine's settings: always the whole form.
     pub fn open_edit(&self, bundle: PathBuf) {
         self.scan_profiles();
+        self.quick.set(false);
         let (last, section) = self.last.get_untracked();
         let again = last.as_ref() == Some(&bundle);
         self.edit(|f| {
@@ -78,8 +95,9 @@ impl Wizard {
     }
 
     /// `LAUNCHER_SCREEN=wizard[:<family>[:<page>]]`: open a fresh form
-    /// on a family (`win98`, `xp`, `dos`, `other`) and a page (its index
-    /// in the sidebar), for the headless shot.
+    /// on a family (`win98`, `xp`, `dos`, `other`) on the quick page, or
+    /// with a page (its index in the sidebar) the whole form there, for
+    /// the headless shot.
     pub fn open_for_screen(&self, arg: &str) {
         self.open_fresh();
         let mut parts = arg.split(':');
@@ -93,6 +111,9 @@ impl Wizard {
             _ => None,
         };
         let section = parts.next().and_then(|p| p.parse::<usize>().ok()).and_then(|i| Section::ALL.get(i).copied());
+        if section.is_some() {
+            self.quick.set(false);
+        }
         self.edit(|f| {
             if let Some(family) = family {
                 f.choose_family(family);
@@ -101,6 +122,25 @@ impl Wizard {
                 f.choose_section(section);
             }
         });
+    }
+
+    /// The quick page on show: a new machine's, until Advanced.
+    fn is_quick(&self) -> bool {
+        self.quick.get() && !self.read(Form::is_editing)
+    }
+
+    /// The footer's switch. Back to the quick page the disk is a new one
+    /// again (its one disk field is the size); nothing else chosen in the
+    /// whole form changes.
+    fn switch_quick(&self) {
+        let quick = !self.quick.get_untracked();
+        if quick {
+            self.edit(|f| {
+                f.existing_disk = false;
+                f.choose_section(Section::General);
+            });
+        }
+        self.quick.set(quick);
     }
 
     /// `LAUNCHER_SCREEN=edit:<machine.toml>[:<page>]`: the form on a
@@ -155,7 +195,8 @@ impl Wizard {
 
     fn submit(&self, library: Library) {
         let mut saved = false;
-        self.edit(|f| saved = f.submit(&library::default_dir()).is_some());
+        let dir = library.folder().unwrap_or_default();
+        self.edit(|f| saved = f.submit(&dir).is_some());
         if saved {
             library.refresh();
             self.close();
@@ -203,17 +244,20 @@ pub fn WizardWindow() -> impl View {
             // Settings (mitsuami does that only for a scroll view at the top).
             <Column grow=1.0 min_height=0>
                 {crate::shot::arm(&["wizard", "edit", "invalid"])}
-                <Sections/>
+                <Show when=move || !wiz.is_quick()>
+                    <Sections/>
+                </Show>
                 <ScrollView grow=1.0 min_height=0>
                     <Column padding=Spacing::Lg>
                         <Column gap=Spacing::Md padding_x=Spacing::Sm>
-                            <Show when=on(wiz, Section::General)><GeneralPage/></Show>
-                            <Show when=on(wiz, Section::System)><SystemPage/></Show>
-                            <Show when=on(wiz, Section::Display)><DisplayPage/></Show>
-                            <Show when=on(wiz, Section::Audio)><AudioPage/></Show>
-                            <Show when=on(wiz, Section::Input)><InputPage/></Show>
-                            <Show when=on(wiz, Section::Network)><NetworkPage/></Show>
-                            <Show when=on(wiz, Section::Storage)><StoragePage/></Show>
+                            <Show when=move || wiz.is_quick()><QuickPage/></Show>
+                            <Show when=whole(wiz, Section::General)><GeneralPage/></Show>
+                            <Show when=whole(wiz, Section::System)><SystemPage/></Show>
+                            <Show when=whole(wiz, Section::Display)><DisplayPage/></Show>
+                            <Show when=whole(wiz, Section::Audio)><AudioPage/></Show>
+                            <Show when=whole(wiz, Section::Input)><InputPage/></Show>
+                            <Show when=whole(wiz, Section::Network)><NetworkPage/></Show>
+                            <Show when=whole(wiz, Section::Storage)><StoragePage/></Show>
                         </Column>
                     </Column>
                 </ScrollView>
@@ -221,7 +265,13 @@ pub fn WizardWindow() -> impl View {
                     <Show when=get(wiz, |f| f.error.is_some())>
                         <Text color=Color::Error>{get(wiz, |f| f.error.clone().unwrap_or_default())}</Text>
                     </Show>
-                    <Row gap=Spacing::Sm justify=Justify::End>
+                    <Row gap=Spacing::Sm align=Align::Center>
+                        <Show when=move || !wiz.read(Form::is_editing)>
+                            <Button @click=move || wiz.switch_quick()>
+                                {move || if wiz.is_quick() { TO_ADVANCED } else { TO_QUICK }.to_owned()}
+                            </Button>
+                        </Show>
+                        <Row grow=1.0/>
                         <Button role=ButtonRole::Cancel @click=move || wiz.close()>"Cancel"</Button>
                         <Button role=ButtonRole::Default @click=move || wiz.submit(library)>
                             {get(wiz, |f| if f.is_editing() { "Save" } else { "Create" }.to_owned())}
@@ -307,6 +357,13 @@ fn section_icon(section: Section) -> &'static str {
 }
 
 /// Whether a page is the one on show.
+/// A page of the whole form, on show: its section chosen, and not the
+/// quick page.
+fn whole(wiz: Wizard, section: Section) -> impl Fn() -> bool + 'static {
+    let on = on(wiz, section);
+    move || !wiz.is_quick() && on()
+}
+
 fn on(wiz: Wizard, section: Section) -> impl Fn() -> bool + 'static {
     move || wiz.read(|f| f.section == section)
 }
@@ -685,8 +742,26 @@ fn InputPage() -> impl View {
     }
 }
 
+/// A new machine's one page (user, 2026-12-10): what every machine needs,
+/// the rest at the family's defaults. The same fields as the whole form's,
+/// on the same `Form`, so Advanced shows what was chosen here and Quick
+/// keeps what was chosen there. The disk is a new one.
 #[component]
-fn NetworkPage() -> impl View {
+fn QuickPage() -> impl View {
+    view! {
+        <Column gap=Spacing::Md>
+            <GeneralPage/>
+            <NewDiskSize/>
+            <Networking/>
+            <CdInDrive label="Install CD"/>
+            <FloppyInDrive/>
+        </Column>
+    }
+}
+
+/// The networking checkbox and what it means.
+#[component]
+fn Networking() -> impl View {
     let wiz = use_store::<Wizard>();
     view! {
         <Column gap=Spacing::Md>
@@ -694,6 +769,67 @@ fn NetworkPage() -> impl View {
                 "Networking"
             </Checkbox>
             <Note text=get(wiz, |f| joined(f.network_notes()))/>
+        </Column>
+    }
+}
+
+/// A new disk's size.
+#[component]
+fn NewDiskSize() -> impl View {
+    let wiz = use_store::<Wizard>();
+    view! {
+        <Row gap=Spacing::Sm align=Align::Center>
+            <Text width=LABEL_W>"New disk size (GB)"</Text>
+            <NumberInput
+                label="New disk size (GB)"
+                width=FIELD_W
+                range_with=(1, 128)
+                value=get(wiz, |f| f.disk_size_gb as i32)
+                @change=move |gb| wiz.edit(|f| f.disk_size_gb = gb.max(1) as u32)
+            />
+        </Row>
+    }
+}
+
+/// The CD in the shelf's drive at the first start, under the page's
+/// label: the quick page calls it the install CD (user).
+#[component]
+fn CdInDrive(label: &'static str) -> impl View {
+    let wiz = use_store::<Wizard>();
+    view! {
+        <PathField
+            label_width=LABEL_W
+            label=label
+            filter=MEDIA_FILTER
+            value=get(wiz, |f| f.install_media.clone())
+            @edit=move |p| wiz.edit(|f| f.install_media = p)
+        />
+    }
+}
+
+/// The floppy in A:, for the families that have a floppy drive.
+#[component]
+fn FloppyInDrive() -> impl View {
+    let wiz = use_store::<Wizard>();
+    view! {
+        <Show when=get(wiz, Form::floppy_applies)>
+            <PathField
+                label_width=LABEL_W
+                label="Floppy (optional)"
+                filter=FLOPPY_FILTER
+                value=get(wiz, |f| f.floppy.clone())
+                @edit=move |p| wiz.edit(|f| f.floppy = p)
+            />
+        </Show>
+    }
+}
+
+#[component]
+fn NetworkPage() -> impl View {
+    let wiz = use_store::<Wizard>();
+    view! {
+        <Column gap=Spacing::Md>
+            <Networking/>
             // Windows 11's shared folder (M23)
             <Show when=get(wiz, Form::integration_applies)>
                 <PathField
@@ -731,24 +867,9 @@ fn StoragePage() -> impl View {
                 />
             </Show>
             <Show when=move || wiz.read(|f| !f.is_editing() && !f.existing_disk)>
-                <Row gap=Spacing::Sm align=Align::Center>
-                    <Text width=LABEL_W>"New disk size (GB)"</Text>
-                    <NumberInput
-                        label="New disk size (GB)"
-                        width=FIELD_W
-                        range_with=(1, 128)
-                        value=get(wiz, |f| f.disk_size_gb as i32)
-                        @change=move |gb| wiz.edit(|f| f.disk_size_gb = gb.max(1) as u32)
-                    />
-                </Row>
+                <NewDiskSize/>
             </Show>
-            <PathField
-                label_width=LABEL_W
-                label="CD in drive (optional)"
-                filter=MEDIA_FILTER
-                value=get(wiz, |f| f.install_media.clone())
-                @edit=move |p| wiz.edit(|f| f.install_media = p)
-            />
+            <CdInDrive label="CD in drive (optional)"/>
             <Show when=get(wiz, Form::host_drive_applies)>
                 <Column gap=Spacing::Md>
                     <Picker
@@ -779,15 +900,7 @@ fn StoragePage() -> impl View {
                     </Show>
                 </Column>
             </Show>
-            <Show when=get(wiz, Form::floppy_applies)>
-                <PathField
-                    label_width=LABEL_W
-                    label="Floppy (optional)"
-                    filter=FLOPPY_FILTER
-                    value=get(wiz, |f| f.floppy.clone())
-                    @edit=move |p| wiz.edit(|f| f.floppy = p)
-                />
-            </Show>
+            <FloppyInDrive/>
             <Show when=get(wiz, Form::boot_applies)>
                 <Column gap=Spacing::Md>
                     <Picker

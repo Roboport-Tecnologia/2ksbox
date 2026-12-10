@@ -615,8 +615,7 @@ impl Form {
             Family::Win11 if self.arch() == bundle::Arch::Aarch64 => Some(
                 "Windows 11 on Arm: UEFI and a TPM 2.0. \
                  Install from Microsoft's Windows 11 ISO for Arm64.\n\
-                 A second CD drive holds the network and display drivers, and setup installs them.\n\
-                 Most x64 apps run, through Windows' own emulation. Drivers must be built for Arm64.",
+                 A second CD drive holds the network and display drivers, and setup installs them.",
             ),
             // No x64 Windows 11 on a Mac (user decision 2026-10-01): an
             // x86_64 machine there (an Intel Mac's, or one copied from
@@ -2040,6 +2039,11 @@ impl Form {
             player::record_disk_size(&mut machine);
             machine.save(&bundle_path)?;
             return Ok(bundle_path);
+        }
+        // No machines folder chosen yet (`library::dir`): never the
+        // working directory an empty path would be.
+        if library_dir.as_os_str().is_empty() {
+            return Err(std::io::Error::other(library::no_folder().detail));
         }
         let dir = library::reserve_dir(library_dir, &self.name)?;
         // A new folder (`slug` never reuses a name), so a failure takes

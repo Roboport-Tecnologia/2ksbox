@@ -368,26 +368,17 @@ fail=0
     done <<< "$resolved"
   fi
 
-  # Where an *installed MSIX* would keep things (docs/build-windows.md,
-  # "The Store package"): the machines at the profile root, outside
-  # AppData, which an uninstall leaves; the settings in the package's own
-  # storage, which an uninstall deletes. `LAUNCHER_PACKAGED=1` is the
+  # Where an *installed MSIX* would keep its settings (docs/build-windows.md,
+  # "The Store package"): in the package's own storage, which an uninstall
+  # deletes; the machines are wherever the user chose (no default folder
+  # since 1.3.0). `LAUNCHER_PACKAGED=1` is the
   # launcher's own switch for answering as a packaged build, and
   # LAUNCHER_DATA_DIR is emptied so the real answer shows. With no package
   # behind it the settings (and the log --paths writes) are in the
   # temporary directory, so nothing of the user's is touched.
   paths=$(runpkg LAUNCHER_PACKAGED=1 LAUNCHER_DATA_DIR= 2ksbox.exe --paths 2>/dev/null || true)
-  packaged=$(printf '%s\n' "$paths" | awk '$1 == "library" { print }')
   settings=$(printf '%s\n' "$paths" | awk '$1 == "settings" { print }')
-  case "$packaged" in
-    *"\\2ksbox (packaged)")
-      echo "library        packaged build: $(printf '%s' "$packaged" | sed 's/^library *//')" ;;
-    *)
-      echo "package-windows.sh: a packaged launcher would keep its machines at ${packaged:-(nothing printed)}, not <profile>\\2ksbox" >&2
-      fail=1 ;;
-  esac
   case "$settings" in
-    *"\\2ksbox\\"*|*"\\2ksbox (package storage)") echo "package-windows.sh: a packaged launcher would keep its settings beside the machines: $settings" >&2; fail=1 ;;
     *"(package storage)") echo "settings       packaged build: $(printf '%s' "$settings" | sed 's/^settings *//')" ;;
     *) echo "package-windows.sh: a packaged launcher's settings are not in its package storage: ${settings:-(nothing printed)}" >&2; fail=1 ;;
   esac

@@ -24,7 +24,9 @@ use std::path::{Path, PathBuf};
 use std::process::Child;
 
 pub struct Machines {
-    pub library_dir: PathBuf,
+    /// The machines folder, `None` until one is chosen (`library::dir`):
+    /// then the library is empty and a new machine waits for a pick.
+    pub library_dir: Option<PathBuf>,
     /// The shared disc shelf's file (`disc_library.rs`). The shelf
     /// window re-reads it whenever it opens, so nothing here caches the
     /// discs themselves.
@@ -56,7 +58,7 @@ pub struct Stopped {
 impl Default for Machines {
     fn default() -> Self {
         Machines {
-            library_dir: library::default_dir(),
+            library_dir: library::dir(),
             disc_library_path: disc_library::default_path(),
             profiles_dir: shader_library::default_dir(),
             entries: Vec::new(),
@@ -85,7 +87,7 @@ impl Machines {
 
     /// Rescan the library and the profile library from disk.
     pub fn refresh(&mut self) {
-        self.entries = library::scan(&self.library_dir);
+        self.entries = self.library_dir.as_deref().map(library::scan).unwrap_or_default();
         self.profiles = shader_library::scan(&self.profiles_dir);
         import_legacy_discs(&self.entries, &self.disc_library_path);
     }

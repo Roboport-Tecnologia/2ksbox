@@ -112,20 +112,16 @@ impl Library {
         self.reload_dir();
     }
 
-    /// The start question's other answer (`library::keep_platform_dir`):
-    /// the folder used so far, kept; in the sandbox, nothing.
-    pub fn keep_platform_dir(&self) {
-        match library::keep_platform_dir() {
-            Ok(Some(_)) => self.reload_dir(),
-            Ok(None) => {}
-            Err(e) => self.failure.set(Some((library::FAILED.into(), e.to_string()))),
-        }
+    /// The machines folder, `None` until one is chosen: then the library
+    /// shows the core's `NoFolder` and New Machine is off.
+    pub fn folder(&self) -> Option<PathBuf> {
+        self.read(|m| m.library_dir.clone())
     }
 
-    /// The library on `library::default_dir()` again, rescanned.
+    /// The library on `library::dir()` again, rescanned.
     fn reload_dir(&self) {
         self.write(|m| {
-            m.library_dir = library::default_dir();
+            m.library_dir = library::dir();
             m.refresh();
             true
         });
@@ -431,7 +427,7 @@ pub fn MachinesWindow() -> impl View {
     // button at the other end.
     #[cfg(all(target_os = "linux", feature = "kde"))]
     let toolbar_buttons = view! {
-        <Button icon=icons::NEW tooltip=Command::New.tooltip() @click=move || wizard.open_fresh()>"New"</Button>
+        <Button icon=icons::NEW tooltip=Command::New.tooltip() enabled=move || library.folder().is_some() @click=move || wizard.open_fresh()>"New"</Button>
         <Button icon=icons::DISCS tooltip=Command::Shelf.tooltip() @click=move || discs.open_library(library)>"Shelf"</Button>
         <Button icon=icons::SHADERS tooltip=Command::Shaders.tooltip() @click=move || shaders.open_list()>"Shaders"</Button>
     };
@@ -478,15 +474,44 @@ fn MachineLibrary() -> impl View {
     }
 }
 
-/// An empty library: where its machines go, and the way to make one.
+/// An empty library: where its machines go, and the way to make one; with
+/// no machines folder chosen (the start's question cancelled), the way to
+/// choose one (the core's `NoFolder`).
 #[component]
 fn NoMachines() -> impl View {
+    let library = use_store::<Library>();
+    view! {
+        <Show when=move || library.folder().is_some() fallback=|| view! { <NoFolder/> }>
+            <EmptyFolder/>
+        </Show>
+    }
+}
+
+#[component]
+fn NoFolder() -> impl View {
+    let library = use_store::<Library>();
+    let words = library::no_folder();
+    view! {
+        <Column grow=1.0 gap=Spacing::Md align=Align::Center justify=Justify::Center padding=Spacing::Xl>
+            <Text text_style=TextStyle::Title>{words.headline}</Text>
+            <Text color=Color::SecondaryLabel>{words.detail}</Text>
+            <Button role=ButtonRole::Default @click=move || { library.spawn(library.choose_dir()); }>
+                {words.choose}
+            </Button>
+        </Column>
+    }
+}
+
+#[component]
+fn EmptyFolder() -> impl View {
     let library = use_store::<Library>();
     let wizard = use_store::<Wizard>();
     view! {
         <Column grow=1.0 gap=Spacing::Md align=Align::Center justify=Justify::Center padding=Spacing::Xl>
             <Text text_style=TextStyle::Title>"No machines yet"</Text>
-            <Text color=Color::SecondaryLabel>{move || library.read(|m| m.library_dir.display().to_string())}</Text>
+            <Text color=Color::SecondaryLabel>
+                {move || library.folder().map(|d| d.display().to_string()).unwrap_or_default()}
+            </Text>
             // Off while the wizard is open, as each button that opens a
             // modal window is: on Windows, one left enabled under the pointer
             // behind the window kept taking the pointer back from it every
@@ -767,7 +792,8 @@ impl Command {
     /// menu bar and the keys).
     fn enabled(self, s: Stores, dir: Option<&Path>) -> bool {
         match self {
-            Command::New | Command::Shelf | Command::Shaders => true,
+            Command::New => s.library.folder().is_some(),
+            Command::Shelf | Command::Shaders => true,
             Command::Start => dir.is_some_and(|d| !s.library.is_running(d)),
             Command::Clone => dir.is_some() && !s.cloner.busy(),
             Command::Settings | Command::Discs | Command::Snapshots => dir.is_some(),

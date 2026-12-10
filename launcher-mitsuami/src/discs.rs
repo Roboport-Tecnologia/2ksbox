@@ -104,7 +104,8 @@ impl Discs {
             request = request.start_folder(start);
         }
         let discs = *self;
-        spawn_local(async move {
+        // In the store's scope, not the caller's (`Shaders::download`).
+        self.spawn(async move {
             if let Some(path) = open_file(request).await.unwrap_or_default().into_iter().next() {
                 let path = browse::picked(&path);
                 browse::remember(&path);
@@ -124,7 +125,8 @@ impl Discs {
             return;
         }
         let discs = *self;
-        spawn_local(async move {
+        // In the store's scope, not the caller's (`Shaders::download`).
+        self.spawn(async move {
             loop {
                 sleep(Duration::from_millis(300)).await;
                 let mut ended = false;
@@ -205,7 +207,8 @@ impl Discs {
             request = request.start_folder(start);
         }
         let discs = *self;
-        spawn_local(async move {
+        // In the store's scope, not the caller's (`Shaders::download`).
+        self.spawn(async move {
             for path in open_file(request).await.unwrap_or_default() {
                 let path = browse::picked(&path);
                 browse::remember(&path);

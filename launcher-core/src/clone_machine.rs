@@ -105,7 +105,7 @@ impl Default for CloneMachine {
             name: String::new(),
             same_disk: false,
             new_tpm: false,
-            library_dir: library::default_dir(),
+            library_dir: library::dir().unwrap_or_default(),
             source: None,
             running: false,
             error: None,
@@ -121,7 +121,12 @@ impl CloneMachine {
     /// a listening monitor socket counts too (see the header).
     pub fn open_for_path(&mut self, bundle_path: &Path, running: bool) {
         let dir = bundle_path.parent().unwrap_or(Path::new(".")).to_path_buf();
-        let library_dir = std::mem::take(&mut self.library_dir);
+        let mut library_dir = std::mem::take(&mut self.library_dir);
+        // With no folder chosen (a machine reached through
+        // LAUNCHER_LIBRARY_DIR's absence, say) the clone goes beside it.
+        if library_dir.as_os_str().is_empty() {
+            library_dir = dir.parent().unwrap_or(Path::new(".")).to_path_buf();
+        }
         *self = CloneMachine { open: true, library_dir, ..Default::default() };
         self.running = running || monitor_listening(&dir);
         let machine = match Machine::load(bundle_path) {
@@ -140,8 +145,8 @@ impl CloneMachine {
         }
     }
 
-    /// The library the clone goes into: `library::default_dir()` unless
-    /// a caller holds another one.
+    /// The library the clone goes into: `library::dir()` unless a caller
+    /// holds another one, else the source machine's own.
     pub fn set_library_dir(&mut self, dir: PathBuf) {
         self.library_dir = dir;
     }

@@ -16,8 +16,8 @@
 # Start menu. With -Check it also runs the installed launcher's
 # `--diagnose` *with package identity* and reads back where it keeps
 # things: its settings in the package's own LocalState, which an
-# uninstall deletes, and its machines at the profile root, outside
-# AppData, which an uninstall leaves (paths::data_dir, library_home). Off by default: it starts the app, which
+# uninstall deletes (paths::data_dir); the machines are wherever the user
+# chose (there is no default folder since 1.3.0). Off by default: it starts the app, which
 # an install does not need (user). The one step that needs an
 # administrator is trusting the certificate (LocalMachine\TrustedPeople),
 # and it is done once, through a UAC prompt, in a shell of its own.
@@ -128,9 +128,8 @@ if (-not $Check) { "               2ksbox is in the Start menu (-Check reads bac
 # --- the check: where does the installed launcher keep things? ----------
 # `--diagnose` files `--paths`' answer in launcher.log among the settings,
 # which must be the package's own LocalState (deleted on uninstall), so
-# the log's location is itself the answer; its `library` line must be the
-# profile root (left on uninstall) and say the launcher knew it was
-# packaged. Run through
+# the log's location is itself the answer; its `settings` line must say
+# the launcher knew it was packaged. Run through
 # Invoke-CommandInDesktopPackage so the process has package identity, as
 # a Start-menu launch has; an .exe run by path out of WindowsApps does not
 # always get it. The command is the executable's full path: the cmdlet
@@ -147,16 +146,13 @@ $deadline = (Get-Date).AddSeconds(60)
 while ((Get-Date) -lt $deadline) {
   Start-Sleep -Seconds 2
   if (Test-Path $log) {
-    $line = Get-Content $log | Select-Object -Skip $before | Where-Object { $_ -match '^library\s' } | Select-Object -Last 1
+    $line = Get-Content $log | Select-Object -Skip $before | Where-Object { $_ -match '^settings\s' } | Select-Object -Last 1
     if ($line) { break }
   }
 }
 if (-not $line) {
-  throw "win-sideload: the installed launcher wrote no library line to $log within 60 s (a log under %APPDATA% would mean it did not see its package identity)"
+  throw "win-sideload: the installed launcher wrote no settings line to $log within 60 s (a log under %APPDATA% would mean it did not see its package identity)"
 }
-if ($line -notmatch '\(packaged\)$') { throw "win-sideload: the installed launcher does not think it is packaged: $line" }
-$lib = Join-Path $env:USERPROFILE '2ksbox'
-if ($line -notmatch [regex]::Escape("$lib (packaged)")) { throw "win-sideload: the installed launcher's machines are not at $lib : $line" }
-"library        $($line -replace '^library\s+', '')"
+if ($line -notmatch [regex]::Escape("$state (package storage)")) { throw "win-sideload: the installed launcher's settings are not in its package storage: $line" }
 "settings       $state"
-"ok             the installed package keeps its settings in its own storage and its machines outside AppData"
+"ok             the installed package keeps its settings in its own storage"

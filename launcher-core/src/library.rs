@@ -8,47 +8,37 @@ use std::path::{Path, PathBuf};
 
 pub const BUNDLE_FILE: &str = "machine.toml";
 
-/// Help's item that opens `default_dir()` in the file manager.
+/// Help's item that opens `dir()` in the file manager.
 pub const OPEN_FOLDER: &str = "Open Machines Folder";
 
 /// Help's item that picks the machines folder again (`choose_dir`).
 pub const CHOOSE_FOLDER: &str = "Choose Machines Folder…";
 
-/// The library directory: the folder the user chose (`chosen_dir`), else
-/// (`platform_dir`) the platform data dir (`~/.local/share` on Linux, `~/Library/Application
-/// Support` on macOS, `%APPDATA%` on Windows) plus `machines`.
-/// `LAUNCHER_LIBRARY_DIR` overrides both for development and tests, like
-/// the player's `PLAYER_*` knobs.
-pub fn default_dir() -> PathBuf {
+/// The library directory: the folder the user chose (`chosen_dir`), or
+/// none until one is. `LAUNCHER_LIBRARY_DIR` overrides it for development
+/// and tests, like the player's `PLAYER_*` knobs.
+///
+/// There is no default folder (user decision, 2026-12-10, 1.3.0): with
+/// none chosen the library is empty and a new machine waits for a pick.
+/// Until then a launcher outside the sandbox offered "Use Default
+/// Folder", the platform data dir's `machines`, and the App Store build
+/// "Later", the container's, which macOS's open panel never shows, so a
+/// machine there could not have its disk browsed to (2026-10-18).
+pub fn dir() -> Option<PathBuf> {
     if let Ok(dir) = std::env::var("LAUNCHER_LIBRARY_DIR") {
-        return dir.into();
+        return Some(dir.into());
     }
-    chosen_dir().unwrap_or_else(platform_dir)
-}
-
-/// The folder a launcher uses before one is chosen: `machines` in the
-/// platform data dir, or at the profile root from an installed MSIX,
-/// whose data dir an uninstall deletes (`paths::library_home`).
-fn platform_dir() -> PathBuf {
-    crate::paths::library_home().map(|d| d.join("machines")).unwrap_or_else(|| PathBuf::from("machines"))
+    chosen_dir()
 }
 
 /// The machines folder the user chose (`choose_dir`), if it is still there.
 ///
-/// Every launcher asks once, at start (`needs_dir`, user decision
-/// 2026-10-18), and Help's `CHOOSE_FOLDER` asks again, so machines can
-/// live on another disk or in a folder the user backs up. Outside the
-/// sandbox "Use Default Folder" (`keep_platform_dir`) answers it with the
-/// folder used so far, so an upgrade keeps its machines where they were.
-///
-/// The App Store build has no such default. Its data dir is inside the
-/// app's sandbox container, and macOS's open panel never shows a folder
-/// in there: a machine kept in the container could not have its disk
-/// browsed to, and "Browse…" opened somewhere else (2026-10-18). So it
-/// offers only "Later", keeps the container's folder for that run and
-/// asks again at the next start; a pick is kept with a security-scoped
-/// bookmark (`grants`). Nothing is moved into a chosen folder (user
-/// decision).
+/// Every launcher asks at start until one is chosen (`needs_dir`, user
+/// decisions 2026-10-18 and 2026-12-10), and Help's `CHOOSE_FOLDER` asks
+/// again, so machines can live on another disk or in a folder the user
+/// backs up. In the App Store build a pick is kept with a
+/// security-scoped bookmark (`grants`). Nothing is moved into a chosen
+/// folder (user decision).
 pub fn chosen_dir() -> Option<PathBuf> {
     let text = std::fs::read_to_string(chosen_file()?).ok()?;
     let dir = PathBuf::from(text.trim_end_matches(['\r', '\n']));
@@ -78,19 +68,6 @@ pub fn choose_dir(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The question's other answer: outside the sandbox, keep the folder
-/// used so far (made if new) and return it; in the sandbox ("Later")
-/// nothing is kept and `None` comes back.
-pub fn keep_platform_dir() -> std::io::Result<Option<PathBuf>> {
-    if crate::grants::sandboxed() {
-        return Ok(None);
-    }
-    let dir = platform_dir();
-    std::fs::create_dir_all(&dir)?;
-    choose_dir(&dir)?;
-    Ok(Some(dir))
-}
-
 /// Where the folder dialog opens: beside the chosen folder, so it shows
 /// in the list, else the user's real home folder. In the macOS sandbox
 /// `$HOME` is the container, which the dialog does not show.
@@ -118,14 +95,14 @@ pub fn choose_start() -> Option<PathBuf> {
 }
 
 /// The question at start (`needs_dir`), and the folder dialog's prompt.
-/// The words are here, not in a front end, like `firstrun`'s.
+/// The words are here, not in a front end, like `firstrun`'s. Its one
+/// answer is the folder dialog; cancelling that leaves the library
+/// without a folder (`NoFolder`).
 pub struct Question {
     pub headline: &'static str,
-    pub detail: String,
-    /// The buttons: pick a folder now, or the other answer
-    /// (`keep_platform_dir`).
+    pub detail: &'static str,
+    /// The one button: pick a folder now.
     pub choose: &'static str,
-    pub other: &'static str,
     /// The folder dialog's message line.
     pub prompt: &'static str,
     /// The alert's headline when the pick cannot be kept.
@@ -134,23 +111,34 @@ pub struct Question {
 
 pub const PROMPT: &str = "Choose or make the folder for your 2ksbox machines";
 pub const FAILED: &str = "Couldn't use that folder for your machines.";
+pub const CHOOSE: &str = "Choose Folder…";
 
 pub fn question() -> Question {
-    let lead = "2ksbox keeps each machine's settings and disk in a folder, one per machine, all inside \
-                the machines folder. Choose one, or make a new one, for example \"2ksbox\" in your \
-                home folder or on another disk.";
-    let (detail, other) = if crate::grants::sandboxed() {
-        (
-            format!("{lead}\n\nUntil you do, new machines are kept inside the app's own storage, which file dialogs can't open."),
-            "Later",
-        )
-    } else {
-        (
-            format!("{lead}\n\nThe default folder is {}.", platform_dir().display()),
-            "Use Default Folder",
-        )
-    };
-    Question { headline: "Choose a folder for your machines", detail, choose: "Choose Folder…", other, prompt: PROMPT, failed: FAILED }
+    Question {
+        headline: "Choose a folder for your machines",
+        detail: "2ksbox keeps each machine's settings and disk in a folder, one per machine, all inside \
+                 the machines folder. Choose one, or make a new one, for example \"2ksbox\" in your \
+                 home folder or on another disk.",
+        choose: CHOOSE,
+        prompt: PROMPT,
+        failed: FAILED,
+    }
+}
+
+/// What the library shows with no folder chosen (the question
+/// cancelled): no machines, and its button asks again (`CHOOSE`).
+pub struct NoFolder {
+    pub headline: &'static str,
+    pub detail: &'static str,
+    pub choose: &'static str,
+}
+
+pub fn no_folder() -> NoFolder {
+    NoFolder {
+        headline: "No machines folder",
+        detail: "Choose a folder for your machines to make one.",
+        choose: CHOOSE,
+    }
 }
 
 pub struct LibraryEntry {

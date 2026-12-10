@@ -446,7 +446,9 @@ pub fn spawn(
     // library scan only reads folders, so the PNGs beside them are
     // ignored. A caller's own PLAYER_SHOT_DIR wins.
     if crate::grants::grant_only() && std::env::var_os("PLAYER_SHOT_DIR").is_none() {
-        cmd.env("PLAYER_SHOT_DIR", crate::library::default_dir());
+        if let Some(dir) = crate::library::dir() {
+            cmd.env("PLAYER_SHOT_DIR", dir);
+        }
     }
     // Where no terminal reads it (started from the desktop, Finder, a
     // Flatpak; and never a windowless Windows launcher's own handles,

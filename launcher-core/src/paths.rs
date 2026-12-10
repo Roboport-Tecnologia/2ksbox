@@ -181,8 +181,7 @@ pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
 
 /// The launcher's own directory: `discs.toml`, `shader-profiles/`, a
 /// downloaded preset collection, the window's state, the chosen machines
-/// folder, the logs, and by default `machines/` (`library_home`)
-/// (`~/.local/share/2ksbox` on Linux, `~/Library/Application
+/// folder and the logs (`~/.local/share/2ksbox` on Linux, `~/Library/Application
 /// Support/2ksbox` on macOS, `%APPDATA%\2ksbox\data` on Windows, and the
 /// package's own storage when the launcher runs as an installed MSIX,
 /// below). `None` only where the platform has no home directory at all,
@@ -205,10 +204,9 @@ pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
 /// uninstall and does not virtualise. Not `%APPDATA%`: Windows
 /// virtualises a packaged app's writes there only where the folder is
 /// new, so beside a zip build's `%APPDATA%\2ksbox` they went to the real
-/// folder and outlived the app. The machines' default folder is the
-/// profile root, `%USERPROFILE%\2ksbox\machines` (`library_home`), as
-/// VirtualBox keeps its `VirtualBox VMs` there: neither virtualised nor
-/// synced by OneDrive, and untouched by an uninstall. Nothing is moved
+/// folder and outlived the app. The machines are wherever the user
+/// chose (`library::dir`; there is no default folder since 1.3.0), which
+/// an uninstall leaves. Nothing is moved
 /// in from elsewhere (user): an older packaged build's settings in
 /// `%USERPROFILE%\2ksbox` are not read, and the first start asks for the
 /// machines folder again.
@@ -236,16 +234,6 @@ pub fn data_dir() -> Option<&'static Path> {
 
 fn data_dir_override() -> Option<PathBuf> {
     std::env::var_os("LAUNCHER_DATA_DIR").filter(|d| !d.is_empty()).map(PathBuf::from)
-}
-
-/// The folder the default machines folder (`machines/`) goes in:
-/// `data_dir`, except from an installed MSIX, whose `data_dir` an
-/// uninstall deletes: there `%USERPROFILE%\2ksbox`.
-pub fn library_home() -> Option<PathBuf> {
-    if data_dir_override().is_none() && packaged() {
-        return Some(directories::BaseDirs::new()?.home_dir().join(NAME));
-    }
-    data_dir().map(Path::to_path_buf)
 }
 
 /// The package's own storage, deleted with it: `LocalState` under

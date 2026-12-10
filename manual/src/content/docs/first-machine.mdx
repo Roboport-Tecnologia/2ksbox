@@ -14,11 +14,11 @@ drivers. Windows XP and 7 go the same way. Windows 11 has
 The first time 2ksbox starts, it asks for a folder to keep your
 machines in. Each machine gets its own folder inside it, with its disk.
 Click **Choose Folder…** and pick a folder or make a new one, for
-example `2ksbox` in your home folder or on another disk, or click
-**Use Default Folder** to keep them in 2ksbox's own data folder.
+example `2ksbox` in your home folder or on another disk.
 
-On a Mac with the App Store version there's no default folder: click
-**Choose Folder…**, or **Later** to be asked again next time.
+If you close the folder window without picking one, the list stays
+empty and you can't make a machine yet: click **Choose Folder…** in the
+list, and 2ksbox asks again the next time it starts.
 
 *Help* > **Choose Machines Folder…** picks another folder at any time.
 New machines go there, and the list shows the machines in that folder.
@@ -41,21 +41,21 @@ If you said no, you can download them later from *Shader Profiles*.
 
 1. Click **New Machine**. It's in the *File* menu (on Linux, the main
    menu at the top of the sidebar; on KDE Plasma, **New** on the toolbar).
-   A settings window opens.
+   A window opens with the settings every machine needs.
 
-2. On the **General** page, pick the **Family** (Windows 98) and type a
-   **Name**.
+2. Pick the **Family** (Windows 98) and type a **Name**. The machine
+   gets a new 10 GB disk.
 
-3. Look through the other pages if you like. Every setting starts at what
-   suits the family, and the note under each one explains it. You can
-   change any of them later.
+3. Under **Install CD**, pick your Windows 98 CD image.
 
-4. On the **Storage** page, the machine gets a new 10 GB disk. Under
-   **CD in drive**, pick your Windows 98 CD image.
-
-5. Click **Create**.
+4. Click **Create**.
 
 </Steps>
+
+Everything else starts at what suits the family. To see it all before
+you create the machine, click **Advanced**: a settings window with a
+page per part of the machine, the note under each setting explaining it.
+**Quick** goes back. You can change any setting later.
 
 The machine appears in the library. Select it to see its settings.
 Double-click it, or click **Start**, to turn it on.
@@ -74,9 +74,10 @@ about the speed of an early 2000s PC, which suits it fine.
 
 <Aside>
 Windows XP and 7 under hardware virtualization can have more than one
-processor (**Processors** on the **System** page). Set it before you
-install XP: XP uses more than one only if it was installed with more
-than one. Emulated machines always have one.
+processor (**Processors** on the **System** page; when you create the
+machine, click **Advanced** to get there). Set it before you install
+XP: XP uses more than one only if it was installed with more than one.
+Emulated machines always have one.
 </Aside>
 
 ## Install the guest tools
@@ -189,6 +190,6 @@ Keyboard shortcuts use Ctrl on Windows and Linux, and ⌘ on macOS:
 | Windows 98 | Games from about 1996 to 2003. DOS games also run, but some may need you to restart in DOS mode. The guest tools' SETUP can create a desktop shortcut to make that easier | 256 MB, 10 GB disk, emulated, Sound Blaster 16 |
 | Windows XP | Games from about 2001 to 2008 | 512 MB, 20 GB disk, AC'97 sound |
 | Windows 7 | A look at the Aero desktop, for nostalgia. It isn't meant for games | 2 GB, 40 GB disk, HD Audio. Install from a 32-bit ISO |
-| Windows 11 | Today's Windows | 4 GB, 64 GB disk, UEFI and a TPM. See [Windows 11 machines](../windows-11/) |
+| Windows 11 | Today's Windows | 4 GB, 64 GB disk, UEFI and a TPM, networking on. See [Windows 11 machines](../windows-11/) |
 | DOS | DOS games that need a slower PC | 64 MB, 2 GB disk, a 486DX2-66 |
 | Other | BeOS, a period Linux, OS/2 | 512 MB, 10 GB disk, standard hardware, no 3D |

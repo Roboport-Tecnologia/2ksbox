@@ -48,7 +48,8 @@ impl Snaps {
             return;
         }
         let snaps = *self;
-        spawn_local(async move {
+        // In the store's scope, not the caller's (`Shaders::download`).
+        self.spawn(async move {
             while snaps.model.with_untracked(Snapshots::job_pending) {
                 sleep(Duration::from_millis(400)).await;
                 snaps.model.update(Snapshots::poll_job);

@@ -69,7 +69,11 @@ pub fn app_menu(about: About, machines: Library, commands: MenuBar) {
         commands.menu(
             Menu::new("Help")
                 .item(MenuItem::new(about::MANUAL).on_select(open_manual))
-                .item(MenuItem::new(library::OPEN_FOLDER).on_select(open_machines_folder))
+                .item(
+                    MenuItem::new(library::OPEN_FOLDER)
+                        .enabled(move || machines.folder().is_some())
+                        .on_select(open_machines_folder),
+                )
                 .item(MenuItem::new(library::CHOOSE_FOLDER).on_select(choose))
                 .item(MenuItem::new("About 2ksbox").role(MenuRole::About).on_select(move || about.show())),
         ),
@@ -81,10 +85,11 @@ fn open_manual() {
     open_url(about::MANUAL_URL);
 }
 
-/// Opens the machines' directory in the file manager: Help's item. A
-/// library with no machine yet has no directory, so it is made first.
+/// Opens the machines' directory in the file manager: Help's item, off
+/// while none is chosen. A library with no machine yet may have no
+/// directory, so it is made first.
 fn open_machines_folder() {
-    let dir = library::default_dir();
+    let Some(dir) = library::dir() else { return };
     if let Err(e) = std::fs::create_dir_all(&dir) {
         eprintln!("[launcher] creating {}: {e}", dir.display());
         return;

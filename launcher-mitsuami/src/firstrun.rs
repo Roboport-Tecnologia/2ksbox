@@ -11,9 +11,9 @@
 //! `LAUNCHER_SCREEN=firstrun[:<answers>]` scripts the alerts instead:
 //! each one prints what it would have shown and takes the next answer
 //! (`yes`, `no`, `retry`, `cancel`, `ok`; for the machines folder
-//! `choose` followed by the folder, or `use` / `later`), since a native alert
-//! can't be pressed headless. With no answer left it leaves the question
-//! up.
+//! `choose` followed by the folder, or by `cancel` for a folder dialog
+//! cancelled), since a native alert can't be pressed headless. With no
+//! answer left it leaves the question up.
 
 use crate::machines::Library;
 use crate::shaders::Shaders;
@@ -156,22 +156,26 @@ impl Offer {
         }
     }
 
-    /// Where the machines go: "Choose Folder…" opens the folder dialog;
-    /// the other answer keeps the default folder, or in the sandbox
-    /// ("Later") the app's own storage for this run.
+    /// Where the machines go: the question's one answer, "Choose
+    /// Folder…", opens the folder dialog. There is no default folder
+    /// (user, 2026-12-10): a dialog cancelled leaves the library with
+    /// none, which says so and asks again from its own button.
     async fn ask_folder(answers: &Answers, library: Library) {
         let q = machines_folder::question();
-        let message = Message { step: Step::Asking, headline: q.headline.into(), detail: q.detail };
-        match answers.ask(&message, &[q.choose, q.other], AlertStyle::Info).await {
-            Some(0) => {}
-            Some(_) => return library.keep_platform_dir(),
-            None => return,
+        let message = Message { step: Step::Asking, headline: q.headline.into(), detail: q.detail.into() };
+        if answers.ask(&message, &[q.choose], AlertStyle::Info).await.is_none() {
+            return;
         }
         match answers {
             Answers::Alert(..) => library.choose_dir().await,
-            // The folder a dialog would have handed back: the next word.
+            // The folder a dialog would have handed back: the next word,
+            // `cancel` for none.
             Answers::Script(script) => {
                 let Some(dir) = script.borrow_mut().pop_front() else { return };
+                if dir == "cancel" {
+                    eprintln!("[launcher] firstrun machines folder: none chosen");
+                    return;
+                }
                 eprintln!("[launcher] firstrun machines folder {dir}");
                 library.use_dir(std::path::Path::new(&dir));
             }

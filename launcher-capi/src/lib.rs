@@ -312,7 +312,7 @@ pub unsafe extern "C" fn lc_machines_clone_name(m: *const LcMachines, row: usize
     let m = handle!(m, std::ptr::null_mut());
     let Some(path) = m.0.bundle_path(row) else { return std::ptr::null_mut() };
     let mut window = launcher_core::clone_machine::CloneMachine::default();
-    window.set_library_dir(m.0.library_dir.clone());
+    window.set_library_dir(m.0.library_dir.clone().unwrap_or_default());
     window.open_for_path(&path, m.0.is_running(row));
     out(window.name)
 }
@@ -341,7 +341,7 @@ pub unsafe extern "C" fn lc_machines_clone(
         None => (false, "no such machine".to_string()),
         Some(path) => {
             let mut window = launcher_core::clone_machine::CloneMachine::default();
-            window.set_library_dir(m.0.library_dir.clone());
+            window.set_library_dir(m.0.library_dir.clone().unwrap_or_default());
             window.open_for_path(&path, m.0.is_running(row));
             if !name.is_null() {
                 window.name = unsafe { borrow(name) }.to_string();
@@ -363,11 +363,14 @@ pub unsafe extern "C" fn lc_machines_clone(
     ok
 }
 
+/// The machines folder, or "" while none is chosen.
+///
 /// # Safety
 /// `m` must be a live handle.
 #[no_mangle]
 pub unsafe extern "C" fn lc_machines_library_dir(m: *const LcMachines) -> *mut c_char {
-    out(handle!(m, std::ptr::null_mut()).0.library_dir.display().to_string())
+    let dir = &handle!(m, std::ptr::null_mut()).0.library_dir;
+    out(dir.as_ref().map(|d| d.display().to_string()).unwrap_or_default())
 }
 
 /// # Safety
@@ -1325,7 +1328,7 @@ pub unsafe extern "C" fn lc_wizard_set_disk_size_gb(w: *mut LcWizard, gb: u32) {
 }
 
 /// Create or save the machine into `library_dir` (NULL or "" for the
-/// user's own). True closes the form; false leaves it open with
+/// user's own; with none chosen a new machine is refused). True closes the form; false leaves it open with
 /// `lc_wizard_error` saying why.
 ///
 /// # Safety
@@ -1339,7 +1342,7 @@ pub unsafe extern "C" fn lc_wizard_submit(w: *mut LcWizard, library_dir: *const 
         return false;
     };
     let dir = if dir.is_empty() {
-        launcher_core::library::default_dir()
+        launcher_core::library::dir().unwrap_or_default()
     } else {
         PathBuf::from(dir)
     };
@@ -2113,8 +2116,9 @@ pub unsafe extern "C" fn lc_editor_download_presets(e: *mut LcEditor) {
 
 /// Where something lives, by name: "player", "qemu_img", "pc_bios",
 /// "machines", "discs", "profiles", "shaders", "guest_tools". Empty for
-/// the two that can legitimately be absent (a preset collection that has
-/// not been downloaded, a guest-tools ISO that has not been built), NULL
+/// the three that can legitimately be absent (a machines folder not yet
+/// chosen, a preset collection that has not been downloaded, a
+/// guest-tools ISO that has not been built), NULL
 /// for an unknown name.
 ///
 /// Everything is relative to the running executable, so these resolve
@@ -2129,7 +2133,7 @@ pub unsafe extern "C" fn lc_path(what: *const c_char) -> *mut c_char {
         "player" => player::player_binary(),
         "qemu_img" => player::qemu_img_binary(),
         "pc_bios" => player::pc_bios_dir(),
-        "machines" => library::default_dir(),
+        "machines" => return out(library::dir().map(|d| d.display().to_string()).unwrap_or_default()),
         "discs" => disc_library::default_path(),
         "profiles" => shader_library::default_dir(),
         "shaders" => return out(shader_source::presets_dir().map(|d| d.display().to_string()).unwrap_or_default()),

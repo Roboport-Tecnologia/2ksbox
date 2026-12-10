@@ -1191,9 +1191,9 @@ pub struct Machine {
     /// mean Windows never sees a card, never asks for its driver and
     /// never waits on a network at boot.
     ///
-    /// Defaults to `false` when the field is absent, like a new machine
-    /// (`default_network`). An absent field used to mean on; the user
-    /// decided networking is off by default for every machine. The
+    /// Defaults to `false` when the field is absent. An absent field used
+    /// to mean on; the user decided networking is off by default for
+    /// every era machine (a new Windows 11 one has it, `default_network`). The
     /// wizard has always written the field, so only a hand-written or
     /// very old bundle loses its card.
     #[serde(default)]
@@ -1457,22 +1457,21 @@ pub fn default_accel(family: Family) -> Accel {
     }
 }
 
-/// Whether a new machine of this family gets a card. **None of them
-/// do** (user decision): these guests stopped getting security fixes
-/// twenty years ago, so none should be on a network before anyone asked.
+/// Whether a new machine of this family gets a card. **Only Windows 11
+/// does** (user decision, 2026-12-10): its setup cannot finish without a
+/// network. The era families get none (user decision): these guests
+/// stopped getting security fixes twenty years ago, so none should be on
+/// a network before anyone asked.
 /// The checkbox is in the wizard for the machine that wants one, and
 /// turning it on later is a card appearing, which Windows handles far
 /// better than one disappearing. DOS never got one anyway: it reaches a
 /// network only through a packet driver the user installs by hand, so
 /// the card would be an unused device the guest still enumerates.
 ///
-/// The family is still the argument, because that is what a default here
-/// may depend on and one of them may want a card again.
-///
 /// A bundle with no `network` field has no card either
 /// (`Machine::network`).
-pub fn default_network(_family: Family) -> bool {
-    false
+pub fn default_network(family: Family) -> bool {
+    family == Family::Win11
 }
 
 /// The tablet is on unless a bundle says otherwise: it is what every

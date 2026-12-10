@@ -168,22 +168,14 @@ impl FirstRun {
                 headline: "Couldn't download the shader presets.".into(),
                 detail: err.clone(),
             },
-            // The question names the size and the destination, like the
-            // profile manager's row: 50 MB on a phone tether is a
-            // decision, and nobody can undo a download that lands
-            // somewhere unnamed.
+            // The words are the user's (2026-12-10). The size and the
+            // destination stay on the profile manager's row.
             None if self.asking => Message {
                 step: Step::Asking,
-                headline: "No CRT shader presets are installed yet.".into(),
-                detail: format!(
-                    "They make a machine look like the monitor it was played on.\n\n\
-                     Download libretro's slang-shaders ({size}) into {dir}?\n\n\
-                     This also adds {count} ready-made profiles: {names}.",
-                    size = shader_source::DOWNLOAD_SIZE,
-                    dir = shader_source::install_dir().display(),
-                    count = shader_source::DEFAULT_PROFILES.len(),
-                    names = shader_source::default_profile_names(),
-                ),
+                headline: "Optional CRT filter".into(),
+                detail: "Do you want to download a collection of shaders that make the machine screen \
+                         look like a CRT monitor? This is optional but highly recommended."
+                    .into(),
             },
             None => Message { step: Step::Idle, headline: String::new(), detail: String::new() },
         }

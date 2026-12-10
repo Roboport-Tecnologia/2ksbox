@@ -54,6 +54,15 @@ pub fn parse_family(arg: Option<&str>, usage: &str) -> Family {
 }
 
 /// Handle one verb. `args` is whatever followed it.
+/// The machines folder a verb that makes a machine writes into: the
+/// chosen one or `LAUNCHER_LIBRARY_DIR`; with neither, say so and exit.
+fn library_or_exit() -> PathBuf {
+    library::dir().unwrap_or_else(|| {
+        eprintln!("no machines folder: --choose-library <folder> first, or set LAUNCHER_LIBRARY_DIR");
+        std::process::exit(2)
+    })
+}
+
 pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
     match verb {
         "--print-args" => {
@@ -223,7 +232,7 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
             let family = parse_family(args.next().as_deref(), usage);
             let name = args.next().expect(usage);
             let disk = args.next().expect(usage).into();
-            let path = library::create(&library::default_dir(), family, name, disk).expect("create bundle");
+            let path = library::create(&library_or_exit(), family, name, disk).expect("create bundle");
             println!("{}", path.display());
         }
         "--wizard-new" => {
@@ -234,7 +243,7 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
             let name = args.next().expect(usage);
             let size_gb: u32 = args.next().expect(usage).parse().expect("disk size must be a number");
             let mut form = wizard::Form::with_new_disk(family, name, size_gb);
-            match form.submit(&library::default_dir()) {
+            match form.submit(&library_or_exit()) {
                 Some(path) => println!("{}", path.display()),
                 None => panic!("create bundle: {}", form.error.unwrap_or_default()),
             }
@@ -410,7 +419,7 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
                 Some("shelf") => form.choose_host_drive_first(false),
                 Some(x) => panic!("the first CD drive is real or shelf, not {x}"),
             }
-            match form.submit(&library::default_dir()) {
+            match form.submit(&library::dir().unwrap_or_default()) {
                 Some(saved) => println!("{}", saved.display()),
                 None => panic!("save bundle: {}", form.error.unwrap_or_default()),
             }
@@ -481,7 +490,7 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
                 };
                 form.choose_optimization(opt, on);
             }
-            if changed && form.submit(&library::default_dir()).is_none() {
+            if changed && form.submit(&library::dir().unwrap_or_default()).is_none() {
                 eprintln!("[optimizations] {}", form.error.unwrap_or_default());
                 return Some(1);
             }
@@ -552,7 +561,7 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
                     form.mt32_roms = value;
                 }
             }
-            if changed && form.submit(&library::default_dir()).is_none() {
+            if changed && form.submit(&library::dir().unwrap_or_default()).is_none() {
                 eprintln!("[music] {}", form.error.unwrap_or_default());
                 return Some(1);
             }
@@ -595,7 +604,8 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
             // A directory can be added like any other entry: it goes in
             // the drive as a generated disc (`disc_library::qemu_medium`).
             let library_path = disc_library::default_path();
-            machines::import_legacy_discs(&library::scan(&library::default_dir()), &library_path);
+            let entries = library::dir().map(|d| library::scan(&d)).unwrap_or_default();
+            machines::import_legacy_discs(&entries, &library_path);
             let mut shelf = shelf::Shelf::default();
             shelf.open_library(&library_path);
             let mut removing = false;
@@ -884,26 +894,17 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
         }
         "--library" => {
             // The machines folder and whether the start would ask for one
-            // (`library::needs_dir`), with the question's other answer
-            // (the App Sandbox's differs; a check stands in for it with
-            // `APP_SANDBOX_CONTAINER_ID`).
-            println!("dir    {}", library::default_dir().display());
+            // (`library::needs_dir`), with the question's one answer.
+            println!("dir    {}", library::dir().map_or("(none)".into(), |d| d.display().to_string()));
             println!("chosen {}", library::chosen_dir().map_or("(none)".into(), |d| d.display().to_string()));
             println!("asks   {}", if library::needs_dir() { "yes" } else { "no" });
-            println!("other  {}", library::question().other);
-        }
-        "--keep-default-library" => {
-            // The question's other answer.
-            match library::keep_platform_dir().expect("keep the default machines folder") {
-                Some(dir) => println!("{}", dir.display()),
-                None => println!("(nothing kept)"),
-            }
+            println!("answer {}", library::question().choose);
         }
         "--choose-library" => {
             // The folder dialog's answer at start or from Help's item.
             let dir: PathBuf = args.next().expect("usage: --choose-library <folder>").into();
             library::choose_dir(&dir).expect("keep the machines folder");
-            println!("{}", library::default_dir().display());
+            println!("{}", library::dir().expect("just chosen").display());
         }
         "--picked" => {
             // What a path a dialog handed back is kept as: a document
@@ -1150,17 +1151,9 @@ fn paths_text() -> String {
     }
     .ok();
     writeln!(s, "checkout     {}", crate::paths::checkout(".").display()).ok();
-    // The library: where the default machines folder goes; and the
-    // settings (discs, profiles, logs). A packaged (MSIX) launcher keeps
-    // the machines at the profile root, which an uninstall leaves, and its
-    // settings in the package's storage, which an uninstall deletes
-    // (`paths::data_dir`): the two things these lines exist to show.
-    match crate::paths::library_home() {
-        Some(dir) if crate::paths::packaged() => writeln!(s, "library      {} (packaged)", dir.display()),
-        Some(dir) => writeln!(s, "library      {}", dir.display()),
-        None => writeln!(s, "library      (no home directory)"),
-    }
-    .ok();
+    // The settings (discs, profiles, logs). A packaged (MSIX) launcher
+    // keeps them in the package's storage, which an uninstall deletes
+    // (`paths::data_dir`); the machines are wherever the user chose.
     match crate::paths::data_dir() {
         Some(dir) if crate::paths::packaged() => writeln!(s, "settings     {} (package storage)", dir.display()),
         Some(dir) => writeln!(s, "settings     {}", dir.display()),
@@ -1224,7 +1217,7 @@ fn paths_text() -> String {
         None => writeln!(s, "vulkan-icd   (the system's drivers)"),
     }
     .ok();
-    writeln!(s, "machines     {}", library::default_dir().display()).ok();
+    writeln!(s, "machines     {}", library::dir().map_or("(none chosen)".into(), |d| d.display().to_string())).ok();
     writeln!(s, "discs        {}", disc_library::default_path().display()).ok();
     writeln!(s, "profiles     {}", shader_library::default_dir().display()).ok();
     s

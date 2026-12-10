@@ -141,11 +141,16 @@ impl Shaders {
     /// Start the preset download, and poll it until it ends: the row
     /// shows its megabytes, then the collection, and the list the starter
     /// profiles the finished download wrote (`Presets::state`).
+    ///
+    /// The poll runs in the store's scope (`Store::spawn`), not the
+    /// caller's: the Download button's own branch of the row goes the
+    /// moment the download starts, and a task spawned in it went with it,
+    /// so the row stayed on "Downloading… 0.0 MB" (user, 2026-12-10).
     fn download(&self) {
         self.presets.update(Presets::start_download);
         self.poll_presets();
         let shaders = *self;
-        spawn_local(async move {
+        self.spawn(async move {
             loop {
                 sleep(Duration::from_millis(300)).await;
                 if !matches!(shaders.poll_presets(), PresetState::Downloading(_)) {
@@ -211,6 +216,17 @@ impl Shaders {
 }
 
 /// Whether a preset collection is installed, and the download when not.
+/// The spinner's small size on macOS, as AppKit draws one beside a line
+/// of text (user); the platform's own elsewhere.
+fn small_spinner() -> Tweak<Spinner> {
+    platform! {
+        macos => mitsuami::appkit::tweak(|s: &mitsuami::appkit::objc2_app_kit::NSProgressIndicator| {
+            s.setControlSize(mitsuami::appkit::objc2_app_kit::NSControlSize::Small)
+        }),
+        _ => Tweak::none(),
+    }
+}
+
 #[component]
 fn PresetCollection() -> impl View {
     let shaders = use_store::<Shaders>();
@@ -226,7 +242,7 @@ fn PresetCollection() -> impl View {
         <Column gap=Spacing::Xs shrink=0.0>
             <Show when=move || s1().0 == 2>
                 <Row gap=Spacing::Sm align=Align::Center>
-                    <Spinner label="Downloading"/>
+                    <Spinner label="Downloading" native=small_spinner()/>
                     <Text>{let s = s2.clone(); move || format!("Downloading shader presets… {} MB", s().1)}</Text>
                 </Row>
             </Show>
@@ -705,7 +721,9 @@ pub fn save_probe(shaders: Shaders, preset: &str) {
 /// For the headless `profiles:download` screen: the list with no presets,
 /// its Download button pressed. Every state the window's row is drawn from
 /// is logged as it changes, and the list's length, so a check sees the row
-/// move (it once never did) and the starter profiles arrive.
+/// move (it once never did) and the starter profiles arrive. The press is
+/// made in a scope of its own, disposed at once, as the button's branch of
+/// the row is when the download starts (a poll that lived in it died).
 pub fn download_probe(shaders: Shaders) {
     shaders.open_list();
     effect(move || {
@@ -718,7 +736,9 @@ pub fn download_probe(shaders: Shaders) {
         eprintln!("[launcher] presets: {line}");
     });
     effect(move || eprintln!("[launcher] profiles: {}", shaders.profiles.with(Vec::len)));
-    shaders.download();
+    let press = mitsuami::reactive::Owner::current().expect("a mounted view").child();
+    press.with(|| shaders.download());
+    press.dispose();
 }
 
 /// For the headless `editor:<preset>[;<image>[;<param>=<value>]]`

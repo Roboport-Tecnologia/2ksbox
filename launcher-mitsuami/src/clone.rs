@@ -31,7 +31,7 @@ impl Cloner {
 
     pub fn open_for(&self, bundle: &Path, running: bool) {
         self.edit(|c| {
-            c.set_library_dir(launcher_core::library::default_dir());
+            c.set_library_dir(launcher_core::library::dir().unwrap_or_default());
             c.open_for_path(bundle, running);
         });
     }
@@ -60,7 +60,9 @@ impl Cloner {
             return;
         }
         let cloner = *self;
-        spawn_local(async move {
+        // In the store's scope, not the caller's: the Clone button's
+        // may go while the copy runs (`Shaders::download`'s lesson).
+        self.spawn(async move {
             loop {
                 sleep(Duration::from_millis(300)).await;
                 let mut ended = false;

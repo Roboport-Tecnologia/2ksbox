@@ -125,34 +125,38 @@ player line runs a machine with nothing else.
   "i" on Kirigami. `launcherx --about` prints the address too.
   The `mitsuami` check grabs it (`LAUNCHER_SCREEN=about`).
 - **Open Machines Folder** (2026-10-11) opens the library's directory
-  (`launcher_core::library::default_dir()`, made first if no machine
-  exists yet) in the platform's file manager: Help's second item on
+  (`launcher_core::library::dir()`, made first if no machine exists yet;
+  off while none is chosen) in the platform's file manager: Help's second item on
   macOS, GTK and Windows (`launcher_core::library::OPEN_FOLDER`).
   Kirigami has no menus and no toolbar button for it.
-- **The machines folder is the user's to choose** (2026-10-18, user
-  decision: every platform). A new launcher asks before the shader offer,
-  through the same alerts (`firstrun.rs`, `Offer::ask_folder`): "Choose
-  a folder for your machines" (`library::question`), "Choose Folder…"
-  or the other answer. The folder dialog opens beside the chosen folder,
-  else at the user's real home (`library::choose_start`). The answer is
-  one line in `<data dir>/library.txt` (with a bookmark in the sandbox,
-  `grants::keep`), `library::default_dir()` answers it from then on, and
-  Help's "Choose Machines Folder…" (`library::CHOOSE_FOLDER`; Kirigami
-  has no menus) picks again. Nothing is moved into a chosen folder.
-  The other answer differs: **"Use Default Folder"** keeps the platform
-  data dir's `machines` (`library::keep_platform_dir`), so an upgrade
-  keeps its machines where they were and is asked once; **the App Store
-  build offers "Later"**, which keeps nothing and asks at the next start.
-  Its data dir is inside the sandbox container, and macOS's open panel
-  never shows a folder in there (measured with a sandboxed probe: handed
-  one, the panel opened at its last folder), so "Browse…" on a container
-  machine's disk opened elsewhere. A folder that went away is asked for
-  again; `LAUNCHER_LIBRARY_DIR` skips the question, and a bare
-  `LAUNCHER_SHOT` (a packager's) starts without it. `launcherx
-  --library` prints the folder, whether it would ask and the other
-  answer, `--choose-library <folder>` and `--keep-default-library`
-  answer it; the sandbox is `APP_SANDBOX_CONTAINER_ID`, which a check
-  sets to stand in for it.
+- **The machines folder is the user's to choose, and there is no
+  default** (2026-10-18 and 2026-12-10, user decisions: every platform).
+  A new launcher asks before the shader offer, through the same alerts
+  (`firstrun.rs`, `Offer::ask_folder`): "Choose a folder for your
+  machines" (`library::question`), with one answer, "Choose Folder…".
+  The folder dialog opens beside the chosen folder, else at the user's
+  real home (`library::choose_start`). The answer is one line in
+  `<data dir>/library.txt` (with a bookmark in the sandbox,
+  `grants::keep`), `library::dir()` answers it from then on, and Help's
+  "Choose Machines Folder…" (`library::CHOOSE_FOLDER`; Kirigami has no
+  menus) picks again. Nothing is moved into a chosen folder. **A dialog
+  cancelled leaves the library with no folder** (`library::dir()` is
+  `None`): the window shows `library::no_folder()`, "No machines folder"
+  with its own Choose Folder… button, New Machine and Help's Open
+  Machines Folder are off, a new machine's submit is refused rather than
+  written to the working directory, and the next start asks again.
+  Until 1.3.0 the question had a second answer, "Use Default Folder"
+  (the platform data dir's `machines`; an installed MSIX's
+  `%USERPROFILE%\2ksbox\machines`) or, in the App Store build, "Later"
+  (the sandbox container's, which macOS's open panel never shows, so
+  "Browse…" on such a machine's disk opened elsewhere); a launcher that
+  answered "Use Default Folder" has that folder in `library.txt` and
+  keeps it. A folder that went away is asked for again;
+  `LAUNCHER_LIBRARY_DIR` skips the question, and a bare `LAUNCHER_SHOT`
+  (a packager's) starts without it. `launcherx --library` prints the
+  folder (`(none)`), whether it would ask and the answer, and
+  `--choose-library <folder>` answers it; the sandbox is
+  `APP_SANDBOX_CONTAINER_ID`, which a check sets to stand in for it.
 - **The main window's commands have keys** (2026-10-07,
   `machines::Command`): the platform's primary modifier (Cmd on macOS,
   Ctrl elsewhere) with N New Machine, R Start, I Settings, E Discs,
@@ -266,6 +270,19 @@ CD/DVD drive, floppy, boot order). The sections and their order are the model's 
 `lc_wizard_label(LC_LABEL_SECTION, …)`); which field sits on which page
 is the front end's. The form opens on its first page for a new or
 different machine, and where it was left when the same one is reopened.
+
+**A new machine opens on a quick page** (user, 2026-12-10): no sidebar,
+one page with the family (and its note), the name, a new disk's size,
+networking, the CD (labelled "Install CD" there, user) and the floppy
+in their drives; everything else at the family's defaults. The footer's **Advanced** shows the whole form and
+**Quick** goes back, the values carrying across both ways (back on the
+quick page the disk is a new one again). An edit is always the whole
+form. The quick page is a shortcut of `launcher-mitsuami`'s
+(`wizard.rs`, `QuickPage`), not a state of the core's, by the user's
+decision: it shows the core's own fields on the core's own `Form`, and
+the core's whole form is the advanced mode. A new Windows 11 machine has
+networking on (`bundle::default_network`): its setup cannot finish
+without a network.
 
 The same form creates and edits. It never shows a QEMU command line and
 has no raw-TOML box (user decision).

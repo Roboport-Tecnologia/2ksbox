@@ -504,18 +504,19 @@ it; the app is then in the Start menu. With `-Check` it also runs the
 installed launcher's `--diagnose` **with package identity**
 (`Invoke-CommandInDesktopPackage`, given the executable's full path: a
 bare name resolves against the caller's directory) and reads the
-`library` line back out of the `launcher.log` it wrote: the line must
-be `%USERPROFILE%\2ksbox (packaged)` and the log must be in the
-package's `LocalState`, or the script fails. The check is off by default because it starts the
+`settings` line back out of the `launcher.log` it wrote: the line must
+be the package's `LocalState` `(package storage)`, and the log must be
+there, or the script fails. The check is off by default because it starts the
 app, which an install does not need (user). `package-msix.sh --pfx` is
 the same signing for a PFX of your own. The Windows App Certification Kit runs against the installed
 package (`appcert.exe test -appxpackagepath <msix> -reportoutputpath
 report.xml`), and certification runs the same checks, so run it before
 an upload.
 
-**What differs from the zip: the machines in `%USERPROFILE%\2ksbox`,
-the settings in the package.** An uninstall must leave the user's
-machines and their disks, and take the settings with it, or a user has
+**What differs from the zip: the settings in the package.** An
+uninstall must leave the user's machines and their disks, which are
+wherever the user chose (there is no default folder since 1.3.0), and
+take the settings with it, or a user has
 no way to clear them (user, 2026-12-06). A packaged app's writes to
 `%APPDATA%` are **virtualised** into
 `%LOCALAPPDATA%\Packages\<family>\LocalCache\Roaming`, which an
@@ -528,11 +529,7 @@ Instead the launcher asks Windows whether it runs with package identity
 (`GetCurrentPackageFullName`, `paths::packaged()`) and, when it does,
 keeps:
 
-- **the default machines folder** at the profile root,
-  `%USERPROFILE%\2ksbox\machines` (`paths::library_home`), as VirtualBox
-  keeps `VirtualBox VMs` there: not virtualised, not synced by OneDrive
-  as `Documents` is, and untouched by an uninstall;
-- **everything else** (the chosen machines folder, `discs.toml`, shader
+- **everything** (the chosen machines folder, `discs.toml`, shader
   profiles, downloaded presets, the window's state, `launcher.log`,
   `player.log`) in the package's own `LocalState`,
   `%LOCALAPPDATA%\Packages\<family>\LocalState` (`paths::data_dir`,
@@ -540,7 +537,7 @@ keeps:
   does not virtualise.
 
 `2ksbox.exe --paths` (and `--diagnose`'s copy in `launcher.log`) prints
-them as `library … (packaged)` and `settings … (package storage)`;
+it as `settings … (package storage)`;
 `LAUNCHER_PACKAGED=1` makes a plain build answer the same, its settings
 in the temporary directory, for a check without an install, and
 `scripts/win-sideload.ps1 -Check` checks the real thing from an installed
@@ -548,8 +545,7 @@ package. Nothing is moved in from elsewhere (user): settings a packaged
 build before 2026-12-06 kept in `%USERPROFILE%\2ksbox` are not read, and
 the first start asks for the machines folder again. A library the zip
 build made in `%APPDATA%\2ksbox\data` is not adopted either: pick its
-`machines` folder at that question, or copy it into
-`%USERPROFILE%\2ksbox`.
+`machines` folder at that question.
 
 **Certification, before the upload.** The Windows App Certification Kit
 (`appcert.exe`, in the Windows SDK) runs the checks certification runs,
