@@ -521,7 +521,10 @@ to one subsystem lives in its design doc; pointers are at the end.
   the UCRT, which 9x lacks and XP never loads, and qemu-3dfx compiles for
   `x86-64-v2`; the scripts force and check both. Define `PSAPI_VERSION
   1`, or `psapi.h` binds Windows 7's `K32*` exports and XP's loader stops
-  the process in a hard-error box before `DllMain`.
+  the process in a hard-error box before `DllMain`. Give `CreateThread`
+  a thread id to fill in: 9x fails the call with NULL there, which NT
+  allows (D3DFEAT9's loader thread never ran on Win98 until 2026-12-10,
+  `win98-dx9`'s `F9-log`).
 - **Host toolchain.** QEMU needs `--disable-werror`, `-fPIC` and
   `b_staticpic` for the shared library. On macOS every stage targets
   the community build's floor (`scripts/macos-floor.sh`, 12.0); a hand-run

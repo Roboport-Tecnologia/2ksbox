@@ -443,7 +443,8 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
         if (slash) lstrcpyA(slash + 1, "dinput_log.txt"); else lstrcpyA(path, "dinput_log.txt");
         logf = fopen(path, "a");
         logp("---- dinput shim loaded into pid %lu", (unsigned long)GetCurrentProcessId());
-        CloseHandle(CreateThread(NULL, 0, sampler, NULL, 0, NULL));
+        DWORD sampler_id; /* Windows 9x fails a CreateThread with no thread id to fill in */
+        CloseHandle(CreateThread(NULL, 0, sampler, NULL, 0, &sampler_id));
     } else if (reason == DLL_PROCESS_DETACH) {
         logp("---- process detach");
         if (logf) fclose(logf);

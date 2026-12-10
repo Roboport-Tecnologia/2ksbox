@@ -750,7 +750,9 @@ int main(int argc, char **argv)
              X.vtf_step, (unsigned long)X.vtf_hr, X.vs3 ? "drawn" : "left out");
     game_log("d3dfeat9: getters 5: D24X8 depth texture as a shadow map: %s 0x%08lx, row G %s",
              X.shadow_step, (unsigned long)X.shadow_hr, X.ps_shadow ? "drawn" : "left out");
-    X.loader = CreateThread(NULL, 0, loader_main, NULL, 0, NULL);
+    /* Windows 9x fails a CreateThread with no thread id to fill in */
+    DWORD loader_id;
+    X.loader = CreateThread(NULL, 0, loader_main, NULL, 0, &loader_id);
 
     while (!G.quit && game_pump()) {
         float dt = game_step(&G);

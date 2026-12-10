@@ -287,8 +287,9 @@ scene that left no frame on the scratch disk fails as `guest-G9`,
 The three Win98 checks run after the XP stage, on a raw copy of
 `WIN98_DX9_MACHINE` kept in `build/test/w98.raw` (never the machine's
 disk; delete the copy, or `FRESH=1`, after a run was killed), and skip
-where that machine does not exist; `win98-dx9` and `win98-winetest` also
-where Wine's tests are not built (`guest-tools/build-winetests.sh`).
+where that machine does not exist; `win98-winetest` also where Wine's
+tests are not built (`guest-tools/build-winetests.sh`), which
+`win98-dx9` does not need.
 About 5 minutes for those two, 5 more for `win98-cursors`.
 `win7-aero` runs last.
 

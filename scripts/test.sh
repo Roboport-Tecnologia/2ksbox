@@ -3663,15 +3663,17 @@ win98_checks() { # the Win98 driver's Direct3D (M16 step 5): its own boots, what
   fi
   local m98="${WIN98_DX9_MACHINE:-base98-br}"
   local d98="$MACHINES/$m98/disk.qcow2"
-  if [ -f "$d98" ] && [ -f build/winetest/out/wtrun.exe ]; then
+  # win98-dx9 needs only the machine; Wine's tests are win98-winetest's
+  if [ -f "$d98" ]; then
     run_check win98-dx9 win98-dx9.log env RAW="$OUT/w98.raw" tools/win98-dx9-test.sh "$d98" || true
     want win98-dx9 && grep "^  [PF]A[SI][SL]" "$OUT/win98-dx9.log" | sed 's/^/     /'
-    run_check win98-winetest win98-winetest.log env RAW="$OUT/w98.raw" OUT="$OUT/w98wt" WT_BASELINE=w98-driver \
-      tools/win98-winetest.sh "$d98" || true
-    want win98-winetest && tail -9 "$OUT/win98-winetest.log" | sed 's/^/     /'
-  elif [ -f "$d98" ]; then
-    skip win98-dx9 "no build/winetest/out (guest-tools/build-winetests.sh)"
-    skip win98-winetest "no build/winetest/out (guest-tools/build-winetests.sh)"
+    if [ -f build/winetest/out/wtrun.exe ]; then
+      run_check win98-winetest win98-winetest.log env RAW="$OUT/w98.raw" OUT="$OUT/w98wt" WT_BASELINE=w98-driver \
+        tools/win98-winetest.sh "$d98" || true
+      want win98-winetest && tail -9 "$OUT/win98-winetest.log" | sed 's/^/     /'
+    else
+      skip win98-winetest "no build/winetest/out (guest-tools/build-winetests.sh)"
+    fi
   else
     skip win98-dx9 "no launcher machine '$m98' (WIN98_DX9_MACHINE)"
     skip win98-winetest "no launcher machine '$m98' (WIN98_DX9_MACHINE)"
