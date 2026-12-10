@@ -883,7 +883,7 @@ launcher everywhere else). `docs/development.md` "Flatpak". **Removed
 on 2026-12-04 (user)**: the Flatpak ships the GTK launcher only.
 
 **Amendment (2026-10-16, user).** mitsuami comes from crates.io, its
-official release pinned exact (`mitsuami = "=2.5.3"` since 2026-12-07, 2.5.2 from 2026-12-05, 2.5.1 from 2026-11-24, 2.5.0 from 2026-11-20, 1.3.6 from 2026-10-20), not a git
+official release pinned exact (`mitsuami = "=2.5.4"` since 2026-12-10, 2.5.3 from 2026-12-07, 2.5.2 from 2026-12-05, 2.5.1 from 2026-11-24, 2.5.0 from 2026-11-20, 1.3.6 from 2026-10-20), not a git
 revision; the launcher and the player name the same version. A
 release is a reviewed version bump, and the Flatpak's offline sources
 are plain crate archives with checksums, with no git checkout copied

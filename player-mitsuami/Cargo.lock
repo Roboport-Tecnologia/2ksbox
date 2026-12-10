@@ -2119,9 +2119,9 @@ dependencies = [
 
 [[package]]
 name = "mitsuami"
-version = "2.5.3"
+version = "2.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "caa722fe21963717c813eeb381a055a87f03c0d3a330a398e42b7a49ce0a0002"
+checksum = "1f038e2c894cde36898320d1acb84f806a795d3855331e5773a4181593baa6fc"
 dependencies = [
  "mitsuami-appkit",
  "mitsuami-core",
@@ -2135,9 +2135,9 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-appkit"
-version = "2.5.3"
+version = "2.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dcfaeecade935f40d73a92a696423e52dc25f38fdfab97f9eb762265e0facf8f"
+checksum = "c277f24e143dda3fa1ac810ebb00294eac3d1429089b81b305caba20b45dbfbc"
 dependencies = [
  "block2",
  "dispatch2",
@@ -2156,9 +2156,9 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-core"
-version = "2.5.3"
+version = "2.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "32f968d047b10465604efc8ed8369e8ecd6a532f66edaae89f6053ec5d82bdfb"
+checksum = "7f9813ac0a9b946086d440457d279fd115573c0aa90ae46cbc74bbb83ef18f24"
 dependencies = [
  "fluent-bundle",
  "fluent-langneg",
@@ -2173,9 +2173,9 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-gtk"
-version = "2.5.3"
+version = "2.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36bb1509299440bf85b590eec3cf8d8123d73bea00c9dc673b5d4cb8dbf2f24d"
+checksum = "f8bf4d50323d6b8c2396b736d5eef1151a453dd9a45296dc47d29c849abb4751"
 dependencies = [
  "gtk4",
  "libadwaita",
@@ -2187,9 +2187,9 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-kirigami"
-version = "2.5.3"
+version = "2.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "079465d48b6ffd3f6d09cb446faf124bf43a64b792fa54871c89367b5655408e"
+checksum = "9ff0b4622bacc51876c1da3c698f8083a2d91fdd139dbdf1c715dcdc17691113"
 dependencies = [
  "cc",
  "glib",
@@ -2201,9 +2201,9 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-linux"
-version = "2.5.3"
+version = "2.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3d2338467d0935a93751bdb5d41d2d9687fda86adc2da6405727e5ee788ff0fa"
+checksum = "42717acbd8a3d419f79e32a7f05766b29ace13a0a57a2f4054ef1c577ebaff47"
 dependencies = [
  "gio",
  "glib",
@@ -2217,9 +2217,9 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-macros"
-version = "2.5.3"
+version = "2.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63db51ac90ec9b6cfac1758db2191f3ec6e5747351b6bb34462f7702a2dba1f6"
+checksum = "fbcda7540ae21df6f3e3be423a2693b2bfd1e980e73860ccc33031523c4928e3"
 dependencies = [
  "fluent-syntax",
  "proc-macro2",
@@ -2230,18 +2230,18 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-reactive"
-version = "2.5.3"
+version = "2.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee5ce3bf06883b47836b2fdd38cc2fcd2984e9a8edb61fc17a9ac70d52d6ed2e"
+checksum = "0ca6248833fe263b29011a69373a01da1c147fd94497563e1fa7c75d0f7a2a72"
 dependencies = [
  "slotmap",
 ]
 
 [[package]]
 name = "mitsuami-widgets"
-version = "2.5.3"
+version = "2.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1eadbb22b63e140894490b41e1236e1fa2a6a6644ac8d95b89ff74c926644ba6"
+checksum = "faf58abb1372183ded8b605b1d81b24ff859743d32019a75ddf355e3bda07a30"
 dependencies = [
  "mitsuami-core",
  "mitsuami-reactive",
@@ -2249,9 +2249,9 @@ dependencies = [
 
 [[package]]
 name = "mitsuami-winui"
-version = "2.5.3"
+version = "2.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa39afe5ccec96df665fb780a93cf07c145e69a87742616db4ef39e19e7f17a2"
+checksum = "c1e18f68d2e4f389649b537dea9cd83a8e2696593d41f9275ad1bba978889b98"
 dependencies = [
  "mitsuami-core",
  "mitsuami-widgets",
