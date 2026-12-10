@@ -674,6 +674,17 @@ a recipe change for the same version wants `--clean`.
   frameworks for the Qt launcher (and carried two qtdeclarative patches
   for the macOS style's button margins); the AppKit launcher needs
   none of it, and that part and its patches are gone.
+- **Every library is built with `-Werror=unguarded-availability-new`**,
+  as QEMU is (`configure-qemu.sh`): a function the SDK declares for a
+  later macOS than the floor, used without an `@available` check, is a
+  weak import that is NULL on the floor's macOS. The flag also reaches
+  meson's probes, so a function probed through its declaration is found
+  only when the floor has it; a bare probe (`cc.has_function(f)` with no
+  prefix) still sees the SDK's libSystem, which is why glib's `pipe2()`
+  probe is patched (`patches/deps/README.md`). `package-macos.sh` fails
+  on any weak libSystem import but the known ones (QEMU's guarded
+  `pthread_fchdir_np`, Mesa's `pthread_mutexattr_*`), because a Mac on
+  the newer macOS runs such a binary without complaint (2026-12-10).
 - **Our patches on a package** live in `patches/deps/<name>/` and are
   applied to the unpacked tarball (`patches/deps/README.md` lists
   them). Each package's build stamp carries a hash of its patch

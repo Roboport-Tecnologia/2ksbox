@@ -433,6 +433,16 @@ to one subsystem lives in its design doc; pointers are at the end.
   `provider_err.c`, the 1.3.0 gate, 2026-12-10). The OpenSSL recipe
   removes `$PREFIX/include/openssl` first; a library with the same
   trap gets the same line.
+- **A Mac SDK newer than the floor declares functions the floor lacks.**
+  Xcode 27's SDK declares `pipe2()` for macOS 27 and its libSystem
+  exports it; glib's bare configure probe found it, so `qemu-img` and the
+  player imported it weakly and jumped to NULL at startup on macOS 26
+  (the 1.3.0 gate, 2026-12-10). `build-deps.sh` now builds every library
+  with `-Werror=unguarded-availability-new`, as `configure-qemu.sh`
+  already did, glib probes `pipe2()` through its declaration on macOS
+  (`patches/deps/glib/01`), and `package-macos.sh` fails on a weak
+  libSystem import it does not know. A Mac that runs the newer macOS
+  passes every test with such a binary; only the packager's check sees it.
 - **A Mac library is matched by its leaf name.** A driver loaded as the
   SDK's `libvulkan_kosmickrisp.dylib` when the ICD named our build by
   full path: dyld answers a load with an image of the same leaf name

@@ -183,7 +183,15 @@ elif [ "$OS" = Linux ]; then
   FLAGS="-fPIC"
 else
   export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig:$SDK/usr/lib/pkgconfig"
-  FLAGS="-arch $ARCH -mmacosx-version-min=$T"
+  # -Werror=unguarded-availability-new as in QEMU's own build
+  # (configure-qemu.sh): an SDK declares functions for a later macOS than
+  # the floor, and one used without an @available check is a weak import
+  # that is NULL on the floor's macOS, a crash at the first call (glib's
+  # pipe2() under Xcode 27's SDK, 2026-12-10). The flag reaches the
+  # configure probes too, so a function probed through its declaration
+  # is only found when the floor has it; glib's bare probe for pipe2()
+  # goes through its declaration on macOS (patches/deps/glib).
+  FLAGS="-arch $ARCH -mmacosx-version-min=$T -Werror=unguarded-availability-new"
 fi
 unset PKG_CONFIG_PATH
 export CFLAGS="$FLAGS -O2 -I$PREFIX/include" CXXFLAGS="$FLAGS -O2" LDFLAGS="$FLAGS -L$PREFIX/lib"
@@ -225,13 +233,13 @@ ar = 'ar'
 strip = 'strip'
 pkg-config = 'pkg-config'
 [built-in options]
-c_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T', '-I$PREFIX/include']
+c_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T', '-Werror=unguarded-availability-new', '-I$PREFIX/include']
 c_link_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T', '-L$PREFIX/lib']
-cpp_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T']
+cpp_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T', '-Werror=unguarded-availability-new']
 cpp_link_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T']
-objc_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T', '-I$PREFIX/include']
+objc_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T', '-Werror=unguarded-availability-new', '-I$PREFIX/include']
 objc_link_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T', '-L$PREFIX/lib']
-objcpp_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T']
+objcpp_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T', '-Werror=unguarded-availability-new']
 objcpp_link_args = ['-arch', '$ARCH', '-mmacosx-version-min=$T']
 [host_machine]
 system = 'darwin'

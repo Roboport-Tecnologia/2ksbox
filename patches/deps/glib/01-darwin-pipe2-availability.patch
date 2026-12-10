@@ -1,0 +1,32 @@
+--- a/meson.build
++++ b/meson.build
+@@ -748,7 +748,6 @@
+   'memmem',
+   'mmap',
+   'newlocale',
+-  'pipe2',
+   'poll',
+   'prlimit',
+   'readlink',
+@@ -824,6 +823,21 @@
+ # AIX splice is something else
+ if host_system != 'aix'
+   functions += ['splice']
++endif
++
++# A macOS SDK declares pipe2() for a later macOS than the one targeted
++# (macOS 27's SDK, for macOS 27), and its libSystem exports it, so the
++# bare probe finds it and the binary calls a weak import that is NULL on
++# every older macOS. There it is probed through its real declaration,
++# which fails under -Werror=unguarded-availability-new when the
++# deployment target lacks it.
++if host_system == 'darwin'
++  if cc.has_function('pipe2', prefix : '#include <fcntl.h>\n#include <unistd.h>')
++    glib_conf.set('HAVE_PIPE2', 1)
++    glib_conf_prefix = glib_conf_prefix + '#define HAVE_PIPE2 1\n'
++  endif
++else
++  functions += ['pipe2']
+ endif
+ 
+ # SVR4 sysinfo() does not behave the same as sysinfo() on other Unixes

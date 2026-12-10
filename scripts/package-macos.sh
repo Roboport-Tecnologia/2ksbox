@@ -516,6 +516,26 @@ if [ -n "$wrong" ]; then
   fail=1
 fi
 
+# And no weak import from libSystem but the known ones. An SDK newer than
+# the floor declares functions for a later macOS; code built against it
+# that calls one without an @available check links it weak, and on an
+# older macOS the call jumps to NULL. The minos check above cannot see
+# that (the file still says the floor), and neither can this Mac's tests
+# once it runs the newer macOS (glib's pipe2() from Xcode 27's SDK, which
+# crashed qemu-img and the player on macOS 26, 2026-12-10). Allowed:
+# pthread_fchdir_np, which QEMU's 9pfs checks for NULL before calling,
+# and Mesa's weak references to pthread_mutexattr_*, in every macOS.
+WEAK_OK='^_(pthread_fchdir_np|pthread_mutexattr_(init|destroy|settype))$'
+weak=$(machos | while read -r f; do
+  nm -m -u "$f" 2>/dev/null | awk '/weak external/ && /\(from libSystem\)/ {print $(NF-2)}' \
+    | { grep -Ev "$WEAK_OK" || true; } | sort -u | sed "s|^|  ${f#"$C/"}  |"
+done)
+if [ -n "$weak" ]; then
+  printf '%s\n' "$weak" >&2
+  echo "package-macos.sh: the above import libSystem functions weakly: newer than the floor, $FLOOR, and NULL on an older macOS (a build against a newer SDK without -Werror=unguarded-availability-new?)" >&2
+  fail=1
+fi
+
 while read -r f; do
   out=$(external "$f")
   [ -z "$out" ] || { echo "package-macos.sh: $f still links $(echo "$out" | tr '\n' ' ')" >&2; fail=1; }
