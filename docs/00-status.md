@@ -426,6 +426,13 @@ to one subsystem lives in its design doc; pointers are at the end.
 
 ### Building
 
+- **A dependency's new release must not see its old headers.**
+  `build-deps.sh` puts `-I$PREFIX/include` in `CFLAGS`, ahead of a
+  source's own `include/`; OpenSSL 3.5.10 over an installed 3.5.9 failed
+  on the PC (`PROV_R_ENTROPY_SOURCE_FAILED_*` undeclared in
+  `provider_err.c`, the 1.3.0 gate, 2026-12-10). The OpenSSL recipe
+  removes `$PREFIX/include/openssl` first; a library with the same
+  trap gets the same line.
 - **A Mac library is matched by its leaf name.** A driver loaded as the
   SDK's `libvulkan_kosmickrisp.dylib` when the ICD named our build by
   full path: dyld answers a load with an image of the same leaf name

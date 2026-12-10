@@ -271,6 +271,11 @@ while read -r name ver tar sha url; do
   src=$(fetch "$name" "$tar" "$sha" "$url")
   b="$WORK/$name"; : > "$WORK/$name.log"
   rm -rf "$b"
+  # CFLAGS carries -I$PREFIX/include ahead of the source's own include/:
+  # an earlier OpenSSL's installed headers would shadow the new release's
+  # (3.5.9's proverr.h under 3.5.10: undeclared PROV_R_* in provider_err.c).
+  # install_dev puts them back.
+  [ "$name" != openssl ] || rm -rf "$PREFIX/include/openssl"
   say "$name $ver ($ARCH, $FOR)"
   case "$OS-$name" in
     Windows-zlib)
