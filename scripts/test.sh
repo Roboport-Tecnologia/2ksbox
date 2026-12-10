@@ -74,6 +74,9 @@ esac
 # use a machine of the user's: read only, booted through an overlay
 DATA_DIR="$HOME/.local/share/2ksbox"
 [ "$OS" = Windows ] && DATA_DIR="$(cygpath -F 26)/2ksbox/data"   # CSIDL_APPDATA: MSYS2 started from another shell may have no APPDATA
+# where WINXP_MACHINE and WIN98_DX9_MACHINE are looked up: the launcher's
+# default machines folder, or MACHINES_DIR (a library the user moved)
+MACHINES="${MACHINES_DIR:-$DATA_DIR/machines}"
 QSYS=$QDIR/qemu-system-i386; QIMG=$QDIR/qemu-img; QIO=$QDIR/qemu-io
 # QMP piped into `-qmp stdio`: QEMU on Windows answers only the first line
 # from a pipe, so there it goes through a loopback port (tools/qmp-pipe.py)
@@ -461,19 +464,24 @@ hostcd_sim_check() { # the whole hostcd path on a simulated drive (no real one n
   local n
   n="$(atapi_disc_packets "$sim" "$OUT/hostcd-sim-probe.log")"
   [ "${n:-0}" -gt 0 ] || { echo "SeaBIOS saw no disc model through $sim"; rc=1; }
-  # the watch: the image renamed away is the disc taken out, back is put in
-  rm -f "$d/q.sock"
+  # the watch: the image renamed away is the disc taken out, back is put in.
+  # QMP where this host's QEMU listens (a loopback port on Windows, whose
+  # Python has no AF_UNIX; tools/qemuhost.py)
+  local qa
+  qa="$(python3 tools/qemuhost.py addr "$d")"
+  rm -f "$d/qmp.sock"
   $QSYS -L qemu/pc-bios -machine pc -m 64 -display none -net none \
     -drive "if=none,id=cd0,media=cdrom,readonly=on,file=$sim" -device ide-cd,bus=ide.1,id=ide1-cd0,drive=cd0 \
-    -qmp "unix:$d/q.sock,server=on,wait=off" >"$d/qemu.log" 2>&1 &
+    -qmp "$(python3 tools/qemuhost.py opt "$qa")" >"$d/qemu.log" 2>&1 &
   local pid=$!
-  python3 - "$d/q.sock" "$img" >"$d/swap.log" 2>&1 <<'PY' || rc=1
-import json, os, socket, sys, time
+  python3 - "$qa" "$img" >"$d/swap.log" 2>&1 <<'PY' || rc=1
+import json, os, sys, time
+sys.path.insert(0, "tools")
+import qemuhost
 sock, img = sys.argv[1], sys.argv[2]
-s = socket.socket(socket.AF_UNIX)
 for _ in range(100):
     try:
-        s.connect(sock); break
+        s = qemuhost.connect(sock); break
     except OSError:
         time.sleep(0.1)
 f = s.makefile("rw"); f.readline()
@@ -1321,7 +1329,8 @@ mitsuami_check() ( # the launcher's window, driven through its probes (doc 07, t
     mkdir -p "$dir/dl/src/slang-shaders-master/${f%/*}"
     cp "third_party/slang-shaders/$f" "$dir/dl/src/slang-shaders-master/$f"
   done
-  tar -czf "$dir/dl/slang.tar.gz" -C "$dir/dl/src" slang-shaders-master
+  # relative paths: GNU tar takes a C:/ archive name for a remote host
+  ( cd "$dir/dl" && tar -czf slang.tar.gz -C src slang-shaders-master )
   local port=$((18000 + RANDOM % 1000)) server
   ( cd "$dir/dl" && exec python3 -m http.server "$port" --bind 127.0.0.1 ) >/dev/null 2>&1 &
   server=$!
@@ -3483,7 +3492,7 @@ guest_stage() {
   log "guest stage"
   local img="${WINXP_IMG:-$HOME/vms/winxp.qcow2}"
   # Windows: a launcher machine of the user's (only read, through an overlay)
-  [ "$OS" = Windows ] && img="${WINXP_IMG:-$DATA_DIR/machines/${WINXP_MACHINE:-basexp-br}/disk.qcow2}"
+  [ "$OS" = Windows ] && img="${WINXP_IMG:-$MACHINES/${WINXP_MACHINE:-basexp-br}/disk.qcow2}"
   local iso="${GUEST_ISO:-$(ls -t guest-tools/out/guest-tools-3dfx-*.iso 2>/dev/null | head -1)}"
   if command -v nasm >/dev/null && [ -x $QSYS ]; then
     run_check x87-slow-unwind x87-slow-unwind.log x87_slow_unwind_check || true
@@ -3658,7 +3667,7 @@ win98_checks() { # the Win98 driver's Direct3D (M16 step 5): its own boots, what
     return
   fi
   local m98="${WIN98_DX9_MACHINE:-base98-br}"
-  local d98="$DATA_DIR/machines/$m98/disk.qcow2"
+  local d98="$MACHINES/$m98/disk.qcow2"
   if [ -f "$d98" ] && [ -f build/winetest/out/wtrun.exe ]; then
     run_check win98-dx9 win98-dx9.log env RAW="$OUT/w98.raw" tools/win98-dx9-test.sh "$d98" || true
     want win98-dx9 && grep "^  [PF]A[SI][SL]" "$OUT/win98-dx9.log" | sed 's/^/     /'

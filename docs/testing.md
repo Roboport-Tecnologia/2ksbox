@@ -56,7 +56,9 @@ Environment: `WINXP_IMG` (`~/vms/winxp.qcow2`; on Windows `WINXP_MACHINE`,
 below), `GUEST_ISO` (newest `guest-tools/out/guest-tools-3dfx-*.iso`),
 `D3D_GOLDEN_BUDGET` (1200), `WIN98_PAD_MACHINE` (`claude98`),
 `WIN98_DX9_MACHINE` (`base98-br`: the launcher machine the Win98 checks
-copy), `WIN7_ISO` (the `win7-aero` check's install disc; unset, it
+copy), `MACHINES_DIR` (where those two machines are looked up; the
+launcher's default machines folder unset, e.g. `D:/vms` for a library
+moved there), `WIN7_ISO` (the `win7-aero` check's install disc; unset, it
 skips), `WIN11_FRAMES_MACHINE` (the library's `win11`) and `W11_PASSWORD`
 (`win11-frames`), `HOSTCD` / `HOSTCD_REF` (`hostcd`), `GAME_INSTALLER`
 (`installer`), `D3DPT_WINE` (`exec-wine`'s Wine; the suite's Wine prefix
