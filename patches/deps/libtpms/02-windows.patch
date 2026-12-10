@@ -69,7 +69,7 @@ new file mode 100644
 index 0000000..7bb61c8
 --- /dev/null
 +++ b/src/win32/compat.h
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,104 @@
 +/* What libtpms's POSIX code paths take from POSIX, on Windows with MSVC's
 + * runtime (2ksbox, scripts/build-deps.sh): the clocks, an attribute
 + * macro and the string and printing functions below. Force-included
@@ -78,8 +78,12 @@ index 0000000..7bb61c8
 +#ifndef LIBTPMS_WIN32_COMPAT_H
 +#define LIBTPMS_WIN32_COMPAT_H
 +
++#include <stddef.h>
 +#include <time.h>
 +#include <process.h>
++
++/* POSIX's signed size (RuntimeCommands.c's countdown loop, 0.10.3) */
++typedef ptrdiff_t ssize_t;
 +
 +/* src/compiler.h defines it for compilers that say they are GCC, which
 + * clang-cl does not */
