@@ -1,28 +1,4 @@
-# The Wine add-on of the Flatpak (M15 step 7, ADR-018).
-#
-#   scripts/package-flatpak.sh          builds the app, then this, and checks both
-#
-# Below DXVK's Vulkan 1.3 floor the Direct3D executor runs in another
-# process on Wine's own d3d9 (doc 14 "The executor on Wine"). Inside the
-# sandbox the app cannot run the host's Wine, and Flathub lists no second
-# app, so the Wine and the executor's Windows build come as an extension
-# of the app (user decision, 2026-09-23): the app declares the mount
-# point `lib/2ksbox/wine` under `add-extensions`, and Flathub shows this
-# on the app's page as an add-on. A host with a Vulkan 1.3 GPU never
-# needs it.
-#
-# The app is this extension's runtime, as with any Flatpak add-on, so
-# the app must be installed (`stable`) before this builds. Everything
-# lands under `build-options.prefix`, which is the extension's content:
-#
-#   lib/2ksbox/wine/bin/wine              a 64-bit Wine built from source
-#   lib/2ksbox/wine/lib/wine/…            its modules
-#   lib/2ksbox/wine/d3dpt_exec.dll        the executor's Windows build (mingw)
-#   lib/2ksbox/wine/d3dpt-exec-host.exe   the program that loads it under Wine
-#
-# The launcher and the player find `bin/wine` by that fixed path
-# (`launcher-core/src/host_gpu.rs`, `player-core/src/companions.rs`); QEMU's
-# remote library looks beside itself for the pair, as in the tarball.
+# wine add-on. used as fallback when the user's gpu doesn't support vulkan 1.3+
 id: com._2ksbox._2ksbox.Wine
 branch: stable
 runtime: com._2ksbox._2ksbox
@@ -30,15 +6,8 @@ runtime-version: stable
 sdk: org.gnome.Sdk//51
 build-extension: true
 separate-locales: false
-# Its metainfo composed into the store data (the default), which is how
-# GNOME Software and KDE Discover list it under the app's Add-ons: an
-# `addon` component that `extends` the app. Off until 2026-12-05, when
-# the store showed no add-on at all.
 appstream-compose: true
 sdk-extensions:
-  # The freedesktop 26.08 extension, which org.gnome.Sdk 51 accepts the
-  # way it accepts rust-stable: Wine's DLLs are PE files since Wine 8,
-  # and the executor's pair is mingw's too.
   - org.freedesktop.Sdk.Extension.mingw-w64
 build-options:
   prefix: /app/lib/2ksbox/wine
@@ -54,16 +23,6 @@ cleanup:
   - /lib/pkgconfig
 
 modules:
-  # Wine itself, one architecture: the pair is x86_64 and so is the guest
-  # traffic it decodes, so there is no 32-bit Wine here and no WoW64.
-  # Modelled on Flathub's org.winehq.Wine (stable-25.08), trimmed: no
-  # Gecko, no Mono (the prefix is made with `mscoree,mshtml=` and the
-  # executor loads neither), and nothing the executor does not touch
-  # (sound, printing, scanners, cameras, USB, networking APIs, GStreamer),
-  # which is what makes the build half an hour instead of hours. OpenGL,
-  # X11, Wayland, FreeType and fontconfig stay: WineD3D over OpenGL and
-  # the executor's hidden window need them. Vulkan stays for
-  # `D3DPT_WINE_RENDERER=vulkan`, a data point only.
   - name: wine
     build-options:
       env:
@@ -103,11 +62,6 @@ modules:
         url: https://dl.winehq.org/wine/source/11.0/wine-11.0.tar.xz
         sha256: c07a6857933c1fc60dff5448d79f39c92481c1e9db5aa628db9d0358446e0701
 
-  # The executor's Windows build and the program that runs it under Wine,
-  # from this repository's sources with the script a developer runs
-  # (`scripts/build-d3dpt-exec.sh --wine`, mingw), at the commit
-  # scripts/package-flatpak.sh pins (as in the app's manifest), and DXVK
-  # at its gitlink for its Vulkan headers (the scanout ring includes them).
   - name: d3dpt-exec-wine
     buildsystem: simple
     build-commands:
