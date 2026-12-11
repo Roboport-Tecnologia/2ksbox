@@ -3652,7 +3652,10 @@ win98_checks() { # the Win98 driver's Direct3D (M16 step 5): its own boots, what
   # (reference/winetest/w98-driver.txt). Both on a raw copy of a launcher
   # machine (base98-br: DirectX 9.0c, 3dfx's driver installed), made once
   # and kept; TCG, about 5 minutes together. Skipped where the machine
-  # does not exist.
+  # does not exist. The winetest run leaves out the two tests the rig's
+  # Win98 batch leaves out for using an A32B32G32R32F target unchecked:
+  # Win98's DirectDraw cannot read a float target back, so they read
+  # through a null pointer, which Win98's null page faults (patch 106).
   log "win98 checks"
   if { [ "$OS" != Linux ] && [ "$OS" != Windows ]; } || ! command -v mcopy >/dev/null || [ ! -x $QSYS ] || [ ! -f "$D3DPT_EXEC_LIB" ] \
      || [ ! -f "$OUT/g9-native.bmp" ]; then
@@ -3669,7 +3672,7 @@ win98_checks() { # the Win98 driver's Direct3D (M16 step 5): its own boots, what
     want win98-dx9 && grep "^  [PF]A[SI][SL]" "$OUT/win98-dx9.log" | sed 's/^/     /'
     if [ -f build/winetest/out/wtrun.exe ]; then
       run_check win98-winetest win98-winetest.log env RAW="$OUT/w98.raw" OUT="$OUT/w98wt" WT_BASELINE=w98-driver \
-        tools/win98-winetest.sh "$d98" || true
+        WT_SKIP=test_fog,test_texture_transform_flags tools/win98-winetest.sh "$d98" || true
       want win98-winetest && tail -9 "$OUT/win98-winetest.log" | sed 's/^/     /'
     else
       skip win98-winetest "no build/winetest/out (guest-tools/build-winetests.sh)"

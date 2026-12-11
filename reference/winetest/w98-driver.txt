@@ -123,7 +123,4 @@ d3d9_test_visual visual.c:16433 1
 d3d9_test_visual visual.c:24589 1
 d3d9_test_visual visual.c:25891 1
 d3d9_test_visual visual.c:28031 2
-d3d9_test_visual visual.c:28482 192
-d3d9_test_visual visual.c:28488 320
-d3d9_test_visual visual.c:28877 776
 d3d9_test_visual visual.c:7589 5

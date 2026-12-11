@@ -280,7 +280,7 @@ scene that left no frame on the scratch disk fails as `guest-G9`,
 | `win11-boot-prompt` | `tools/win11-boot-prompt-test.sh` (own machine; skips without the Arm64 ISO or off Apple Silicon) |
 | `win11-frames` | `tools/win11-frames-test.py` (a copy of an installed Windows 11 on Arm machine; skips without one, without `W11_PASSWORD` or off Apple Silicon) |
 | `win98-dx9` | Win98 on the display driver through Microsoft's runtimes (M16 step 5), one boot under TCG of `tools/win98-dx9-test.sh`: D3DGAME9/8 pixel-identical to the native frame outside the HUD, D3DFEAT9 byte-identical with its lines (the A16B16G16R16F readback expected to fail, finding 35), the DX8 probes, SHTEST, CKTEST, EBTEST, DDTEST's sysmem blits; one line each in the log |
-| `win98-winetest` | Wine's suites on Win98 (`tools/win98-winetest.sh`) against `reference/winetest/w98-driver.txt` |
+| `win98-winetest` | Wine's suites on Win98 (`tools/win98-winetest.sh`) against `reference/winetest/w98-driver.txt`, without `test_fog` and `test_texture_transform_flags` (`WT_SKIP`, as the rig's Win98 batch) |
 | `win98-cursors` | Win98's standard cursors recognised by their pixels, so the player shows the host's own (`tools/win98-cursor-test.sh`, in the player in a private headless sway, about 5 minutes) |
 | `win7-aero` | Windows 7 from its install disc to Aero (M18 finding 14), `tools/win7-aero-test.sh $WIN7_ISO`: a machine of the launcher's Windows 7 family, Windows setup unattended once (the base, kept in `build/win7-aero-test`), then on an overlay SETUP, one restart, and five verdicts: SETUP chose the WDDM driver, the kernel driver started, `dwm.exe` has `d3dptumd.dll` (through d3d10level9) or `d3dpt11.dll` (Direct3D 10.1, M25) loaded, saying which (`d3dptumd.dll` while Windows 7 rates the kernel driver WDDM 1.0), the pointer was never hidden by a page flip (DWM's flips, finding 16), D3DGAME9's frame under composition within budget of the native one. Skipped without `WIN7_ISO` (a 32-bit Windows 7 disc of the user's) or without `WDDM\` on the guest-tools ISO. The `dwm` verdict is flaky: on 2026-10-09 it failed 2 runs of 9 (the first runs after a rebuild, DWM dropping its device after a display re-initialisation a minute into the session, before the check's `tasklist`), with the kernel driver of before and after that day's changes alike; a rerun passes |
 
@@ -291,6 +291,11 @@ where that machine does not exist; `win98-winetest` also where Wine's
 tests are not built (`guest-tools/build-winetests.sh`), which
 `win98-dx9` does not need.
 About 5 minutes for those two, 5 more for `win98-cursors`.
+`win98-winetest` leaves out the two tests that use an A32B32G32R32F
+target unchecked. Win98's DirectDraw cannot read a float target back
+(doc 19 §45), so they read through a null pointer. TCG let that read
+through until QEMU patch 106 gave Win98 its null-page fault; since then
+they crash, as on the rig.
 `win7-aero` runs last.
 
 ## Driving a guest

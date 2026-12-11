@@ -188,6 +188,14 @@ live in its track doc; fixed things leave this list.
   (`SB16.DIG`, 220h/5/1/5) gets "Digital sound hardware not found" in the
   DOS box, where Blood and Duke find the card, and works on pure DOS.
 
+- **`win98-winetest` leaves out `test_fog` and
+  `test_texture_transform_flags`** (2026-12-11), as the rig's Win98 batch
+  does: both read a float render target back through a null pointer
+  (Win98's DirectDraw refuses the readback surface, doc 19 §45). Patch
+  106's null-page fault made them crash in the 1.3.0 gate; before it TCG
+  let the read through, and their keys in `w98-driver.txt` came from
+  that. `docs/testing.md` (the guest stage).
+
 - **Known failure on the Linux box**: `pit-guest` (the 15.6 ms-wait
   cases run the guest clock at 13 %, the same on a QEMU built without
   patch 56; the baseline in every Linux release gate since 1.0.0). On

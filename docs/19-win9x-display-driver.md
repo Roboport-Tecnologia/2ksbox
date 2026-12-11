@@ -1295,7 +1295,12 @@ names the caller) and `D9CTEST.EXE` (M16):
   by `0xbaad40dc`, which knows the float D3DFORMATs. The driver has no
   say, so this is Win98's too. The float formats keep
   `D3DFORMAT_OP_OFFSCREENPLAIN`: a video-memory one is the driver's to
-  make.
+  make. They stay render targets too, although the rig's GeForce 6200
+  offers none on Win98: a game that renders into one and samples it
+  needs no readback. Wine's `test_fog` and
+  `test_texture_transform_flags` read one back unchecked, through a null
+  pointer that Win98's null page faults (QEMU patch 106), so
+  `win98-winetest` leaves them out as the rig's batch does.
 
 ### 46. Age of Empires' intro froze the machine: the DCI primary was not a flat pointer
 
