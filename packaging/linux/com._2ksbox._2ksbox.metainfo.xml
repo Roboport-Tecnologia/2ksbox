@@ -85,7 +85,7 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
-    <release version="1.3.0" date="2026-12-10">
+    <release version="1.3.0" date="2026-12-11">
       <description>
         <ul>
           <li>Quick machine creation: New Machine opens on one page with what every machine needs (family, name, disk size, networking, the install CD and a floppy), the rest at the family's defaults. Advanced shows all the settings.</li>
