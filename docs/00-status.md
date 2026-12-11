@@ -442,7 +442,11 @@ to one subsystem lives in its design doc; pointers are at the end.
   on the PC (`PROV_R_ENTROPY_SOURCE_FAILED_*` undeclared in
   `provider_err.c`, the 1.3.0 gate, 2026-12-10). The OpenSSL recipe
   removes `$PREFIX/include/openssl` first; a library with the same
-  trap gets the same line.
+  trap gets the same line. The same goes for a subproject: glib 2.90.2
+  found 2.90.0's libffi in the Windows prefix, fetched no subproject,
+  and `package-windows.sh`'s notices had no libffi `LICENSE`
+  (2026-12-11); the Windows glib forces the subproject
+  (`--force-fallback-for=libffi`).
 - **A Mac SDK newer than the floor declares functions the floor lacks.**
   Xcode 27's SDK declares `pipe2()` for macOS 27 and its libSystem
   exports it; glib's bare configure probe found it, so `qemu-img` and the

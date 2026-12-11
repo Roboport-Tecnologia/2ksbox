@@ -394,8 +394,13 @@ while read -r name ver tar sha url; do
       # libffi (gobject) and libintl (a libc without ngettext) come from
       # the subprojects in glib's own tarball (subprojects/packagecache):
       # a stub libintl, since nothing here has a translation to load, and
-      # both installed into the prefix as archives beside glib's.
-      run "${MESON[@]}" "$b" "$src" -Dtests=false -Dintrospection=disabled -Dglib_debug=disabled \
+      # both installed into the prefix as archives beside glib's. On
+      # Windows, the only host whose libffi is the subproject's, always
+      # the subproject: an earlier glib's libffi in the prefix would be
+      # found instead, and the notices would miss its LICENSE (2.90.2
+      # over 2.90.0, the 1.3.0 package, 2026-12-11).
+      local_ffi=(); [ "$OS" != Windows ] || local_ffi=(--force-fallback-for=libffi)
+      run "${MESON[@]}" ${local_ffi[@]+"${local_ffi[@]}"} "$b" "$src" -Dtests=false -Dintrospection=disabled -Dglib_debug=disabled \
         -Dman-pages=disabled -Ddtrace=disabled -Dsystemtap=disabled -Dsysprof=disabled \
         -Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled -Dnls=disabled \
         -Dxattr=false -Dglib_assert=false -Dglib_checks=false
