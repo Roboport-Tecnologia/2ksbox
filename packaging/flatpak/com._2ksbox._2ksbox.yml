@@ -2,49 +2,44 @@ app-id: com._2ksbox._2ksbox
 runtime: org.gnome.Platform
 runtime-version: '51'
 sdk: org.gnome.Sdk
+command: 2ksbox
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
   - org.freedesktop.Sdk.Extension.mingw-w64
   - org.freedesktop.Sdk.Extension.llvm22
-command: 2ksbox
-
-add-extensions:
-  com._2ksbox._2ksbox.Wine:
-    directory: lib/2ksbox/wine
-    no-autodownload: true
-    autodelete: true
 
 finish-args:
-  # The GPU, for the shader chain and the guest's 3D.
+  # gpu support
   - --device=dri
-  # Note: ideally we would use --device=all to get KVM and access to the host's
-  # cd drive and gamepad, but I want it to not have the scary message in the Flathub
+  # note: ideally we would use --device=all to get kvm and access to the host's
+  # cd drive and gamepad, but I want it to not have the scary message in the flathub
   - --socket=wayland
   - --socket=fallback-x11
   - --share=ipc
   - --socket=pulseaudio
-  # QEMU's user-mode NAT gives the guest outbound networking, and the
-  # shader-preset download fetches upstream's tarball.
+  # add support for guest networking and optional shaders download
   - --share=network
 
 build-options:
-  # rust for the launcher and players, mingw for the guest-tools ISO,
-  # LLVM for EDK2 (we need to build it to support our custom drivers for win 11)
+  # rust for the launcher and players, mingw for the guest-tools iso,
+  # llvm for edk2 (we need to build it with some patches to support our custom
+  # win 11 drivers)
   append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/mingw-w64/bin:/usr/lib/sdk/llvm22/bin
   env:
     CARGO_HOME: /run/build/2ksbox/cargo
-    # qemu builds need Python
+    CARGO_NET_OFFLINE: 'true'
+    # qemu builds need python
     QEMU_PYTHON: /usr/bin/python3
     WINDOWS_DRIVERS_FROM: /run/build/2ksbox/build/windows-drivers
 
 modules:
   # qemu needs distlib and falls back to pip's when not available, but latest
-  # pip versions changed APIs in incompatible ways, so we need to install it
+  # pip versions changed apis in incompatible ways, so we need to install it
   - name: python3-distlib
     buildsystem: simple
-    cleanup: ['*']
     build-commands:
       - pip3 install --no-index --no-deps --prefix=/app distlib-0.4.4-py2.py3-none-any.whl
+    cleanup: ['*']
     sources:
       - type: file
         url: https://files.pythonhosted.org/packages/c1/2b/238f02a4927fa2e27aa995371d240a468b52e42eae44a678434aff736b38/distlib-0.4.4-py2.py3-none-any.whl
@@ -53,13 +48,13 @@ modules:
   # rsync makes it much more convenient to sync trees to apply the patch queue.
   # it's removed from the final app
   - name: rsync
-    cleanup: ['*']
     config-opts:
       - --disable-openssl
       - --disable-xxhash
       - --disable-zstd
       - --disable-lz4
       - --disable-md2man
+    cleanup: ['*']
     sources:
       - type: archive
         url: https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz
@@ -76,13 +71,14 @@ modules:
 
   # xxd is used by qemu-3dfx's build. the official source comes from Vim's
   # repository
+  # it's removed from the final app
   - name: xxd
     buildsystem: simple
-    cleanup: ['*']
     build-options:
       no-debuginfo: true
     build-commands:
       - cc -O2 -o xxd xxd.c && install -Dm755 xxd -t ${FLATPAK_DEST}/bin
+    cleanup: ['*']
     sources:
       - type: file
         url: https://raw.githubusercontent.com/vim/vim/refs/tags/v9.2.1499/src/xxd/xxd.c
@@ -90,6 +86,44 @@ modules:
 
   - name: 2ksbox
     buildsystem: simple
+    build-commands:
+      - cp -r qemu/subprojects/packagefiles/berkeley-softfloat-3/. qemu/subprojects/berkeley-softfloat-3/
+      - cp -r qemu/subprojects/packagefiles/berkeley-testfloat-3/. qemu/subprojects/berkeley-testfloat-3/
+      - scripts/prepare-qemu.sh
+      - scripts/prepare-dxvk.sh
+      # need to set explicit compiler flags because it uses -D_FORTIFY_SOURCE=3
+      # which clashes with acpica's
+      - env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS scripts/build-edk2.sh x86_64
+      - scripts/windows-drivers.sh fetch wddm viogpudo driver9x agent
+      - env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS guest-tools/build-wrappers.sh
+      # build-wrappers.sh skips drivers it can't build, such as a developer missing
+      # a tool. the package can't do the same, so we check if everything exists
+      - for d in DRIVER DRIVER9X WDDM WDDM64 WDDMARM OPENGL VOODOO2; do test -d guest-tools/out/iso/$d || { echo "the guest-tools ISO has no $d"; exit 1; }; done
+      - env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS scripts/build-virtio-win.sh x64
+      - scripts/build-deps.sh
+      - scripts/configure-qemu.sh --disable-download
+      - ninja -C build/qemu qemu-img libqemu-embed-i386.so libqemu-embed-x86_64.so
+      # the launcher and player are separate cargo workspaces, so they need to
+      # be built explicitly
+      - cd launcher-mitsuami && cargo build --release --locked --offline
+      - cd player-mitsuami && cargo build --release --locked --offline
+      # the player is a static 32bit build, so we need a second player build to
+      # run x64 machines
+      - cd player-mitsuami && cargo build --release --locked --offline --features qemu-x86_64 --target-dir target/qemu-x86_64
+      - scripts/configure-dxvk.sh
+      - ninja -C build/dxvk
+      - scripts/build-d3dpt-exec.sh
+      - scripts/package-linux.sh --no-build --prefix /app
+      - install -Dm755 build/d3dpt/libd3dpt_exec_remote.so -t /app/lib/2ksbox
+      - mkdir -p /app/lib/2ksbox/wine
+      - install -Dm644 packaging/linux/com._2ksbox._2ksbox.desktop -t /app/share/applications
+      # add an extra paragraph to the flathub description about optional device
+      # access to support all features
+      - mkdir -p /app/share/metainfo && python3 scripts/flatpak-metainfo.py packaging/linux/com._2ksbox._2ksbox.metainfo.xml /app/share/metainfo/com._2ksbox._2ksbox.metainfo.xml
+      - install -Dm644 packaging/icon/2ksbox-64.png /app/share/icons/hicolor/64x64/apps/com._2ksbox._2ksbox.png
+      - install -Dm644 packaging/icon/2ksbox-128.png /app/share/icons/hicolor/128x128/apps/com._2ksbox._2ksbox.png
+      - install -Dm644 packaging/icon/2ksbox-256.png /app/share/icons/hicolor/256x256/apps/com._2ksbox._2ksbox.png
+      - install -Dm644 packaging/icon/2ksbox-512.png /app/share/icons/hicolor/512x512/apps/com._2ksbox._2ksbox.png
     sources:
       - type: git
         path: ../..
@@ -99,9 +133,9 @@ modules:
       - type: git
         url: https://gitlab.com/qemu-project/qemu.git
         commit: 4fc49f46dc95d4a27de2509e7fceb2931e91faeb
+        dest: qemu
         # we'll add specific qemu submodules manually
         disable-submodules: true
-        dest: qemu
       - type: git
         url: https://github.com/kjliew/qemu-3dfx.git
         commit: d00e858c54ea920853c64ba1088fbda33f35ada1
@@ -156,7 +190,6 @@ modules:
         url: https://github.com/Roboport-Tecnologia/2ksbox/releases/download/windows-drivers/agent-9a6197aed1e76adc.tar.gz
         sha256: 692faf6e67a326268aeba0ff73a6ca71c4e655444aab5d97e3049ec7c19d7898
         dest: build/windows-drivers
-      - cargo-sources.json
       # we need to build a static glib for qemu to avoid conflicts with the
       # player's glib, and it needs pcre2 and libslirp
       - type: file
@@ -188,41 +221,4 @@ modules:
         url: https://www.spice-space.org/download/releases/spice-protocol-0.14.5.tar.xz
         sha256: baf58449f6e89d19f475899ad5fb9196fdc46c03cc53233f4e39cf2978f9cff7
         dest: build/deps/src
-    build-commands:
-      - cp -r qemu/subprojects/packagefiles/berkeley-softfloat-3/. qemu/subprojects/berkeley-softfloat-3/
-      - cp -r qemu/subprojects/packagefiles/berkeley-testfloat-3/. qemu/subprojects/berkeley-testfloat-3/
-      - scripts/prepare-qemu.sh
-      - scripts/prepare-dxvk.sh
-      # need to add explicit compiler flags because it uses -D_FORTIFY_SOURCE=3
-      # which clashes with acpica's
-      - env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS scripts/build-edk2.sh x86_64
-      - scripts/windows-drivers.sh fetch wddm viogpudo driver9x agent
-      - env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS guest-tools/build-wrappers.sh
-      # build-wrappers.sh skips drivers it can't build, such as a developer missing
-      # a tool. the package can't do the same, so we check if everything exists
-      - for d in DRIVER DRIVER9X WDDM WDDM64 WDDMARM OPENGL VOODOO2; do test -d guest-tools/out/iso/$d || { echo "the guest-tools ISO has no $d"; exit 1; }; done
-      - env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS scripts/build-virtio-win.sh x64
-      - scripts/build-deps.sh
-      - scripts/configure-qemu.sh --disable-download
-      - ninja -C build/qemu qemu-img libqemu-embed-i386.so libqemu-embed-x86_64.so
-      # the launcher and player are separate cargo workspaces, so they need to
-      # be built explicitly
-      - cd launcher-mitsuami && cargo build --release --locked --offline
-      - cd player-mitsuami && cargo build --release --locked --offline
-      # the player is a static 32bit build, so we need a second player build to
-      # run x64 machines
-      - cd player-mitsuami && cargo build --release --locked --offline --features qemu-x86_64 --target-dir target/qemu-x86_64
-      - scripts/configure-dxvk.sh
-      - ninja -C build/dxvk
-      - scripts/build-d3dpt-exec.sh
-      - scripts/package-linux.sh --no-build --prefix /app
-      - install -Dm755 build/d3dpt/libd3dpt_exec_remote.so -t /app/lib/2ksbox
-      - mkdir -p /app/lib/2ksbox/wine
-      - install -Dm644 packaging/linux/com._2ksbox._2ksbox.desktop -t /app/share/applications
-      # The metainfo also gets the Flatpak's own paragraph: the devices it
-      # does not ask for, and how to allow them (scripts/flatpak-metainfo.py)
-      - mkdir -p /app/share/metainfo && python3 scripts/flatpak-metainfo.py packaging/linux/com._2ksbox._2ksbox.metainfo.xml /app/share/metainfo/com._2ksbox._2ksbox.metainfo.xml
-      - install -Dm644 packaging/icon/2ksbox-64.png /app/share/icons/hicolor/64x64/apps/com._2ksbox._2ksbox.png
-      - install -Dm644 packaging/icon/2ksbox-128.png /app/share/icons/hicolor/128x128/apps/com._2ksbox._2ksbox.png
-      - install -Dm644 packaging/icon/2ksbox-256.png /app/share/icons/hicolor/256x256/apps/com._2ksbox._2ksbox.png
-      - install -Dm644 packaging/icon/2ksbox-512.png /app/share/icons/hicolor/512x512/apps/com._2ksbox._2ksbox.png
+      - cargo-sources.json
