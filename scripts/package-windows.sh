@@ -538,7 +538,9 @@ EOF
   # The bundle-creating path end to end: the staged launcher runs the
   # staged qemu-img to make a disk, and turns the result into a command
   # line pointing at the staged firmware.
-  runpkg 2ksbox.exe --wizard-new xp "Package check" 1 >/dev/null 2>&1 || true
+  # There is no default machines folder (1.3.0), so it is named, in the
+  # scratch data dir, as the Linux and macOS packagers do.
+  runpkg LAUNCHER_LIBRARY_DIR="$(winpath "$DATA/machines")" 2ksbox.exe --wizard-new xp "Package check" 1 >/dev/null 2>&1 || true
   disk=$(find "$scratch" "$DATA" -name disk.qcow2 2>/dev/null | head -1)
   if [ -n "$disk" ] && [ -s "$disk" ]; then
     echo "qemu-img       created $(du -h "$disk" | cut -f1) of qcow2"
