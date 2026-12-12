@@ -114,6 +114,15 @@ impl Gpu {
         if let (Some(backends), None) = (backends, std::env::var_os("WGPU_BACKEND")) {
             instance_desc.backends = backends;
         }
+        // Direct3D 12 compiles shaders with FXC, Windows' own, unless
+        // `WGPU_DX12_COMPILER` names another. wgpu's default takes the
+        // first `dxcompiler.dll` on the DLL search path, of whatever
+        // version (the Vulkan SDK's `Bin`, say), and a bad one lost the
+        // device on a user's PC; every host now draws as ours do.
+        if std::env::var_os("WGPU_DX12_COMPILER").is_none() {
+            instance_desc.backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::Fxc;
+        }
+        let dx12_compiler = format!("{:?}", instance_desc.backend_options.dx12.shader_compiler);
         let instance = wgpu::Instance::new(instance_desc);
         let surface = instance
             .create_surface(target)
@@ -262,6 +271,9 @@ impl Gpu {
         let cursor_pipeline = make_pipeline("cursor", wgpu::TextureFormat::Bgra8Unorm, Some(wgpu::BlendState::ALPHA_BLENDING));
 
         let adapter_info = adapter.get_info();
+        if adapter_info.backend == wgpu::Backend::Dx12 {
+            eprintln!("[gpu] {} on Direct3D 12, shaders compiled by {dx12_compiler}", adapter_info.name);
+        }
         Ok(Self {
             surface,
             device,

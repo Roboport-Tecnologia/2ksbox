@@ -304,7 +304,9 @@ player-mitsuami && cargo build --release` (GTK 4.10+; `--no-default-features
 --features kde,gilrs` for Kirigami); on Windows `build-windows.sh
 mitsuami` builds it with MSVC after the launcher (`docs/build-windows.md`),
 and there it presents through Direct3D 12 unless `WGPU_BACKEND` says
-otherwise (Vulkan's frames never show on its child window). On macOS and
+otherwise (Vulkan's frames never show on its child window), its shaders
+compiled by FXC, Windows' own, unless `WGPU_DX12_COMPILER` names another
+(the log's `[gpu] … shaders compiled by`). On macOS and
 Linux `build.sh mitsuami` builds it beside the launcher, with Windows
 11's (`--features qemu-x86_64` / `qemu-aarch64` into
 `player-mitsuami/target/qemu-<arch>`). Every package ships it as

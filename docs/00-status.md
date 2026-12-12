@@ -620,6 +620,15 @@ to one subsystem lives in its design doc; pointers are at the end.
   full scale`. A timing fault and a clipping fault sound alike and read
   differently. Pacing design: doc 11; `tools/audio-glitch-test.py`
   (`STALL=`, `CDAMP=`) reproduces both.
+- **The Windows player compiles its shaders with FXC** (2026-12-12).
+  wgpu's default loads the first `dxcompiler.dll` on the DLL search path,
+  whatever its version (the Vulkan SDK's `Bin` puts one on `PATH`), and on
+  a user's RTX 2070 SUPER that lost the device at start-up ("the GPU
+  didn't open (… Device(Lost))"); our PCs have none, so no test of ours
+  saw it. DXC 1.7 to 1.9 on our RTX 3090 drew fine, so it was their DXC
+  with their driver and GPU; a stand-in `dxcompiler.dll` that crashes
+  showed the player under FXC never loads one. `WGPU_DX12_COMPILER=dxc` (or `auto`, wgpu's own choice) still
+  overrides it; the log's `[gpu] … shaders compiled by` line says which ran.
 
 - **Host shortcuts stay the host's in the Flatpak on sway.** The
   sandbox's Wayland socket carries a security context and wlroots hides
