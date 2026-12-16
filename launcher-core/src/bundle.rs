@@ -879,6 +879,7 @@ pub enum Optimization {
     SimdFast,
     RepFast,
     X87Pc64As53,
+    ExpandDownLimits,
     SmcSameValue,
     SoftImm,
     InlineLookup,
@@ -905,19 +906,22 @@ enum Knob {
 impl Optimization {
     /// In the order the form lists them: the arithmetic fast paths
     /// first, in the order they were written (the inexact one last), then
-    /// the ones about translation.
+    /// patch 106's segment-limit check (a correctness switch, not a fast
+    /// path, but ours and off in plain QEMU, so it belongs to the control
+    /// run), then the ones about translation.
     ///
     /// Patch 21's `pinned-regs` is not here (user decision): it crashed
     /// guests and its gain was too small to pursue. The patch keeps its
     /// accelerator property, off by default. A bundle that still has the
     /// entry keeps it in the table, never on the command line, until
     /// "All defaults" (`Optimizations::RETIRED`).
-    pub const ALL: [Optimization; 14] = [
+    pub const ALL: [Optimization; 15] = [
         Optimization::X87Fast,
         Optimization::SseFast,
         Optimization::SimdFast,
         Optimization::RepFast,
         Optimization::X87Pc64As53,
+        Optimization::ExpandDownLimits,
         Optimization::SmcSameValue,
         Optimization::SoftImm,
         Optimization::InlineLookup,
@@ -939,6 +943,7 @@ impl Optimization {
             Optimization::SimdFast => "simd-fast",
             Optimization::RepFast => "rep-fast",
             Optimization::X87Pc64As53 => "x87-pc64-as-53",
+            Optimization::ExpandDownLimits => "expand-down-limits",
             Optimization::SmcSameValue => "smc-same-value",
             Optimization::SoftImm => "soft-imm",
             Optimization::InlineLookup => "inline-lookup",
@@ -957,7 +962,8 @@ impl Optimization {
             | Optimization::SseFast
             | Optimization::SimdFast
             | Optimization::RepFast
-            | Optimization::X87Pc64As53 => Knob::Cpu,
+            | Optimization::X87Pc64As53
+            | Optimization::ExpandDownLimits => Knob::Cpu,
             Optimization::SmcSameValue
             | Optimization::SoftImm
             | Optimization::InlineLookup
@@ -987,6 +993,7 @@ impl Optimization {
             Optimization::SimdFast => "MMX and SSE integer instructions inline",
             Optimization::RepFast => "Block string moves as whole-page copies",
             Optimization::X87Pc64As53 => "Run x87 extended precision as double (not exact)",
+            Optimization::ExpandDownLimits => "Fault on null-pointer accesses, as Windows 9x expects",
             Optimization::SmcSameValue => "Skip retranslation when code is rewritten unchanged",
             Optimization::SoftImm => "Read patched operands from the guest's code as it runs",
             Optimization::InlineLookup => "Find the next block without leaving generated code",
@@ -1018,6 +1025,10 @@ impl Optimization {
             Optimization::X87Pc64As53 => {
                 "Runs code that asks for 64-bit x87 precision at 53 bits on the host FPU. Faster, but the \
                  last bits can differ from a real FPU: games rarely notice, benchmarks may. Off by default."
+            }
+            Optimization::ExpandDownLimits => {
+                "Checks the segment limit Windows 9x guards address 0 with, which plain QEMU ignores. Not a \
+                 speed-up: copy protection such as SecuROM 4 waits for ever without the fault. No effect on XP."
             }
             Optimization::SmcSameValue => {
                 "Skips retranslation when self-modifying code writes back the bytes already there. \

@@ -373,7 +373,11 @@ The fields, and why each is what it is:
   **They are exposed because the switch is the oracle**: one run with
   one box clear says whether a fast path made a guest compute the wrong
   number, with no bisecting of a patch queue. All ship on except
-  `x87-pc64-as-53`, the one that changes what the guest computes. The
+  `x87-pc64-as-53`, the one that changes what the guest computes.
+  Patch 106's `expand-down-limits` (the fault Windows 9x guards address
+  0 with) is a correctness check rather than a fast path, but it is ours
+  and absent from plain QEMU, so it is a box too and "Turn all off"
+  clears it with the rest. The
   section is a disclosure headed "Emulation optimizations (N of M on)",
   gives each switch's measured gain, and says they do nothing under KVM.
   The form shows the section only where the machine will be emulated

@@ -95,7 +95,7 @@ rsync.
 
 Every optimization has a run-time off switch, so one run diagnoses a
 guest that computes a wrong answer, with no bisect. The launcher's
-machine form offers fourteen as "Emulation optimizations" (doc 07; the
+machine form offers fifteen as "Emulation optimizations" (doc 07; the
 `optimizations` check). A machine that changed nothing emits no
 property, so its command line also runs on a stock QEMU.
 

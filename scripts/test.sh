@@ -2814,7 +2814,7 @@ optimizations_check() { # the wizard's fast-path switches, all the way to a real
     x87-fast off sse-fast off simd-fast off rep-fast off \
     smc-same-value off soft-imm off inline-lookup off \
     tb-invalidate-fast off tlb-floor off tls-hot-paths off jump-cache-keep off \
-    eob-chain off tlb-retire off x87-pc64-as-53 on >"$OUT/optimizations-set.log" 2>&1 \
+    eob-chain off tlb-retire off x87-pc64-as-53 on expand-down-limits off >"$OUT/optimizations-set.log" 2>&1 \
     || { echo "--optimizations failed"; cat "$OUT/optimizations-set.log"; rc=1; }
   # Patch 21's pinned-regs left the form (it crashed guests for too
   # little gain). A bundle written while it was offered and still saying
@@ -2826,7 +2826,8 @@ optimizations_check() { # the wizard's fast-path switches, all the way to a real
     && { echo "--optimizations still takes pinned-regs"; rc=1; }
   args="$($LAUNCHERX --print-args "$bundle")"
   case "$args" in *pinned-regs*) echo "a retired pinned-regs entry reached the command line"; echo "$args"; rc=1;; esac
-  for p in x87-fast=off sse-fast=off simd-fast=off rep-fast=off x87-pc64-as-53=on; do
+  for p in x87-fast=off sse-fast=off simd-fast=off rep-fast=off x87-pc64-as-53=on \
+           expand-down-limits=off; do
     case "$args" in *"-cpu pentium3,"*"$p"*) ;; *) echo "$p is not on -cpu"; echo "$args"; rc=1;; esac
   done
   # Every fast path has a switch, so "turn everything off" is a real
