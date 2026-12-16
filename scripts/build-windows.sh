@@ -385,6 +385,16 @@ if want wddm; then
     skip wddm "no EWDK 10.0.19041 mounted (mount it, or EWDK_ISO=<iso>; docs/build-windows.md \"The WDDM driver\")" || true
   else
     say "wddm: d3dptkmd.sys + d3dptumd.dll (MSVC, the EWDK)"
+    # The release's version in every binary (a VERSIONINFO each project
+    # compiles when D3DPT_VERSION_DIR names its .rc) and in the INFs'
+    # DriverVer, as on the Win98 and XP drivers (guest-tools/version.sh)
+    ( . guest-tools/version.sh
+      mkdir -p build/wddm/version
+      gt_version_rc build/wddm/version/d3dptkmd.rc "2ksbox WDDM display driver" d3dptkmd.sys 0x40004 3 4
+      gt_version_rc build/wddm/version/d3dptumd.rc "2ksbox Direct3D 9 user-mode driver" d3dptumd.dll 0x40004 2 0
+      gt_version_rc build/wddm/version/d3dpt11.rc "2ksbox Direct3D 10 and 11 user-mode driver" d3dpt11.dll 0x40004 2 0 )
+    D3DPT_VERSION_DIR="$(cygpath -w "$ROOT/build/wddm/version")"
+    export D3DPT_VERSION_DIR
     # the Arm kernel driver is not the EWDK's (below)
     D3DPT_KM_ARM64=nuget cmd //c "$(cygpath -w guest-tools/build-wddm.cmd)"
     # ... but viogpudo's toolchain: Visual Studio 2022 and NuGet's WDK
@@ -403,6 +413,11 @@ if want wddm; then
           "-p:IntDir=$(cygpath -w "$ROOT/build/wddm/arm64/obj-km")\\" \
           "-p:D3DPT_WDK_PROPS=$(cygpath -w "$ROOT/build/wddm/arm64/wdk.props")" )
     fi
+    ( . guest-tools/version.sh
+      for f in build/wddm/x86/d3dptkmd.inf build/wddm/x64/d3dptkmd.inf build/wddm/arm64/d3dptkmd.inf; do
+        [ -f "$f" ] || continue
+        gt_stamp_inf < "$f" > "$f.new" && mv "$f.new" "$f"
+      done )
     # the sources it was built from, which a publish checks
     scripts/windows-drivers.sh key wddm > build/wddm/.key
     rm -f build/wddm/x86/.key   # where it was before the x64 pair joined it
@@ -421,9 +436,10 @@ fi
 # checked before, and an ISO from before M16 failed the XP checks.
 if want guest; then
   guest_stamp=$( { git -C third_party/qemu-3dfx rev-parse HEAD 2>/dev/null || echo none
+                   grep -m1 '^version = ' Cargo.toml   # the drivers carry it (guest-tools/version.sh)
                    find guest-tools/src d3dpt/d3dpt_proto.h d3dpt/d3dpt_fb.h \
                         cdshelf/cdshelf_proto.h guest-tools/build-wrappers.sh \
-                        guest-tools/build-driver.sh guest-tools/build-driver9x.sh \
+                        guest-tools/build-driver.sh guest-tools/build-driver9x.sh guest-tools/version.sh \
                         build/wddm/x86/d3dptkmd.sys build/wddm/x86/d3dptumd.dll build/wddm/x86/d3dpt11.dll build/wddm/x86/d3dptkmd.inf \
                         build/wddm/x64/d3dptkmd.sys build/wddm/x64/d3dptumd.dll build/wddm/x64/d3dptumd32.dll \
                         build/wddm/x64/d3dpt11.dll build/wddm/x64/d3dpt11_32.dll build/wddm/arm64/d3dptkmd.sys build/wddm/arm64/d3dptumd.dll build/wddm/arm64/d3dpt11.dll \

@@ -12,3 +12,7 @@
 3     oembin  PRELOAD  fonts.bin
 fonts oembin           fonts.bin
 2003  oembin  PRELOAD  fonts120.bin
+
+/* The version dxdiag's Display tab shows: the release's, written next to
+ * this file by build-driver9x.sh (guest-tools/version.sh) */
+#include "version.rc"

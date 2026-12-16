@@ -25,6 +25,21 @@ when they are packed. The Store refuses a first number of 0, and App
 Store Connect a `CFBundleVersion` it has seen before, so every upload
 needs a higher version than the last.
 
+The guest-tools ISO's display drivers take it when they are built
+(`guest-tools/version.sh`, since 2026-12-16; user): a VERSIONINFO
+`FileVersion` in Win98's `d3dpt9x.drv` and `d3dpt9hl.dll`, XP's
+`d3dptdisp.dll` and `d3dptvid.sys`, and the WDDM driver's
+`d3dptkmd.sys`, `d3dptumd.dll` and `d3dpt11.dll` (what dxdiag's
+Display tab and Device Manager show), and every INF's `DriverVer`
+(`A.B.C.0`, the commit's date). The WDDM installer
+(`wddm-install.ps1`) keeps `A.B.C` and sets the fourth number itself, so
+a new build of one release still replaces the last. A bump rebuilds the
+ISO (`build.sh`'s guest stamp; `test.sh`'s `driver-version` checks it)
+and changes the prebuilt drivers' keys, so after it the PC publishes
+`wddm` and `driver9x` again (`scripts/windows-drivers.sh publish wddm
+driver9x`), or the hosts that fetch them (Linux, the Mac, Flathub) have
+none.
+
 ## Steps
 
 1. **Land everything on `main`** and push it. Bump the version in the

@@ -6,6 +6,8 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 
 [version]
+; the build stamps the release's version and the commit's date here
+; (guest-tools/version.sh)
 DriverVer=09/06/2026,1.0.0.0
 Class=DISPLAY
 signature="$CHICAGO$"

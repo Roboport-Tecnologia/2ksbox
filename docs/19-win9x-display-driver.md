@@ -158,7 +158,13 @@ pre-DP2 entries (`RenderState`, `RenderPrimitive`, `DrawOnePrimitive`,
 
 On NT the miniport enumerates the host's mode table. On 9x the **INF
 writes the mode list into the registry** (`HKR,"MODES\<bpp>\<w>,<h>"`)
-and the driver only validates and sets modes. `d3dpt9x.inf` lists
+and the driver only validates and sets modes. (The INF's `DriverVer`,
+and a VERSIONINFO in `d3dpt9x.drv` and `d3dpt9hl.dll`, carry the
+release's version, stamped by `guest-tools/version.sh`: the `.drv`'s
+is the Version dxdiag's Display tab shows. The `.drv`'s block is bytes
+written by `gt_version_bin16`, not wrc's VERSIONINFO: wrc drops the zero
+of a 16-bit value whose length is a multiple of 4 and misplaces the rest,
+and dxdiag showed "Version: ()".) `d3dpt9x.inf` lists
 640×480, 800×600, 1024×768 and 1280×1024 at 8, 16 and 32 bpp, plus two
 4 bpp rows that belong to other drivers (§16). `vmdisp9x` ships a tool
 to rewrite the list from the adapter; we have none, so on 98 the

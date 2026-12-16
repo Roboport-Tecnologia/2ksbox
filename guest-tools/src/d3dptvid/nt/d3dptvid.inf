@@ -7,6 +7,8 @@ Signature="$WINDOWS NT$"
 Class=Display
 ClassGUID={4d36e968-e325-11ce-bfc1-08002be10318}
 Provider=%Provider%
+; the build stamps the release's version and the commit's date here
+; (guest-tools/version.sh)
 DriverVer=09/04/2026,1.0.0.0
 
 [DestinationDirs]

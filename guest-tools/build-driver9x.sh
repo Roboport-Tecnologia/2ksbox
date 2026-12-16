@@ -30,6 +30,7 @@ trap 'echo "$(basename "$0"): stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/guest-tools/msys2-i686.sh"
+. "$ROOT/guest-tools/version.sh"   # GT_VERSION: the release's, in every binary and the INF
 SRC="$ROOT/guest-tools/src/d3dptvid/w9x"
 DDK="$ROOT/guest-tools/src/d3dptvid/ddk9x"
 OUT="$ROOT/guest-tools/out/driver9x"
@@ -89,7 +90,11 @@ for r in config colortab fonts fonts120; do
     && wlink op quiet disable 1014, 1023 name $r.bin sys dos output raw file $r.obj )
 done
 
-echo "==> d3dpt9x.res"
+echo "==> d3dpt9x.res (version $GT_VERSION)"
+# the version block as bytes (gt_version_bin16: wrc's own 16-bit
+# VERSIONINFO is broken), a raw resource of type 16, RT_VERSION
+gt_version_bin16 "$BUILD/version.bin" "2ksbox display driver" d3dpt9x.drv 0x10001 3 4
+printf '1 16 version.bin\n' > "$BUILD/version.rc"
 ( cd "$BUILD" && cp "$SRC/res/d3dpt9x.rc" . && wrc -q -r -ad -bt=windows -fo=d3dpt9x.res \
     -I"$WATCOM/h/win" d3dpt9x.rc )
 
@@ -391,6 +396,8 @@ HALCC=i686-w64-mingw32-gcc
 HAL_BASE=0xB00B0000
 if command -v "$HALCC" >/dev/null; then
   CORE="$ROOT/guest-tools/src/d3dptvid/core"
+  gt_version_rc "$BUILD/d3dpt9hl-ver.rc" "2ksbox Direct3D HAL" d3dpt9hl.dll 0x4 2 0
+  i686-w64-mingw32-windres "$BUILD/d3dpt9hl-ver.rc" -O coff -o "$BUILD/d3dpt9hl-ver.o"
   "$HALCC" -O2 -Wall -Wno-unused-function -shared -nostdlib -ffreestanding \
      -fno-stack-protector -mno-stack-arg-probe -fno-asynchronous-unwind-tables \
      -fno-ident -march=pentium3 -mtune=generic -fno-tree-loop-distribute-patterns \
@@ -400,7 +407,7 @@ if command -v "$HALCC" >/dev/null; then
      -I"$SRC" -I"$CORE" \
      -o "$BUILD/d3dpt9hl.dll" "$SRC/d3dpthal.c" "$SRC/d3dpthal.def" \
      "$CORE/core_flip.c" "$CORE/core_caps.c" "$CORE/core_surf.c" \
-     "$CORE/core_ctx.c" "$CORE/core_dp2.c" "$SRC/../kcrt.c" \
+     "$CORE/core_ctx.c" "$CORE/core_dp2.c" "$SRC/../kcrt.c" "$BUILD/d3dpt9hl-ver.o" \
      -lgcc -lkernel32
   # `-nostdlib` drops the default libraries, so kernel32 is named on
   # purpose: it is the one import this DLL is allowed (the check below
@@ -575,7 +582,9 @@ else
 fi
 
 cp "$BUILD/d3dpt9x.drv" "$BUILD/d3dpt9v.vxd" "$OUT/"
-cp "$SRC/d3dpt9x.inf" "$OUT/" 2>/dev/null || true
+gt_stamp_inf < "$SRC/d3dpt9x.inf" > "$OUT/d3dpt9x.inf"
+grep -q "^DriverVer=$GT_DRIVER_DATE,$GT_VERSION4" "$OUT/d3dpt9x.inf" \
+  || { echo "ERROR: d3dpt9x.inf has no DriverVer to stamp"; exit 1; }
 
 echo
 echo "==> $OUT/d3dpt9x.drv"

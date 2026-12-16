@@ -184,10 +184,11 @@ skip() { # stage, reason
 # hatch for when that rule was broken.
 if have sha256sum; then SHA=(sha256sum); else SHA=(shasum -a 256); fi
 
-stamp_value() { # $STAMP_GITS holds git repos to pin; arguments are paths
+stamp_value() { # $STAMP_GITS holds git repos to pin, $STAMP_TEXT a value; arguments are paths
   {
     local g
     for g in ${STAMP_GITS:-}; do git -C "$g" rev-parse HEAD 2>/dev/null || echo none; done
+    [ -z "${STAMP_TEXT:-}" ] || printf '%s\n' "$STAMP_TEXT"
     find "$@" -type f 2>/dev/null | LC_ALL=C sort | tr '\n' '\0' | xargs -0 cat 2>/dev/null
   } | "${SHA[@]}" | cut -d' ' -f1
 }
@@ -599,11 +600,14 @@ if want guest; then
   scripts/windows-drivers.sh fetch wddm viogpudo || true
   # the stamp is computed before the tool check, so a host that cannot
   # build the ISO can still say whether the one it has is out of date
+  # STAMP_TEXT: the release's version, which the drivers carry
+  # (guest-tools/version.sh); a bump rebuilds them
   if STAMP_GITS="third_party/qemu-3dfx" \
+     STAMP_TEXT="$(grep -m1 '^version = ' Cargo.toml)" \
      stamp_stale guest-tools guest-tools/src d3dpt/d3dpt_proto.h \
        d3dpt/d3dpt_fb.h cdshelf/cdshelf_proto.h \
        guest-tools/build-wrappers.sh guest-tools/build-driver.sh \
-       guest-tools/build-driver9x.sh \
+       guest-tools/build-driver9x.sh guest-tools/version.sh \
        build/wddm/x86/d3dptkmd.sys build/wddm/x86/d3dptumd.dll build/wddm/x86/d3dptkmd.inf \
        build/wddm/x64/d3dptkmd.sys build/wddm/x64/d3dptumd.dll build/wddm/x64/d3dptumd32.dll \
        build/wddm/x64/d3dpt11.dll build/wddm/x64/d3dpt11_32.dll build/wddm/arm64/d3dptkmd.sys build/wddm/arm64/d3dptumd.dll build/wddm/arm64/d3dpt11.dll; then

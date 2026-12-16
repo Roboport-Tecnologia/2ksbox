@@ -19,6 +19,7 @@ trap 'echo "$(basename "$0"): stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/guest-tools/msys2-i686.sh"
+. "$ROOT/guest-tools/version.sh"   # GT_VERSION: the release's, in both binaries and the INF
 SRC="$ROOT/guest-tools/src/d3dptvid"
 NT="$SRC/nt"        # the NT layer: the miniport and the display driver
 CORE="$SRC/core"    # the OS-independent core both this and the 9x HAL link
@@ -52,9 +53,16 @@ KFLAGS=(-O2 -Wall -Wno-unused-function -nostdlib -shared -ffreestanding
         -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1)
 
 rm -rf "$OUT" && mkdir -p "$OUT"
-echo "==> d3dptvid.sys (video miniport)"
+# The version dxdiag and Device Manager show (guest-tools/version.sh):
+# a VERSIONINFO in each binary, linked in as a COFF resource object
+VER_TMP="$(mktemp -d)"
+gt_version_rc "$VER_TMP/vid.rc" "2ksbox video miniport" d3dptvid.sys 0x40004 3 4
+gt_version_rc "$VER_TMP/disp.rc" "2ksbox display driver" d3dptdisp.dll 0x40004 3 4
+i686-w64-mingw32-windres "$VER_TMP/vid.rc" -O coff -o "$VER_TMP/vid.o"
+i686-w64-mingw32-windres "$VER_TMP/disp.rc" -O coff -o "$VER_TMP/disp.o"
+echo "==> d3dptvid.sys (video miniport, version $GT_VERSION)"
 "$CC" "${KFLAGS[@]}" -I"$DDK_INC" -Wl,--entry,_DriverEntry@8 -Wl,--exclude-all-symbols \
-  -o "$OUT/d3dptvid.sys" "$NT/d3dptvid.c" "$SRC/kcrt.c" -lvideoprt -lntoskrnl -lgcc
+  -o "$OUT/d3dptvid.sys" "$NT/d3dptvid.c" "$SRC/kcrt.c" "$VER_TMP/vid.o" -lvideoprt -lntoskrnl -lgcc
 # The core is compiled on its own first, and then asked what it needs from
 # outside itself. On NT it is linked into a kernel DLL and on 9x into a
 # ring-3 one, so it may call no operating-system service at all (doc 19,
@@ -84,8 +92,9 @@ fi
 
 echo "==> d3dptdisp.dll (display driver)"
 "$CC" "${KFLAGS[@]}" -I"$SRC/ddk" -Wl,--entry,_DrvEnableDriver@12 -Wl,--kill-at \
-  -o "$OUT/d3dptdisp.dll" "$NT/d3dptdisp.c" "${CORE_OBJ[@]}" "$SRC/kcrt.c" "$NT/d3dptdisp.def" -lwin32k -lgcc
+  -o "$OUT/d3dptdisp.dll" "$NT/d3dptdisp.c" "${CORE_OBJ[@]}" "$SRC/kcrt.c" "$VER_TMP/disp.o" "$NT/d3dptdisp.def" -lwin32k -lgcc
 rm -f "${CORE_OBJ[@]}"
+rm -rf "$VER_TMP"
 echo "==> drvinst.exe (installer, user mode, msvcrt)"
 "$CC" -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os -march=pentium3 -mtune=generic \
   -o "$OUT/drvinst.exe" "$SRC/drvinst.c" -ladvapi32 -luser32
@@ -154,7 +163,9 @@ done
 
 crlf() { awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }'; }
 crlf < "$ROOT/guest-tools/README-DRIVER.txt" > "$OUT/README.TXT"
-crlf < "$NT/d3dptvid.inf" > "$OUT/d3dptvid.inf"
+gt_stamp_inf < "$NT/d3dptvid.inf" | crlf > "$OUT/d3dptvid.inf"
+grep -q "^DriverVer=$GT_DRIVER_DATE,$GT_VERSION4" "$OUT/d3dptvid.inf" \
+  || { echo "ERROR: d3dptvid.inf has no DriverVer to stamp"; exit 1; }
 
 # 8.3 upper-case names for the ISO folder
 # Through a temporary name: on a case-insensitive filesystem (NTFS under

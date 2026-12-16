@@ -3485,8 +3485,44 @@ host_stage() {
 }
 
 # --------------------------------------------------------------- guest stage
+driver_version_check() { # the drivers carry the release's version (guest-tools/version.sh)
+  # dxdiag's Display tab and Device Manager read it: a VERSIONINFO
+  # FileVersion in each binary (UTF-16 in a PE, ANSI in the 16-bit .drv)
+  # and the INFs' DriverVer, all the root Cargo.toml's version; the WDDM
+  # driver's folders too where the ISO has them.
+  local d=guest-tools/out/iso v
+  [ -d "$d/DRIVER" ] && [ -d "$d/DRIVER9X" ] || { echo "no guest-tools/out/iso (build.sh guest)"; return 77; }
+  v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+  python3 - "$d" "$v" <<'PY'
+import os, sys
+d, v = sys.argv[1], sys.argv[2]
+bad = 0
+bins = ["DRIVER/D3DPTDISP.DLL", "DRIVER/D3DPTVID.SYS", "DRIVER9X/D3DPT9X.DRV", "DRIVER9X/D3DPT9HL.DLL"]
+infs = ["DRIVER/D3DPTVID.INF", "DRIVER9X/D3DPT9X.INF"]
+# the WDDM driver's folders, where this ISO has them (built on Windows)
+for w in ("WDDM", "WDDM64", "WDDMARM"):
+    if os.path.isdir(f"{d}/{w}"):
+        infs.append(f"{w}/D3DPTKMD.INF")
+        bins += [f"{w}/{b}" for b in ("D3DPTKMD.SYS", "D3DPTUMD.DLL", "D3DPT11.DLL")
+                 if os.path.exists(f"{d}/{w}/{b}")]
+for f in bins:
+    b = open(f"{d}/{f}", "rb").read()
+    ok = any(k.encode(e) in b for e in ("utf-16-le", "latin-1")
+             for k in (f"FileVersion\0{v}\0", f"FileVersion\0\0{v}\0", f"FileVersion\0\0\0{v}\0"))
+    print(f"{f}: FileVersion {v} {'found' if ok else 'MISSING'}")
+    bad += not ok
+for f in infs:
+    lines = [l for l in open(f"{d}/{f}", encoding="latin-1").read().splitlines() if l.startswith("DriverVer=")]
+    ok = len(lines) == 1 and lines[0].endswith(f",{v}.0")
+    print(f"{f}: {lines[0] if lines else 'no DriverVer'}")
+    bad += not ok
+sys.exit(1 if bad else 0)
+PY
+}
+
 guest_stage() {
   log "guest stage"
+  run_check driver-version driver-version.log driver_version_check || true
   local img="${WINXP_IMG:-$HOME/vms/winxp.qcow2}"
   # Windows: a launcher machine of the user's (only read, through an overlay)
   [ "$OS" = Windows ] && img="${WINXP_IMG:-$MACHINES/${WINXP_MACHINE:-basexp-br}/disk.qcow2}"

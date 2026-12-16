@@ -196,8 +196,8 @@ the commit.
 `vgamem_mb=512` since 2026-10-19, so Windows lists every size up to
 3840x2160, `VGAMEM=128` the device's default; the launcher's Windows 11
 machines on our adapter get 512 too, the 32-bit families keep the
-default), `m25-test.sh` (installs the set staged in `M25\WDDM64` with a
-build number of the minute in the INF, restarts, runs
+default), `m25-test.sh` (installs the set staged in `M25\WDDM64`, the INF's
+fourth version number the install's minute, restarts, runs
 `tools/d3d11-probe.cpp` as the logged-on user, prints its output and its
 process's driver lines; `INSTALL=0`, `PROBE_ARGS=present`, `"present
 12000"` to hold each window 12 s, `flags`). Step 4 added `stage25.sh`
@@ -209,7 +209,9 @@ screendump; `EXCLUDE=1` puts it back on Direct3D 9's driver, `TRACE=1`
 traces it) and `shot25.sh <tag>` (a screendump of d3dpt0). The driver
 is built with the EWDK (`build-windows.sh wddm`, or `guest-tools/
 build-wddm.cmd` alone) and installed by `wddm-install.ps1`, which
-stamps `DriverVer` with the install's date and minute. The test
+stamps `DriverVer` with the install's date and, after the release's
+`A.B.C` the build carries (`guest-tools/version.sh`, since 2026-12-16),
+the install's minute. The test
 machine's helper folders (`G11\`, `LOAD\`, `SETRES\`, `DBG\`) are named
 in the log entries that made them.
 

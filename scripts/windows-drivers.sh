@@ -61,6 +61,10 @@ DRIVERS=(wddm viogpudo driver9x agent)
 # other hosts hash the same bytes), the release a fetch also tries (where
 # it was published before this script), and how it is built.
 setup() {
+  # KEY_TEXT: a value hashed into the key besides the sources: the
+  # release's version for the display drivers, which carry it
+  # (guest-tools/version.sh), so a version bump wants a new build
+  KEY_TEXT=
   case "$1" in
     wddm)
       NAME="the WDDM driver"
@@ -78,7 +82,8 @@ setup() {
              arm64/d3dpt11.dll arm64/d3dpt11_32.dll)
       SOURCES=(guest-tools/src/d3dptvid/wddm guest-tools/src/d3dptvid/core
                d3dpt/d3dpt_fb.h d3dpt/d3dpt_enc.h d3dpt/d3dpt_proto.h
-               guest-tools/build-wddm.cmd)
+               guest-tools/build-wddm.cmd guest-tools/version.sh)
+      KEY_TEXT="$(grep -m1 '^version = ' Cargo.toml)"
       # (wddm-prebuilt, the release before this script, has the x86 files
       # alone, flat: not a fallback for this layout)
       OLD_TAG=
@@ -103,7 +108,9 @@ setup() {
                guest-tools/src/d3dptvid/core guest-tools/src/d3dptvid/d3dpt_esc.h
                guest-tools/src/d3dptvid/kcrt.c guest-tools/src/guestlog.h
                d3dpt/d3dpt_fb.h d3dpt/d3dpt_enc.h d3dpt/d3dpt_proto.h
-               guest-tools/build-driver9x.sh guest-tools/msys2-i686.sh)
+               guest-tools/build-driver9x.sh guest-tools/msys2-i686.sh
+               guest-tools/version.sh)
+      KEY_TEXT="$(grep -m1 '^version = ' Cargo.toml)"
       OLD_TAG=
       BUILD=(build_driver9x) ;;
     agent)
@@ -140,9 +147,10 @@ if command -v sha256sum >/dev/null 2>&1; then SHA=(sha256sum); else SHA=(shasum 
 
 key() {
   local f
-  git ls-files -- "${SOURCES[@]}" | LC_ALL=C sort | while IFS= read -r f; do
-    printf '%s\n' "$f"; cat "$f"
-  done | "${SHA[@]}" | cut -c1-16
+  { [ -z "$KEY_TEXT" ] || printf '%s\n' "$KEY_TEXT"
+    git ls-files -- "${SOURCES[@]}" | LC_ALL=C sort | while IFS= read -r f; do
+      printf '%s\n' "$f"; cat "$f"
+    done; } | "${SHA[@]}" | cut -c1-16
 }
 
 have_all() { local f; for f in "${FILES[@]}"; do [ -f "$OUT/$f" ] || return 1; done; }

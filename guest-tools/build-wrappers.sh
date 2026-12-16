@@ -20,6 +20,7 @@ FX="$ROOT/third_party/qemu-3dfx"
 OUT="$ROOT/guest-tools/out"
 REV="$(git -C "$FX" rev-parse --short HEAD)"
 . "$ROOT/guest-tools/msys2-i686.sh"
+. "$ROOT/guest-tools/version.sh"   # the WDDM INFs' DriverVer (below)
 
 # gendef (mingw-w64-tools) is not in Homebrew's mingw-w64; build it from
 # pinned upstream sources when missing. It is a standalone C program.
@@ -455,6 +456,16 @@ if [ -f "$WDDMARM_OUT/d3dptkmd.sys" ] && [ -f "$WDDMARM_OUT/d3dptumd.dll" ] && [
 else
   echo "note: the Windows 11 on Arm WDDM driver is not on this ISO (build-windows.sh wddm with VS 2022's ARM64EC tools; elsewhere scripts/windows-drivers.sh fetch wddm)" >&2
 fi
+# The WDDM INFs carry the release's version, like the Win98 and XP ones
+# (guest-tools/version.sh). wddm-install.ps1 keeps its A.B.C and moves
+# only the last number, so each install of a build is newer than the last.
+for d in WDDM WDDM64 WDDMARM; do
+  f="$OUT/iso/$d/d3dptkmd.inf"
+  [ -f "$f" ] || continue
+  gt_stamp_inf < "$f" > "$f.new" && mv "$f.new" "$f"
+  grep -q "^DriverVer=$GT_DRIVER_DATE,$GT_VERSION4" "$f" \
+    || { echo "ERROR: $d/d3dptkmd.inf has no DriverVer to stamp"; exit 1; }
+done
 sed -e "s/@REV@/$REV/" "$ROOT/guest-tools/README-ISO.txt" \
   | crlf > "$OUT/iso/README.TXT"
 # 8.3-safe upper-case names for Win9x

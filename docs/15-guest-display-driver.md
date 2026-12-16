@@ -39,7 +39,10 @@ guest (XP)                                          host (QEMU process)
 
 The sources are in `guest-tools/src/d3dptvid/`. The NT layer `nt/`
 (miniport `d3dptvid.c`, display DLL `d3dptdisp.c`, INF) sits over `core/`
-(DP2 walker, surface table, caps, flip chain), which Win98 shares.
+(DP2 walker, surface table, caps, flip chain), which Win98 shares. Both
+binaries and the INF's `DriverVer` carry the release's version, as on
+Win98 (`guest-tools/version.sh`; dxdiag's "Main Driver" version is
+`d3dptdisp.dll`'s `FileVersion`; `docs/release.md` "The version").
 
 - **The adapter is a real VGA**: QEMU's standard VGA core with the Bochs
   VBE ports. SeaBIOS' `vgabios-stdvga.bin` boots it (the ROM takes BAR 0

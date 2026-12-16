@@ -75,5 +75,9 @@
   <ItemGroup>
     <ClCompile Include="d3dptkmd.c" />
   </ItemGroup>
+  <!-- the release's version (VERSIONINFO), written by build-windows.sh from guest-tools/version.sh -->
+  <ItemGroup Condition="'$(D3DPT_VERSION_DIR)' != ''">
+    <ResourceCompile Include="$(D3DPT_VERSION_DIR)\d3dptkmd.rc" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
