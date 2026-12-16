@@ -275,6 +275,11 @@ must pass on both `D3DPT_D3D9=dxvk` and `system` (the suite's
 - Bumping the embed API: `QEMU_EMBED_API_VERSION` and the `qemu-embed`
   crate's `API_VERSION` move together; rebuild the libraries before the
   players link (one per target, doc 11).
+- **A patch that adds a `-cpu` (or `-accel tcg`) property gets a toggle
+  in the launcher** (user, 2026-12-16): an emulation switch on the
+  machine form (`launcher-core/src/bundle.rs`), counted in the patch
+  README's "Emulation optimizations" total and the `optimizations`
+  check, so "Turn all off" stays plain QEMU.
 - **The player links QEMU; never `dlopen` it.** Patch 63 reserves TCG's
   code buffer next to the helpers when the image loads, before `main()`;
   a library opened later lands it far away on Apple Silicon (doc 22
