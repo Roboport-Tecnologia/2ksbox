@@ -8,6 +8,10 @@ TCG a null write went through. SecuROM 4 starts its decryption with
 `movb $0,(0)` and single-steps the loop from the access violation's
 handler; with no fault, Master of Olympus: Zeus (and by the user's
 account Diablo II) waited for ever before any window on Windows 98.
+A prefetch or hint NOP (the decoder's `nop` operand) is never checked: it
+names memory it never accesses, and the hardware never faults it.
+3DMark 99's demo prefetched through a null pointer in its Pentium III
+code and hung at its second logo (2026-12-16).
 
 Which of ES, SS and DS hold such a segment is kept in env->seg_expdown
 by cpu_x86_load_seg_cache() (and refreshed at cpu_exec entry), and is
@@ -107,6 +111,22 @@ index ce78a1d..54b3d22 100644
  DEF_HELPER_FLAGS_1(icebp, TCG_CALL_NO_WG, noreturn, env)
  DEF_HELPER_3(boundw, void, env, tl, int)
  DEF_HELPER_3(boundl, void, env, tl, int)
+diff --git a/target/i386/tcg/decode-new.c.inc b/target/i386/tcg/decode-new.c.inc
+index 3be4156..1601b20 100644
+--- a/target/i386/tcg/decode-new.c.inc
++++ b/target/i386/tcg/decode-new.c.inc
+@@ -3137,7 +3137,11 @@ static void disas_insn(DisasContext *s, CPUState *cpu)
+ 
+     if (decode.e.special != X86_SPECIAL_NoLoadEA &&
+         (decode.op[0].has_ea || decode.op[1].has_ea || decode.op[2].has_ea)) {
++        /* a prefetch or hint NOP names memory it never accesses, and never
++         * faults: no expand-down check (patch 106) */
++        s->expdown_skip = decode.e.op0 == X86_TYPE_nop;
+         gen_lea_modrm(s, &decode);
++        s->expdown_skip = false;
+     }
+     if (s->prefix & PREFIX_LOCK) {
+         assert(decode.op[0].has_ea && !decode.op[2].has_ea);
 diff --git a/target/i386/tcg/seg_helper.c b/target/i386/tcg/seg_helper.c
 index 6d42434..1794439 100644
 --- a/target/i386/tcg/seg_helper.c
@@ -166,15 +186,16 @@ diff --git a/target/i386/tcg/translate.c b/target/i386/tcg/translate.c
 index 8089aee..2c73590 100644
 --- a/target/i386/tcg/translate.c
 +++ b/target/i386/tcg/translate.c
-@@ -172,6 +172,7 @@ typedef struct DisasContext {
+@@ -172,6 +172,8 @@ typedef struct DisasContext {
      int x87s_mode;              /* env->x87_fast_mode this TB is for */
      bool x87s_pe_sticky;        /* TB_FLAG_X87_PE: no inexact bookkeeping */
      bool x87s_mode_dynamic;     /* a control word changed: the lookup reads the mode from env (patch 43) */
 +    uint32_t expdown;           /* ES/SS/DS hold expand-down segments: limits checked (patch 106) */
++    bool expdown_skip;          /* this insn accesses no memory (prefetch, hint NOP): no check */
      bool x87s_prec24;           /* mode 2: PC=24, shadows hold 24-bit values */
      bool x87s_x80;              /* mode 3: PC=64, shadows are the x80 values (patch 48) */
      bool x87s_guarded;          /* runtime mode guard emitted */
-@@ -328,6 +329,7 @@ static void x87s_boundary(DisasContext *s);
+@@ -328,6 +330,7 @@ static void x87s_boundary(DisasContext *s);
  static void x87s_emit_slow_blocks(DisasContext *s);
  static void gen_x87_fip_fdp(DisasContext *s);
  static void sses_emit_slow_block(DisasContext *s, struct X87SlowBlock *b);
@@ -182,7 +203,7 @@ index 8089aee..2c73590 100644
  static void gen_jmp_rel_csize(DisasContext *s, int diff, int tb_num);
  static void gen_exception_gpf(DisasContext *s);
  
-@@ -681,6 +683,7 @@ static void gen_lea_v_seg_dest(DisasContext *s, MemOp aflag, TCGv dest, TCGv a0,
+@@ -681,6 +684,7 @@ static void gen_lea_v_seg_dest(DisasContext *s, MemOp aflag, TCGv dest, TCGv a0,
      if (ovr_seg < 0) {
          ovr_seg = def_seg;
      }
@@ -190,7 +211,7 @@ index 8089aee..2c73590 100644
  
      has_base = ovr_seg >= R_FS || (ovr_seg >= 0 && ADDSEG(s));
      easize = CODE64(s) ? MO_64 : MO_32;
-@@ -1989,6 +1992,10 @@ static void gen_movl_seg(DisasContext *s, X86Seg seg_reg, TCGv src, bool inhibit
+@@ -1989,6 +1993,10 @@ static void gen_movl_seg(DisasContext *s, X86Seg seg_reg, TCGv src, bool inhibit
          if (seg_reg == R_SS || (CODE32(s) && seg_reg < R_FS)) {
              s->base.is_jmp = DISAS_EOB_NEXT;
          }
@@ -201,7 +222,7 @@ index 8089aee..2c73590 100644
      } else {
          gen_op_movl_seg_real(s, seg_reg, src);
      }
-@@ -2296,6 +2303,15 @@ static void gen_lookup_and_goto_ptr(DisasContext *s)
+@@ -2296,6 +2304,15 @@ static void gen_lookup_and_goto_ptr(DisasContext *s)
  
      tcg_gen_ld_i32(t, tcg_env, offsetof(CPUX86State, segs[R_CS].base));
      tcg_gen_extu_i32_i64(cs_base, t);
@@ -217,7 +238,7 @@ index 8089aee..2c73590 100644
      tcg_gen_add_i32(t, t, cpu_eip);
      tcg_gen_extu_i32_i64(pc, t);
  
-@@ -3938,7 +3954,8 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
+@@ -3938,7 +3955,8 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
      int cpl = (flags >> HF_CPL_SHIFT) & 3;
      int iopl = (flags >> IOPL_SHIFT) & 3;
  
@@ -239,7 +260,7 @@ index fc861a3..dc6368f 100644
      /* sse-fast.c.inc */
      SSES_SLOW_FIRST,
      SSES_SLOW_GUARD = SSES_SLOW_FIRST,
-@@ -1094,6 +1095,46 @@ static void x87s_begin(DisasContext *s)
+@@ -1094,6 +1095,49 @@ static void x87s_begin(DisasContext *s)
      x87s_frame(s);
  }
  
@@ -249,17 +270,20 @@ index fc861a3..dc6368f 100644
 + * offset is at or below the limit. TCG checks no segment limit, so Windows
 + * 98's null-pointer protection never fired: SecuROM's `movb $0,(0)`, whose
 + * access violation starts its decryption, went through, and Master of
-+ * Olympus: Zeus waited for ever. Only segments the TB was keyed with
-+ * (s->expdown) are checked: one compare against the cached limit and a
-+ * branch to an out-of-line block that raises the fault. 32-bit (B=1)
-+ * segments only, whose upper bound is 4 GiB, so the lower bound is the
-+ * whole check; a TB whose slow blocks are nearly full checks inline.
++ * Olympus: Zeus waited for ever. Never for a prefetch or hint NOP
++ * (s->expdown_skip), which the hardware never faults: 3DMark 99's demo
++ * prefetched a null pointer and hung at its second logo. Only segments the
++ * TB was keyed with (s->expdown) are checked: one compare against the
++ * cached limit and a branch to an out-of-line block that raises the fault.
++ * 32-bit (B=1) segments only, whose upper bound is 4 GiB, so the lower
++ * bound is the whole check; a TB whose slow blocks are nearly full checks
++ * inline.
 + */
 +static void gen_expdown_check(DisasContext *s, MemOp aflag, TCGv a0, int seg)
 +{
 +    TCGv off = a0, lim;
 +
-+    if (seg < 0 || seg > R_DS || !(s->expdown & (1u << seg))) {
++    if (s->expdown_skip || seg < 0 || seg > R_DS || !(s->expdown & (1u << seg))) {
 +        return;
 +    }
 +    if (aflag < MO_32) {
@@ -286,7 +310,7 @@ index fc861a3..dc6368f 100644
  /*
   * Patch 105. A slow block runs after the TB's last insn_start, so an
   * exception inside it (fst/fist m to a page not present: Windows 98 maps
-@@ -1281,6 +1322,10 @@ static void x87s_emit_slow_blocks(DisasContext *s)
+@@ -1281,6 +1325,10 @@ static void x87s_emit_slow_blocks(DisasContext *s)
                  gen_helper_fildl_ST0(tcg_env, m32);
              }
              break;

@@ -5,11 +5,15 @@
 ; checked no segment limit, so SecuROM's `movb $0,(0)` went through and
 ; Master of Olympus: Zeus waited for ever on Windows 98.
 ;
+; A prefetch is never checked: the hardware never faults one, and 3DMark
+; 99's demo prefetches a null pointer (2026-12-16).
+;
 ; The boot sector enters protected mode (no paging) and loads DS with such
-; a segment. Reads at 0 and 0xffff must raise #GP, a read at 0x10000 must
-; not, and SS (flat) and ES (flat) stay unchecked. The #GP handler counts
-; and steps over the 2-byte `mov al,[eax]`. The verdict goes to SeaBIOS's
-; debug port (0x402): EXPDOWN OK (two faults, at the two offsets), or
+; a segment. Reads at 0 and 0xffff must raise #GP; a prefetch of 0 and a
+; read at 0x10000 must not, and SS (flat) and ES (flat) stay unchecked.
+; The #GP handler counts and steps over the 2-byte `mov al,[eax]`. The
+; verdict goes to SeaBIOS's debug port (0x402): EXPDOWN OK (two faults,
+; the first at offset 0), or
 ; EXPDOWN NONE (no fault: what -cpu ...,expand-down-limits=off and QEMU
 ; before the patch give), or EXPDOWN BAD.
 ;
@@ -79,6 +83,7 @@ pm32:
     mov ds, ax
     xor eax, eax
     mov al, [eax]               ; offset 0: #GP
+    prefetchnta [eax]           ; offset 0, but a prefetch: no fault (3DMark 99)
     mov eax, 0xffff
     mov al, [eax]               ; the limit itself: #GP
     mov eax, 0x10000

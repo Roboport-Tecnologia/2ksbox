@@ -2713,7 +2713,8 @@ x87_slow_unwind_check() { # a fault inside an x87 slow block resumes at its own 
 expdown_limit_check() { # an expand-down data segment's limit faults (patch 106)
   # tools/expdown-limit.asm: DS loaded with Windows 9x's Win32 kind of
   # segment (expand-down, base 0, limit 0xffff); reads at 0 and 0xffff must
-  # raise #GP, one at 0x10000 must not. Before patch 106 TCG checked no
+  # raise #GP, a prefetch of 0 (3DMark 99's demo) and a read at 0x10000
+  # must not. Before patch 106 TCG checked no
   # limit: Windows 98's null-pointer protection never fired and SecuROM
   # (Master of Olympus: Zeus) waited for ever. expand-down-limits=off is
   # the control, which must see no fault at all.

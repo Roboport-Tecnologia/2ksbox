@@ -1369,8 +1369,14 @@ Under TCG a null access went through. SecuROM 4 starts its decryption
 with `movb $0,(0)` and single-steps the loop from its access violation
 handler; with no fault, Master of Olympus: Zeus waited for ever before
 any window on Windows 98 (and, by the user's account, Diablo II). XP
-protects the null page with paging and was never affected.
-`cpu_x86_load_seg_cache()` keeps which of ES, SS and DS hold such a
+protects the null page with paging and was never affected. A prefetch
+or hint NOP (the decoder's `nop` operand: memory named, never accessed)
+is never checked, as the hardware never faults one (2026-12-16). 3DMark 99's demo, at its second logo,
+prefetches through a null pointer in its Pentium III code; the #GP went
+to its own handler and the whole UI stopped, on Windows and Mac hosts
+alike; the same fix ended the seamless mouse stopping after
+`TESTS\D3DGAME8.EXE` until a guest reboot (both by the user's hand test,
+2026-12-16). `cpu_x86_load_seg_cache()` keeps which of ES, SS and DS hold such a
 segment in `env->seg_expdown` (refreshed at `cpu_exec` entry, for state
 from a snapshot), and that is part of the TB key in `cs_base`'s upper
 half (an i386 guest's CS base is 32 bits; patch 20's inline lookup ORs
