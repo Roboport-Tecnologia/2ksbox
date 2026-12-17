@@ -85,6 +85,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.3.1" date="2026-12-16">
+      <description>
+        <ul>
+          <li>Windows 98: 3DMark 99's demo no longer freezes at its second logo, and the seamless mouse keeps working after a Direct3D 8 program has run.</li>
+          <li>The display drivers on the guest tools disc carry the 2ksbox version, which dxdiag and Device Manager show, on Windows 98, XP and 11.</li>
+          <li>The machine's emulation settings can turn off Fault on null-pointer accesses, as Windows 9x expects, so Turn all off is plain QEMU again.</li>
+          <li>On Windows, the player no longer fails to start on computers where another program put its own shader compiler on the system path (seen with the Vulkan SDK installed).</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.3.0" date="2026-12-11">
       <description>
         <ul>
