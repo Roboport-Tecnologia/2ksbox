@@ -33,7 +33,7 @@ def inline(text):
 def sections():
     """{version: [block, ...]}, each block ("p", text) or ("ul", [items])."""
     out, blocks, version = {}, None, None
-    for raw in NOTES.read_text().split("\n"):
+    for raw in NOTES.read_text(encoding="utf-8").split("\n"):
         line = raw.rstrip()
         m = re.match(r"^## (\d+\.\d+\.\d+)$", line)
         if m:
@@ -72,7 +72,7 @@ def description(blocks, indent="      "):
 
 def rewritten():
     notes = sections()
-    text = METAINFO.read_text()
+    text = METAINFO.read_text(encoding="utf-8")
 
     def release(m):
         version, attrs = m.group(1), m.group(0)[: m.group(0).index(">")].rstrip("/").rstrip()
@@ -93,9 +93,12 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "check"
     new = rewritten()
     if mode == "write":
-        METAINFO.write_text(new)
+        # UTF-8 and LF on every host: Windows' defaults are cp1252 and CRLF,
+        # which once rewrote every line of the metainfo (1.3.1)
+        with open(METAINFO, "w", encoding="utf-8", newline="\n") as f:
+            f.write(new)
     elif mode == "check":
-        if new != METAINFO.read_text():
+        if new != METAINFO.read_text(encoding="utf-8"):
             print(f"{METAINFO.relative_to(ROOT)}: release notes differ from the manual's "
                   "(scripts/metainfo-notes.py write)", file=sys.stderr)
             sys.exit(1)
