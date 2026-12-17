@@ -558,7 +558,7 @@ impl Mode {
 /// person cannot answer from the outside: whether the controller was seen
 /// at all is a fact about this build's `gilrs` feature, this host's
 /// permissions and this sandbox's device access, and each of those fails
-/// silently. The Flatpak without `--device=input` prints its refusal
+/// silently. The Flatpak without its `--device=all` prints its refusal
 /// here and nowhere else.
 pub fn report() {
     if cfg!(not(feature = "gilrs")) {
@@ -710,7 +710,7 @@ fn hardware_source() -> Option<Box<dyn Source>> {
     match hardware::Gilrs::new() {
         Ok(g) => Some(Box::new(g)),
         // Not fatal and not silent. A host with no input permission (the
-        // Flatpak without `--device=input`) fails exactly here, and the
+        // Flatpak without its `--device=all`) fails exactly here, and the
         // player must still run the machine. A guest is worth more than
         // a controller.
         Err(e) => {

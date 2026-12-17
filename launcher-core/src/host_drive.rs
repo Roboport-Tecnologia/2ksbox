@@ -13,7 +13,8 @@
 //! hosts list no drives.
 //!
 //! The Flatpak's sandbox shows `/sys` but no `/dev/sr*` unless the app has
-//! every device (`flatpak override --device=all`), so a drive is listed
+//! every device (its manifest's `--device=all`, which a user can take
+//! away), so a drive is listed
 //! only when its node is there, and `closed_by_sandbox` says when one is
 //! hidden that way.
 
@@ -55,8 +56,9 @@ pub fn connected(path: &std::path::Path) -> bool {
 }
 
 /// Whether the Flatpak's sandbox keeps the host's drives from this
-/// process: it grants no `all` devices (the manifest asks for none), so no
-/// `/dev/sr*` is there whether or not the host has a drive.
+/// process: it grants no `all` devices (the manifest asks for them, and a
+/// user took them away), so no `/dev/sr*` is there whether or not the host
+/// has a drive.
 pub fn closed_by_sandbox() -> bool {
     cfg!(target_os = "linux") && crate::grants::device_closed("all")
 }

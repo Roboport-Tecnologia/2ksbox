@@ -151,11 +151,9 @@ in-guest shelf on a real XP.
   Windows std in the build (~25 min and two toolchains less). The sandbox (2026-12-04, user): no
   `--filesystem`, the user's files through the document portal with
   the macOS sandbox's grants model (`grants::portal`, `reach`,
-  `ask_after_drop`; QEMU patch 108 for the portal's refused locks), and
-  `dri` the one device, KVM (2026-12-05: GNOME Software's "system
-  devices" warning), gamepads (2026-12-06: `input` needs a Flatpak the
-  LTS distributions lack) and the host drive the user's to grant with
-  one `--device=all` override, which the form's notes name.
+  `ask_after_drop`; QEMU patch 108 for the portal's refused locks).
+  Devices: `--device=all`; if a user takes it away, the form's notes
+  say how to allow it again.
   Checked in the sandbox (2026-12-04) with a folder granted over the
   portal's D-Bus API as its dialog grants one: a `.cue` exported alone
   gets the tracks question, and once its folder is granted `reach`

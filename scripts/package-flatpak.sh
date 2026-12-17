@@ -213,27 +213,28 @@ smoke() {
     echo "package-flatpak.sh: no disk image to export (qemu-img create in the sandbox, or flatpak document-export, failed)" >&2; fail=1
   fi
   rm -f "$img"
-  # The devices the app does not ask for (KVM, the CD/DVD drive,
-  # gamepads): without them the new-machine form's acceleration note, its
-  # disabled drive row and its controller row say, in the warning colour,
-  # how to allow them; with the user's
-  # `--device=all` neither warns and the drive row can be used. `--kvm`
-  # prints what the form shows, for a new XP machine.
-  echo "==> the devices the app does not ask for (the new-machine form)"
-  local closed opened
-  closed=$(flatpak run --user --command=2ksbox "$APPID//$BRANCH" --kvm 2>/dev/null || true)
-  printf '%s\n' "$closed" | grep -E '^(accel note|drive row|pad note)' | sed 's/^/closed         /'
+  # The devices (KVM, the CD/DVD drive, gamepads): the app asks for all
+  # of them (`--device=all`), so the new-machine form warns about none
+  # and the drive row can be used. A user can take them away (Flatseal,
+  # `flatpak override --nodevice=all`); then the form's acceleration
+  # note, its disabled drive row and its controller row say, in the
+  # warning colour, how to allow them again. `--kvm` prints what the
+  # form shows, for a new XP machine.
+  echo "==> the devices (the new-machine form)"
+  local opened closed
+  opened=$(flatpak run --user --command=2ksbox "$APPID//$BRANCH" --kvm 2>/dev/null || true)
+  printf '%s\n' "$opened" | grep -E '^(accel note|drive row|pad note)' | sed 's/^/granted        /'
+  if printf '%s\n' "$opened" | grep -q "cannot reach"; then
+    echo "package-flatpak.sh: with the app's own devices the form still says it cannot reach one" >&2; fail=1
+  fi
+  closed=$(flatpak run --user --nodevice=all --command=2ksbox "$APPID//$BRANCH" --kvm 2>/dev/null || true)
+  printf '%s\n' "$closed" | grep -E '^(accel note|drive row|pad note)' | sed 's/^/--nodevice=all /'
   printf '%s\n' "$closed" | grep -q "^accel note (warning): The app cannot reach this computer's hardware virtualization" || {
     echo "package-flatpak.sh: without KVM the acceleration note does not warn how to allow it" >&2; fail=1; }
   printf '%s\n' "$closed" | grep -q "^drive row: shown, disabled; note (warning): The app cannot reach this computer's CD/DVD drive" || {
     echo "package-flatpak.sh: without devices the drive row is not shown disabled with its warning" >&2; fail=1; }
   printf '%s\n' "$closed" | grep -q "^pad note (warning): The app cannot reach this computer's gamepads" || {
     echo "package-flatpak.sh: without devices the controller row does not warn how to allow gamepads" >&2; fail=1; }
-  opened=$(flatpak run --user --device=all --command=2ksbox "$APPID//$BRANCH" --kvm 2>/dev/null || true)
-  printf '%s\n' "$opened" | grep -E '^(accel note|drive row|pad note)' | sed 's/^/--device=all   /'
-  if printf '%s\n' "$opened" | grep -q "cannot reach"; then
-    echo "package-flatpak.sh: with --device=all the form still says the app cannot reach a device" >&2; fail=1
-  fi
   # The data directory is the one thing a Flatpak deliberately moves: it
   # lands under ~/.var/app/<app-id>, not ~/.local/share.
   case "$out" in *"/.var/app/$APPID/"*) ;; *)

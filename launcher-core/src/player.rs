@@ -60,10 +60,10 @@ pub fn hw_accel_label() -> Option<&'static str> {
 /// present, because the feature can be installed and still turned off.
 /// On a machine where Hyper-V or WSL2 already took the root partition,
 /// this answer differs from the guess.
-/// Whether the Flatpak's sandbox hides `/dev/kvm`: the app asks for no
-/// device beyond the GPU and gamepads (GNOME Software rates `kvm` a
-/// "system device", user 2026-12-05), so KVM is the user's to grant
-/// (`flatpak override --device=all`), and the form says so.
+/// Whether the Flatpak's sandbox hides `/dev/kvm`: the app asks for every
+/// device (`--device=all`), but a user can take them
+/// away (Flatseal, `flatpak override --nodevice=all`), and the form then
+/// says how to allow them again.
 pub fn kvm_closed_by_sandbox() -> bool {
     cfg!(target_os = "linux") && crate::grants::device_closed("kvm")
 }

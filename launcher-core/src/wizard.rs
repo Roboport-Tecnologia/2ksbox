@@ -145,8 +145,9 @@ pub struct AccelNote {
 /// 11 takes minutes to start, and runs no better after.
 const TOO_SLOW: &str = "CPU emulation is too slow to run this OS.";
 
-/// How the Flatpak's user lets the app reach a device it does not ask
-/// for: the hypervisor and the CD/DVD drive alike (`--device=all`). A
+/// How the Flatpak's user lets the app reach the devices it asks for
+/// again, once they were taken away: the hypervisor, the CD/DVD drive and
+/// gamepads alike (`--device=all`). A
 /// macro, so a `&'static str` note can `concat!` it too.
 macro_rules! allow_devices {
     () => {
@@ -1805,9 +1806,9 @@ impl Form {
     /// answer for DOS, including a DOS box under Windows, and the
     /// picker's own note says so.
     /// Under the controller picker in the Flatpak, in the warning colour:
-    /// the sandbox keeps the host's gamepads away (the app asks for no
-    /// `input` device, which an older Flatpak cannot install; user,
-    /// 2026-12-06), so say how to allow them. Nothing for no controller.
+    /// the sandbox keeps the host's gamepads away (the user took away the
+    /// app's `--device=all`), so say how to allow them. Nothing for no
+    /// controller.
     pub fn pad_sandbox_note(&self) -> Option<&'static str> {
         (self.pad != Pad::None && crate::grants::device_closed("input"))
             .then_some(concat!("The app cannot reach this computer's gamepads. ", allow_devices!()))

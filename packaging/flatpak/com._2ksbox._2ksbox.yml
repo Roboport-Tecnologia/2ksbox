@@ -9,10 +9,9 @@ sdk-extensions:
   - org.freedesktop.Sdk.Extension.llvm22
 
 finish-args:
-  # gpu support
-  - --device=dri
-  # note: ideally we would use --device=all to get kvm and access to the host's
-  # cd drive and gamepad, but I want it to not have the scary message in the flathub
+  # the gpu, kvm, the host's cd/dvd drive and gamepads (--device=dri beside
+  # it is redundant to the linter)
+  - --device=all
   - --socket=wayland
   - --socket=fallback-x11
   - --share=ipc
@@ -117,9 +116,7 @@ modules:
       - install -Dm755 build/d3dpt/libd3dpt_exec_remote.so -t /app/lib/2ksbox
       - mkdir -p /app/lib/2ksbox/wine
       - install -Dm644 packaging/linux/com._2ksbox._2ksbox.desktop -t /app/share/applications
-      # add an extra paragraph to the flathub description about optional device
-      # access to support all features
-      - mkdir -p /app/share/metainfo && python3 scripts/flatpak-metainfo.py packaging/linux/com._2ksbox._2ksbox.metainfo.xml /app/share/metainfo/com._2ksbox._2ksbox.metainfo.xml
+      - install -Dm644 packaging/linux/com._2ksbox._2ksbox.metainfo.xml -t /app/share/metainfo
       - install -Dm644 packaging/icon/2ksbox-64.png /app/share/icons/hicolor/64x64/apps/com._2ksbox._2ksbox.png
       - install -Dm644 packaging/icon/2ksbox-128.png /app/share/icons/hicolor/128x128/apps/com._2ksbox._2ksbox.png
       - install -Dm644 packaging/icon/2ksbox-256.png /app/share/icons/hicolor/256x256/apps/com._2ksbox._2ksbox.png
