@@ -24,6 +24,11 @@ Test programs, meaningful only with this driver installed:
                  Lock/Blt/Flip, fps, and at 8 bpp a palette on the
                  primary rotated every frame. DDTEST [w h bpp] [frames]
                  [-windowed]; log in ddtest.log
+  OVLTEST.EXE    the video overlay (what FMV players such as The
+                 Godfather's use): overlay caps, a YUY2 overlay of
+                 four colour bars shown 1:1, stretched 2x, then a flip
+                 chain. OVLTEST [seconds] [-uyvy] [-key]; "overlay ok"
+                 in C:\2KSBOX\OVLTEST.LOG
   D3D7TEST.EXE   Direct3D 7 through the HAL: device enumeration, Z
                  buffer, texture, the reference scene, fps. Writes
                  d3d7test.log and d3d7test.bmp.

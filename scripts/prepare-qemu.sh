@@ -57,8 +57,8 @@ rsync -rc --delete "$ROOT/embed/" "$QEMU/embed/"
 
 echo "==> overlaying d3dpt/ (paravirtual Direct3D device: hw/d3dpt)"
 mkdir -p "$QEMU/hw/d3dpt"
-rsync -rc --delete --exclude d3dpt_proto.h --exclude d3dpt_fb.h --exclude d3dpt_exec.h "$ROOT/d3dpt/hw/" "$QEMU/hw/d3dpt/"
-rsync -c "$ROOT/d3dpt/d3dpt_proto.h" "$ROOT/d3dpt/d3dpt_fb.h" "$ROOT/d3dpt/exec/d3dpt_exec.h" "$QEMU/hw/d3dpt/"
+rsync -rc --delete --exclude d3dpt_proto.h --exclude d3dpt_fb.h --exclude d3dpt_ovl.h --exclude d3dpt_exec.h "$ROOT/d3dpt/hw/" "$QEMU/hw/d3dpt/"
+rsync -c "$ROOT/d3dpt/d3dpt_proto.h" "$ROOT/d3dpt/d3dpt_fb.h" "$ROOT/d3dpt/d3dpt_ovl.h" "$ROOT/d3dpt/exec/d3dpt_exec.h" "$QEMU/hw/d3dpt/"
 
 echo "==> overlaying voodoo/ (the 3dfx Voodoo 2: hw/voodoo, doc 21)"
 # 86Box's rasterizer (voodoo/86box, verbatim), the shim of 86Box's headers
