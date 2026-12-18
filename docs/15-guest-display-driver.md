@@ -761,7 +761,10 @@ destination's `ddckCKDestOverlay`, `KEYDESTOVERRIDE` from the call's
 is an OVL_ADDR write with no wait for the primary's blank, and
 `DestroySurface` (registered with or without Direct3D) hides it. An
 overlay is never registered with the executor (`CreateSurfaceEx` passes
-it over). `DRIVER\OVLTEST.EXE` and `xp-driver-test.sh <image> overlay`
+it over). A player may call `UpdateOverlay` with `DDOVER_SHOW` every
+frame, swapping between surfaces (The Godfather's VP6 player does), so
+reprogramming a shown overlay never turns it off in between: `OVL_ADDR`
+is written last, then `OVL_ENABLE`. `DRIVER\OVLTEST.EXE` and `xp-driver-test.sh <image> overlay`
 check it (`docs/testing.md`).
 
 ## The Direct3D DDI (M7c)

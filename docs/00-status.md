@@ -140,10 +140,13 @@ Unfinished or unexplained things across tracks. A track's own open items
 live in its track doc; fixed things leave this list.
 
 - **The Godfather's FMVs on the video overlay** (2026-12-18). The game
-  stopped with an error at its videos on an adapter with no overlay; XP's
+  closed before its first video on an adapter with no overlay; XP's
   driver now offers one (doc 15 "The video overlay"), checked by OVLTEST
-  (`xp-driver-test.sh overlay`), not yet with the game itself. Not on
-  the Win98 driver.
+  (`xp-driver-test.sh overlay`). Headless on an Italian XP the game now
+  plays its intro videos (EA's VP6 player: a 640x480 YUY2 overlay
+  stretched to 1024x768, `UpdateOverlay` with `DDOVER_SHOW` every frame
+  over two surfaces) and reaches its main menu; not yet watched by hand
+  for smoothness or sound. Not on the Win98 driver.
 
 - **Vice City slow on a Windows host on 1.3.0** (the user, 2026-12-16).
   On the Mac the 1.3.0 slowdown was KosmicKrisp (Mesa patch 02), which a

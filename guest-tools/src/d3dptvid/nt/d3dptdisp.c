@@ -1020,8 +1020,10 @@ static void ovl_program(PPDEV p, PDD_SURFACE_LOCAL s, ULONG fmt, ULONG ckey, BOO
     volatile ULONG *r = p->core.regs;
     ULONG left = (ULONG)p->ovl_src.left & ~1u;
 
-    r[D3DPT_FB_REG_OVL_ENABLE / 4] = 0;     /* one picture: the new one whole */
-    r[D3DPT_FB_REG_OVL_ADDR / 4] = ovl_addr(s, &p->ovl_src);
+    /* A player that calls UpdateOverlay with DDOVER_SHOW every frame (The
+     * Godfather does, alternating two surfaces) must not see the overlay
+     * switched off and on each time: a refresh in between would show the
+     * picture under it for a frame. The address goes last. */
     r[D3DPT_FB_REG_OVL_PITCH / 4] = (ULONG)s->lpGbl->lPitch;
     r[D3DPT_FB_REG_OVL_SRC_W / 4] = (ULONG)p->ovl_src.right - left;
     r[D3DPT_FB_REG_OVL_SRC_H / 4] = (ULONG)(p->ovl_src.bottom - p->ovl_src.top);
@@ -1032,6 +1034,7 @@ static void ovl_program(PPDEV p, PDD_SURFACE_LOCAL s, ULONG fmt, ULONG ckey, BOO
     r[D3DPT_FB_REG_OVL_FORMAT / 4] = fmt;
     r[D3DPT_FB_REG_OVL_CKEY / 4] = ckey;
     r[D3DPT_FB_REG_OVL_FLAGS / 4] = keyed ? D3DPT_FB_OVLF_DEST_CKEY : 0;
+    r[D3DPT_FB_REG_OVL_ADDR / 4] = ovl_addr(s, &p->ovl_src);
     r[D3DPT_FB_REG_OVL_ENABLE / 4] = 1;
     p->ovl_surf = s;
 }
@@ -1152,7 +1155,8 @@ static DWORD APIENTRY DdCanCreateSurface(PDD_CANCREATESURFACEDATA d)
         if (p->refusals < 8) {
             const DDPIXELFORMAT *f = &d->lpDDSurfaceDesc->ddpfPixelFormat;
             p->refusals++;
-            dbg_hex(&p->core, "d3dptdisp: refused pixel format, flags ", f->dwFlags);
+            dbg_hex(&p->core, "d3dptdisp: refused pixel format, caps ", d->lpDDSurfaceDesc->ddsCaps.dwCaps);
+            dbg_hex(&p->core, " flags ", f->dwFlags);
             dbg_hex(&p->core, " fourcc ", f->dwFourCC);
             dbg_hex(&p->core, " bits ", f->dwRGBBitCount);
             dbg_hex(&p->core, " r ", f->dwRBitMask);
@@ -2264,6 +2268,11 @@ static DWORD APIENTRY DdBlt(PDD_BLTDATA d)
         p->blt_lines++;
         dbg_hex(&p->core, "d3dptdisp: blt flags ", d->dwFlags);
         dbg_hex(&p->core, " rop ", d->bltFX.dwROP);
+        if (d->lpDDSrcSurface && d->lpDDSrcSurface->lpGbl &&
+            (d->lpDDSrcSurface->dwFlags & DDRAWISURF_HASPIXELFORMAT)) {
+            dbg_hex(&p->core, " src fourcc ", d->lpDDSrcSurface->lpGbl->ddpfSurface.dwFourCC);
+            dbg_hex(&p->core, " caps ", d->lpDDSrcSurface->ddsCaps.dwCaps);
+        }
         dbg_hex(&p->core, " src ", (ULONG)(d->rSrc.right - d->rSrc.left));
         dbg_hex(&p->core, "x", (ULONG)(d->rSrc.bottom - d->rSrc.top));
         dbg_hex(&p->core, " dst ", (ULONG)(d->rDest.right - d->rDest.left));
