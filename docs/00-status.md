@@ -51,8 +51,10 @@ things stand" row and its lines under "Next steps"; everything else goes
 in its track doc. A merged track's branch and worktree are deleted.
 Open branches: `track/m6-flathub-submit` (M6's Flathub submission,
 worktree `.claude/worktrees/parallel`) and `track/m25-dwm-shared-leak`
-(the WDDM driver's `D3D11Life` / `TraceLife` lines, for DWM keeping the
-shared surfaces it opened; to build and run on the PC, M25's track doc). Merged branches still on the remote:
+(the WDDM driver's `D3D11Life` / `TraceLife` lines and the executor's
+`D3DPT_D11_LIVE`, for DWM keeping the shared surfaces it opened;
+`tools/win11-dwm-leak-test.py` runs it all, the driver's build on the PC
+first: M25's track doc, "DWM keeps the surfaces it opened"). Merged branches still on the remote:
 `track/m10-win98-driver`, `parallel-wt1`, `track/m25-fl11` (feature
 level 11_0, on `main` since 2026-11-27) and `track/review-fixes`
 (squashed as `3e281956`). Parked: `track/m9-hwmmu` (the hardware-MMU

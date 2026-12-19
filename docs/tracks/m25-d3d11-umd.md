@@ -253,6 +253,7 @@ set installed from the guest-tools disc's `WDDMARM\` with
 | the same key's `GdiAcceleration`, `GdiCpuVisible`, `Cached` | GDI acceleration on (default off), its bitmaps not CPU-visible (default visible), staging allocations uncached (default cached) |
 | the same key's `StartStage`, `StartRegs`, `BarDiag`, `InitStatus` | written by every start: where it stopped, the command register and MAGIC / VERSION as read, the BARs and memory resources |
 | `player-mitsuami_d3d11.log` / `_dxgi.log` in the player's working directory | what DXVK refused, by name |
+| `D3DPT_D11_LIVE=1` | every 5 s, the executor's live Direct3D 11 resources and those whose creating context is gone (orphans: an allocation the guest still holds, or a release lost), by shape and creator ("DWM keeps the surfaces it opened") |
 | `D3DPT_D11_PROF=1` | the executor's time per token every 5 s (64 + op for GDI records, 72 / 73 a readback's two halves) |
 | `D3DPT_DXVK_D3D11_LIB` pointing nowhere | a host with no Direct3D 11: `CAP_D3D11` off, the guest on 9_3 |
 | `HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\dwm.exe` (`DumpFolder` `C:\2KSBOX\dumps`, `DumpType` 1) | a minidump of each DWM crash; out zipped and base64 through `guest-run.sh` (~250 KB of text), read on the PC with the EWDK's `cdb` (`E:\Program Files\Windows Kits\10\Debuggers\x64`, `_NT_SYMBOL_PATH=srv*<cache>*https://msdl.microsoft.com/download/symbols`): `!analyze -v`, then `.frame /r` |
@@ -2260,28 +2261,57 @@ question. The suspicion: DWM waits for something our driver never gives
 for those surfaces (a fence, or a present's history token retired) before
 it closes them.
 
-The instrumented run (`track/m25-dwm-shared-leak`, the switches in the
-table above): build and install the WDDM driver, then in the guest, as
-administrator
+The run is `tools/win11-dwm-leak-test.py` (`docs/testing.md`), nothing
+by hand: on a copy of an installed Windows 11 machine on our adapter (the
+first in the launcher's library, or the one named; never written) it logs
+in, installs the guest-tools disc's WDDM driver and turns on `D3D11Life`
+and `TraceLife` from an elevated PowerShell (UAC's Yes clicked), restarts
+Windows, logs in again, opens and closes Notepad five times and the
+"Create a user for this PC" page (`ms-cxh:localonly`, WebView2 in
+`wwahost.exe`) twice, waits 30 s, restarts DWM, and powers the copy off.
+The player runs with `D3DPT_D11_LIVE=1`: the executor's orphan count at
+each phase is the measure, and the lifetime lines say where the release
+stops. It prints PASS (no orphan left after the rounds: the leak is fixed)
+or the case:
 
-```
-reg add HKLM\SOFTWARE\2ksbox /v D3D11Life /t REG_MULTI_SZ /d dwm.exe\0notepad.exe\0wwahost.exe /f
-reg add HKLM\SYSTEM\CurrentControlSet\Services\d3dptkmd /v TraceLife /t REG_DWORD /d 1 /f
-```
+- DWM's runtime keeps the resources it opened (DWM's `life destroy
+  opened` never comes): what DWM waits for before it lets go.
+- DWM destroys them, its device never closes the allocations (`life
+  close` from DWM's context missing): what the runtime expects of
+  `DestroyResource` for an opened resource.
+- DWM closes them and the kernel never destroys them: another reference
+  (the creator's `DeallocateCb`: `life destroy shared` and its result).
+- The kernel destroys them and the host keeps them: the host's side
+  (`exec_d11_vram_release`).
 
-restart, open and close Notepad a few times (and the dialog), and read the
-`life` lines in the player's log. What each answer means:
+To run it, from this branch:
 
-- DWM's `life destroy opened` never comes for a closed window's surfaces:
-  DWM's runtime keeps its resource; the cause is in what DWM waits for.
-- It comes, but no `life close` from DWM's device follows: the runtime does
-  not close the kernel handle after `DestroyResource` of an opened
-  resource; look at what it expects of the user-mode driver there.
-- Both come, but no `life destroy` for the handle: another reference holds
-  it (the creator's never `DeallocateCb`'d: its `life destroy shared`).
-- `life destroy (released)` comes and the host still has it: the host side
-  after all (`exec_d11_vram_release`).
+1. **The driver.** On the PC: `scripts\win.ps1 drivers` builds the WDDM
+   driver for this checkout's sources (x64 with the EWDK, ARM64 and the
+   ARM64X user-mode drivers with VS 2022) and publishes it as the
+   `windows-drivers` release's `wddm-<key>` asset
+   (`scripts/windows-drivers.sh`, `docs/build-windows.md` "Prebuilt
+   drivers"). The Mac fetches it by the same key: `scripts/build.sh`
+   (its guest-tools stage puts `build/wddm/arm64` in the disc's
+   `WDDMARM\`; check `guest-tools/out/` has a new `guest-tools-*.iso`).
+2. **The run.** On the Air (Windows 11 on Arm, HVF; the library's `win11`
+   machine, `~/vms/machines/win11`, account password `1234`):
+   `W11_PASSWORD=1234 tools/win11-dwm-leak-test.py`. On the PC (x64
+   Windows 11 under WHPX), the same with the PC library's Windows 11
+   machine on our adapter and its password; there it also says whether
+   the leak is Arm's. ~10 minutes; the report is the last lines, the
+   player's log `build/w11dl/player.log`, the screenshots
+   `build/w11dl/*.png`.
+3. **Then** fix what the case names, on this branch, and run it again
+   until PASS. `INSTALL=0` skips the driver's install (a copy whose
+   machine has it already).
 
-The same Notepad test on the PC's x64 Windows 11 (WHPX) says whether it
-is Arm's.
-
+Checked on the Air (2026-12-19) with `INSTALL=0` and the driver of
+before this branch, so no lifetime lines: the harness end to end (both
+elevated launches, the restart, both logins) and the orphan count. Orphans
+(resources whose creating context is gone): 3 at the baseline, +5 for each
+Notepad opened and closed (28 after five), 89 after two "Create a user"
+pages, 50 settled 30 s later (the dialog's host had kept some live), 0
+after DWM restarted: `leak: 47 resources (117 MiB) orphaned by the rounds;
+0 left after DWM restarted (DWM held them)`, then `FAIL: no lifetime line
+at all`, as it must without this branch's driver.

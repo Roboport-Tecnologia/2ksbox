@@ -63,6 +63,8 @@ __CRT_UUID_DECL(IDXGIVkInteropDevice1, 0xe2ef5fa5, 0xdc21, 0x4af7, 0x90, 0xc4, 0
 #endif
 #endif
 #include <algorithm>
+#include <map>
+#include <tuple>
 #include <chrono>
 #include <thread>
 #include <cstdint>
@@ -112,6 +114,7 @@ struct D11Res {
     std::vector<uint8_t> gdi_shadow;
     uint32_t gdi_w = 0, gdi_h = 0;
     uint64_t bytes = 0;                         /* res and stage, in D11::res_bytes (res_drop takes them out) */
+    uint32_t ctx = 0;                           /* the guest context whose RES_CREATE made it (D3DPT_D11_LIVE) */
     void release() {
         if (res) res->Release();
         if (stage) stage->Release();
@@ -178,6 +181,11 @@ struct D11 {
      * are parts of one (not in the total): 72 a readback's wait for its
      * staging copy (the GPU), 73 its copy into VRAM */
     bool prof = false;
+    /* D3DPT_D11_LIVE set: every 5 s the live resources, and those whose
+     * creating context is gone, by shape and creator (track M25, "DWM keeps
+     * the surfaces it opened") */
+    bool live = false;
+    std::chrono::steady_clock::time_point live_t0;
     /* each record's commands go to the GPU when the record ends, so the
      * frame renders while the guest builds the rest of it rather than
      * from the present's readback on (D3DPT_D11_FLUSH=0 leaves it to
@@ -550,6 +558,8 @@ bool d11_open(Exec &x, D11 &d)
     d.ctx->SwapDeviceContextState(d.idle, nullptr);
     x.log("d11: Direct3D 11 device (%s), feature level 0x%x", where.c_str(), (unsigned)got);
     d.prof = env("D3DPT_D11_PROF") != nullptr;
+    d.live = env("D3DPT_D11_LIVE") != nullptr;
+    d.live_t0 = std::chrono::steady_clock::now();
     if (const char *e = env("D3DPT_D11_FLUSH")) d.flush_each = atoi(e) != 0;
     d.prof_t0 = std::chrono::steady_clock::now();
     return true;
@@ -1457,6 +1467,7 @@ void run_tok(Run &r, const d3dpt_d11_tok *t)
         D11Res &nr = d.res[a->res];
         res_drop(d, nr);
         nr = x;
+        nr.ctx = d.cur;
         /* a surface another API drew first (a Direct3D 9 one a process
          * opened here): its pixels come from VRAM */
         if (a->opened && exec_ddi_vram_sync(r.x, a->res)) res_dirty(r.x, d, a->res, nr, ~0u);
@@ -1951,6 +1962,43 @@ void prof_tok(Exec &x, D11 &d, uint32_t op, std::chrono::steady_clock::time_poin
     memset(d.prof_n, 0, sizeof d.prof_n);
     memset(d.prof_bytes, 0, sizeof d.prof_bytes);
     d.prof_t0 = now;
+}
+
+/* D3DPT_D11_LIVE's lines: the resources the host keeps, and those whose
+ * creating context the guest destroyed (its process ended) by shape and
+ * creator, the biggest first. A resource is released only by its
+ * allocation's VRAM_RELEASE, never with a context: an orphan is an
+ * allocation the guest still holds (DWM's opened surfaces, track M25) or a
+ * release lost. */
+void live_tick(Exec &x, D11 &d)
+{
+    auto now = std::chrono::steady_clock::now();
+    if (std::chrono::duration_cast<std::chrono::milliseconds>(now - d.live_t0).count() < 5000) return;
+    d.live_t0 = now;
+    size_t orphans = 0;
+    uint64_t orphan_bytes = 0;
+    std::map<std::tuple<uint32_t, uint32_t, uint32_t, uint32_t, uint32_t>, std::pair<uint32_t, uint64_t>> shapes;
+    for (auto &kv : d.res) {
+        const D11Res &r = kv.second;
+        if (!r.ctx || d.ctxs.count(r.ctx)) continue;
+        orphans++;
+        orphan_bytes += r.bytes;
+        auto &e = shapes[std::make_tuple(r.d.width, r.d.height, r.d.format, r.d.misc, r.ctx)];
+        e.first++;
+        e.second += r.bytes;
+    }
+    x.log("d11: live: %zu resources, %llu MiB, %zu contexts; orphaned (their context gone): %zu, %llu MiB", d.res.size(),
+          (unsigned long long)(d.res_bytes >> 20), d.ctxs.size(), orphans, (unsigned long long)(orphan_bytes >> 20));
+    std::vector<std::pair<uint64_t, std::string>> v;
+    for (auto &kv : shapes) {
+        char line[160];
+        snprintf(line, sizeof line, "%u x %ux%u fmt %u misc 0x%x, made by context 0x%08x, %llu MiB", kv.second.first,
+                 std::get<0>(kv.first), std::get<1>(kv.first), std::get<2>(kv.first), std::get<3>(kv.first), std::get<4>(kv.first),
+                 (unsigned long long)(kv.second.second >> 20));
+        v.push_back({ kv.second.second, line });
+    }
+    std::sort(v.rbegin(), v.rend());
+    for (size_t i = 0; i < v.size() && i < 4; i++) x.log("d11: live orphan: %s", v[i].second.c_str());
 }
 
 /* ------------------------------------------------------------------ GDI */
@@ -2563,6 +2611,7 @@ bool exec_d11_op(Batch &b, const d3dpt_cmd *c)
             x.log("d11: context 0x%08x token %u: 0x%08x (said once per kind)", a->ctx, t->op, (unsigned)r.hr);
         p += t->size;
     }
+    if (d->live) live_tick(x, *d);
     if (d->flush_each) {
         auto t0 = d->prof ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
         d->ctx->Flush();
