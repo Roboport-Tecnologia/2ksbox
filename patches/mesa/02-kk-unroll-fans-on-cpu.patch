@@ -1,0 +1,79 @@
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_draw.c b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+index 8f627aa..bb03af5 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_draw.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+@@ -2054,6 +2054,64 @@ build_draw_data(struct kk_cmd_buffer *cmd, struct kk_draw_command *data,
+    return draw;
+ }
+ 
++/* A direct, non-indexed triangle fan needs unrolling only because Metal has
++ * no fans, and its triangle list's indices depend on nothing the GPU holds:
++ * write them here, into the upload pool, and draw an indexed list. The GPU
++ * unroll is a compute dispatch, which ends the render pass mid rendering and
++ * starts it again; a frame of many small fans (Direct3D 9 games through
++ * DXVK) spent most of its time storing and reloading attachments. The order
++ * is poly_vertex_id_for_tri_class's, so flat shading matches the GPU path. */
++static bool
++kk_unroll_fan_on_cpu(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
++{
++   if (data->prim != MESA_PRIM_TRIANGLE_FAN || data->indexed ||
++       data->indirect || data->draw_count != 1 ||
++       cmd->state.shaders[MESA_SHADER_TESS_EVAL])
++      return false;
++
++   /* draws[] and indexed_draws[] share storage: copy before rewriting */
++   const VkDrawIndirectCommand draw = data->draws[0];
++   if (draw.vertexCount < 3 || draw.vertexCount - 2 > (UINT32_MAX / 12u))
++      return false;
++
++   const uint32_t tris = draw.vertexCount - 2;
++   const uint32_t count = tris * 3u;
++   struct kk_ptr indices =
++      kk_pool_alloc(cmd, count * sizeof(uint32_t), sizeof(uint32_t));
++   if (unlikely(!indices.cpu))
++      return false;
++
++   uint32_t *out = indices.cpu;
++   for (uint32_t t = 0; t < tris; t++) {
++      if (data->flatshade_first) {
++         *out++ = t + 1;
++         *out++ = t + 2;
++         *out++ = 0;
++      } else {
++         *out++ = 0;
++         *out++ = t + 1;
++         *out++ = t + 2;
++      }
++   }
++
++   data->prim = MESA_PRIM_TRIANGLES;
++   data->index_buffer.addr = indices.gpu;
++   data->index_buffer.range = count * sizeof(uint32_t);
++   data->index_buffer_el_size_B = 4u;
++   data->restart_index = UINT32_MAX;
++   data->indexed = true;
++   data->restart = false;
++   data->flatshade_first = true;
++   data->indexed_draws[0] = (VkDrawIndexedIndirectCommand){
++      .indexCount = count,
++      .instanceCount = draw.instanceCount,
++      .firstIndex = 0,
++      .vertexOffset = (int32_t)draw.firstVertex,
++      .firstInstance = draw.firstInstance,
++   };
++   return true;
++}
++
+ static void
+ kk_draw(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
+ {
+@@ -2073,7 +2131,8 @@ kk_draw(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
+    bool tess = cmd->state.shaders[MESA_SHADER_TESS_EVAL];
+ 
+    /* Unroll geometry. Skip draw if we fail. */
+-   if (requires_unroll(cmd, data) && !kk_unroll_geometry(cmd, data))
++   if (!kk_unroll_fan_on_cpu(cmd, data) && requires_unroll(cmd, data) &&
++       !kk_unroll_geometry(cmd, data))
+       return;
+ 
+    for (uint32_t i = 0; i < data->draw_count; i++) {

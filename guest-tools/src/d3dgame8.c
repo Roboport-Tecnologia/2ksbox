@@ -288,10 +288,13 @@ int main(int argc, char **argv)
     X.pp.BackBufferHeight = G.o.h;
     X.pp.BackBufferFormat = G.o.fullscreen ? (G.o.bpp16 ? D3DFMT_R5G6B5 : D3DFMT_X8R8G8B8) : mode.Format;
     X.pp.BackBufferCount = 1;
-    /* D3D8 has no windowed presentation interval: COPY_VSYNC is the way to
-     * pace a windowed swap chain at the refresh rate, like d3dgame9's
-     * D3DPRESENT_INTERVAL_ONE. -novsync gives DISCARD / immediate on both. */
-    X.pp.SwapEffect = (!G.o.fullscreen && !G.o.novsync) ? D3DSWAPEFFECT_COPY_VSYNC : D3DSWAPEFFECT_DISCARD;
+    /* D3D8 has no windowed presentation interval. COPY_VSYNC would pace a
+     * windowed swap chain at the refresh rate, but Windows 98's DirectX does
+     * it with a Sleep under the Win16 lock, and when the VMM stops
+     * dispatching its time-outs (docs/00-status.md) that Sleep never returns
+     * and the whole desktop freezes. So windowed is DISCARD, paced only by
+     * the device; -copyvsync brings COPY_VSYNC back to reproduce it. */
+    X.pp.SwapEffect = (!G.o.fullscreen && G.o.copyvsync && !G.o.novsync) ? D3DSWAPEFFECT_COPY_VSYNC : D3DSWAPEFFECT_DISCARD;
     X.pp.hDeviceWindow = hwnd;
     X.pp.Windowed = !G.o.fullscreen;
     X.pp.EnableAutoDepthStencil = TRUE;
