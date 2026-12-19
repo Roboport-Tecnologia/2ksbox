@@ -2,7 +2,7 @@
 """Tiny QMP client: qmpc.py <socket> <cmd> [args...]
   screendump <out.png>         -> PPM via QMP, converted to PNG (pure python)
   keys <k1> <k2> ...           -> send-key one at a time (QKeyCode names; 'a+b' = chord)
-  type <text>                  -> types ASCII text (letters, digits, \\ : . / space _ - & ( ) , ; = ' \" * % + ! > < | ~ ` ^ @ # $ [ ] { } ?; US layout)
+  type <text>                  -> types ASCII text (letters, digits, \\ : . / space _ - & ( ) , ; = ' \" * % + ! > < | ~ ` ^ @ # $ [ ] { } ?; US layout; QMPC_LAYOUT=it for an Italian guest)
   click <x> <y> [w h]          -> absolute pointer (usb-tablet) to x,y of a w×h screen (default 640×480), left click
   relclick <x> <y>             -> PS/2 mouse: walk the pointer to x,y in paced 3-pixel steps, reading it
                                   back from d3dpt-vga's cursor registers (blind from a corner on cirrus), left click
@@ -56,6 +56,21 @@ KEYMAP = {" ": "spc", "\\": "backslash", ":": ("shift", "semicolon"), ".": "dot"
           "~": ("shift", "grave_accent"), "`": "grave_accent", "^": ("shift", "6"), "@": ("shift", "2"),
           "#": ("shift", "3"), "$": ("shift", "4"), "[": "bracket_left", "]": "bracket_right",
           "{": ("shift", "bracket_left"), "}": ("shift", "bracket_right"), "?": ("shift", "slash")}
+# QMPC_LAYOUT=it: a guest on the Italian layout (an Italian XP). Letters and
+# digits sit where the US layout has them; these do not (AltGr is alt_r).
+KEYMAP_IT = {"\\": "grave_accent", ":": ("shift", "dot"), "_": ("shift", "slash"), "-": "slash",
+             "/": ("shift", "7"), "&": ("shift", "6"), "(": ("shift", "8"), ")": ("shift", "9"),
+             ";": ("shift", "comma"), "=": ("shift", "0"), "'": "minus", '"': ("shift", "2"),
+             "*": ("shift", "bracket_right"), "+": "bracket_right", ">": ("shift", "less"),
+             "<": "less", "|": ("shift", "grave_accent"), "^": ("shift", "equal"),
+             "@": ("alt_r", "semicolon"), "#": ("alt_r", "apostrophe"),
+             "[": ("alt_r", "bracket_left"), "]": ("alt_r", "bracket_right"),
+             "{": ("shift", "alt_r", "bracket_left"), "}": ("shift", "alt_r", "bracket_right"),
+             "?": ("shift", "minus"), "$": ("shift", "4"), "%": ("shift", "5"), "!": ("shift", "1")}
+if os.environ.get("QMPC_LAYOUT") == "it":
+    KEYMAP = dict(KEYMAP, **KEYMAP_IT)
+    for _ch in "~`":
+        KEYMAP.pop(_ch, None)      # none on the Italian layout without a dead key
 # US-International guests (the Brazilian XP images): " ' ^ ~ ` are dead keys
 # there; a following space yields the character itself, so type '~ 1' for
 # '~1' only on a US layout. Prefer 8.3 names with ~ (dead key + digit = both).

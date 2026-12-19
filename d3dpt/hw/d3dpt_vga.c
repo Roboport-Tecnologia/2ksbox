@@ -50,6 +50,7 @@
 #include "../display/vga_int.h"
 
 #include "hw/d3dpt/d3dpt_fb.h"
+#include "hw/d3dpt/d3dpt_ovl.h"
 #include "hw/d3dpt/d3dpt_proto.h"
 #include "hw/d3dpt/d3dpt_exec_load.h"
 
@@ -71,6 +72,15 @@ struct D3dptVgaState {
     uint32_t r_enable, r_w, r_h, r_bpp, r_pitch, r_offset, r_hz, r_sel;
     uint32_t r_blank;           /* BLANK (register set v13): the source is off */
     uint32_t r_scan_rgb;        /* SCAN_RGB (register set v17): 32 bpp pixels are x8b8g8r8 */
+    /* the video overlay (CAP_OVERLAY, d3dpt_ovl.h): the property, the
+     * guest's registers, whether the last refresh showed it, and how many
+     * changes the log has said */
+    bool overlay;
+    uint32_t ovl_enable, ovl_addr, ovl_pitch, ovl_src_w, ovl_src_h;
+    int32_t ovl_dst_x, ovl_dst_y;
+    uint32_t ovl_dst_w, ovl_dst_h, ovl_format, ovl_ckey, ovl_flags;
+    bool ovl_shown;
+    uint32_t ovl_lines;
     bool blank_shown;           /* the black surface is on the console */
     int64_t vbl_ns;             /* clock at the last ENABLE: the vblank counter's origin */
     uint32_t flips;
@@ -361,9 +371,11 @@ static void fb_make_src(D3dptVgaState *s, const D3dptLinearMode *m)
 /* A 32 bpp mode is shown straight from VRAM only with flip-push off, no
  * gamma ramp and the console's own channel order; everything else goes
  * through the shadow. */
+static bool fb_ovl_visible(D3dptVgaState *s);
+
 static bool fb_wants_shadow(D3dptVgaState *s, uint32_t bpp)
 {
-    return bpp != 32 || s->gamma_active || s->flip_push || s->r_scan_rgb;
+    return bpp != 32 || s->gamma_active || s->flip_push || s->r_scan_rgb || fb_ovl_visible(s);
 }
 
 static void fb_switch(D3dptVgaState *s, const D3dptLinearMode *m)
@@ -388,11 +400,129 @@ static void fb_switch(D3dptVgaState *s, const D3dptLinearMode *m)
     s->resurface = false;
 }
 
+/* ------------------------------------------------------- the video overlay
+ *
+ * CAP_OVERLAY (d3dpt_ovl.h): a YUY2 / UYVY picture in VRAM drawn over the
+ * primary in the shadow, converted and scaled per refresh, as a card's
+ * overlay is mixed at scan-out; VRAM keeps the primary as the guest drew
+ * it. While it shows, the console stands on the shadow (fb_wants_shadow),
+ * flips are neither pushed nor shown from the scanout ring (both would
+ * bypass this) and every refresh converts the whole frame, since the
+ * picture changes in VRAM the primary's dirty log does not cover. */
+
+/* the registers describe a picture that is inside VRAM and a size the
+ * device draws: anything else is not shown (and said once) */
+static bool fb_ovl_visible(D3dptVgaState *s)
+{
+    uint64_t row, end;
+
+    if (!s->overlay || !s->ovl_enable) {
+        return false;
+    }
+    if (s->ovl_format != D3DPT_FB_OVL_YUY2 && s->ovl_format != D3DPT_FB_OVL_UYVY) {
+        return false;
+    }
+    if (!s->ovl_src_w || !s->ovl_src_h || s->ovl_src_w > D3DPT_FB_OVL_MAX_SRC ||
+        s->ovl_src_h > D3DPT_FB_OVL_MAX_SRC || !s->ovl_dst_w || !s->ovl_dst_h ||
+        s->ovl_dst_w > D3DPT_FB_OVL_MAX_DST || s->ovl_dst_h > D3DPT_FB_OVL_MAX_DST) {
+        return false;
+    }
+    row = ((uint64_t)s->ovl_src_w + 1) / 2 * 4;      /* whole Y U Y V macropixels */
+    if (s->ovl_pitch < row) {
+        return false;
+    }
+    end = (uint64_t)s->ovl_addr + (uint64_t)s->ovl_pitch * (s->ovl_src_h - 1) + row;
+    return end <= s->vga.vram_size;
+}
+
+static inline uint32_t fb_ovl_rgb(int y, int u, int v)
+{
+    /* BT.601, limited range, as the era's overlays and DirectShow's YUY2 */
+    int c = 298 * (y - 16), d = u - 128, e = v - 128;
+    int r = (c + 409 * e + 128) >> 8;
+    int g = (c - 100 * d - 208 * e + 128) >> 8;
+    int b = (c + 516 * d + 128) >> 8;
+
+    r = r < 0 ? 0 : r > 255 ? 255 : r;
+    g = g < 0 ? 0 : g > 255 ? 255 : g;
+    b = b < 0 ? 0 : b > 255 ? 255 : b;
+    return 0xff000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+/* the overlay over the shadow's rows y0..y1 (the primary already
+ * converted there), nearest-neighbour scaled, through the destination
+ * colour key when it has one: the primary's own pixel, read in VRAM */
+static void fb_ovl_compose(D3dptVgaState *s, int y0, int y1)
+{
+    const D3dptLinearMode *m = &s->lin;
+    uint8_t *vram = memory_region_get_ram_ptr(&s->vga.vram);
+    uint32_t *d = pixman_image_get_data(s->shadow);
+    int stride = pixman_image_get_stride(s->shadow) / 4;
+    int64_t dx0 = s->ovl_dst_x, dy0 = s->ovl_dst_y;
+    int64_t cx0 = MAX(dx0, 0), cx1 = MIN(dx0 + (int64_t)s->ovl_dst_w, (int64_t)m->w);
+    int64_t cy0 = MAX(MAX(dy0, 0), (int64_t)y0);
+    int64_t cy1 = MIN(MIN(dy0 + (int64_t)s->ovl_dst_h, (int64_t)m->h), (int64_t)y1);
+    uint64_t xstep = ((uint64_t)s->ovl_src_w << 16) / s->ovl_dst_w;
+    bool keyed = (s->ovl_flags & D3DPT_FB_OVLF_DEST_CKEY) != 0;
+    bool uyvy = s->ovl_format == D3DPT_FB_OVL_UYVY;
+    uint32_t bytepp = m->bpp / 8, key = s->ovl_ckey;
+    int64_t x, y;
+
+    if (cx0 >= cx1 || cy0 >= cy1) {
+        return;
+    }
+    if (m->bpp == 32) {
+        key &= 0xffffffu;
+    } else if (m->bpp == 16) {
+        key &= 0xffffu;
+    } else {
+        key &= 0xffu;
+    }
+    for (y = cy0; y < cy1; y++) {
+        uint64_t sy = (uint64_t)(y - dy0) * s->ovl_src_h / s->ovl_dst_h;
+        const uint8_t *src = vram + s->ovl_addr + sy * s->ovl_pitch;
+        const uint8_t *prim = vram + m->offset + (uint64_t)y * m->pitch;
+        uint32_t *row = d + (size_t)y * stride;
+
+        for (x = cx0; x < cx1; x++) {
+            uint32_t sx = (uint32_t)(((uint64_t)(x - dx0) * xstep) >> 16);
+            const uint8_t *mp;
+            int yy, u, v;
+
+            if (keyed) {
+                const uint8_t *pp = prim + (uint64_t)x * bytepp;
+                uint32_t pv = bytepp == 4 ? (ldl_le_p(pp) & 0xffffffu) :
+                              bytepp == 2 ? lduw_le_p(pp) : *pp;
+                if (pv != key) {
+                    continue;
+                }
+            }
+            if (sx >= s->ovl_src_w) {
+                sx = s->ovl_src_w - 1;
+            }
+            mp = src + (sx & ~1u) * 2;
+            if (uyvy) {
+                u = mp[0];
+                yy = mp[1 + (sx & 1) * 2];
+                v = mp[2];
+            } else {
+                yy = mp[(sx & 1) * 2];
+                u = mp[1];
+                v = mp[3];
+            }
+            row[x] = fb_ovl_rgb(yy, u, v);
+        }
+    }
+}
+
 static void fb_update_span(D3dptVgaState *s, int y0, int y1)
 {
     if (s->shadow) {
         pixman_image_composite(PIXMAN_OP_SRC, s->src, NULL, s->shadow,
                                0, y0, 0, 0, 0, y0, s->lin.w, y1 - y0);
+        if (fb_ovl_visible(s)) {
+            fb_ovl_compose(s, y0, y1);
+        }
         if (s->gamma_active) {
             /* the ramp, per channel, over the converted span */
             uint32_t *d = pixman_image_get_data(s->shadow);
@@ -740,7 +870,7 @@ static bool fb_ring_ready(D3dptVgaState *s, const D3dptLinearMode *m)
     int n, took;
 
     if (!s->zero_copy || !s->exec || !s->lib->ring || !s->lib->ring_slot ||
-        !ops || m->bpp != 32 || s->gamma_active || s->full_frames) {
+        !ops || m->bpp != 32 || s->gamma_active || s->full_frames || fb_ovl_visible(s)) {
         fb_ring_drop(s);
         return false;
     }
@@ -948,6 +1078,25 @@ static bool d3dpt_vga_gfx_update(void *opaque)
         }
         s->full_update = true;
     }
+    if (fb_ovl_visible(s) != s->ovl_shown) {
+        /* the overlay comes or goes: a 32 bpp mode moves between VRAM
+         * itself and the shadow it is drawn into, and the frame is redrawn
+         * (with it, or without it where it was) */
+        s->ovl_shown = !s->ovl_shown;
+        if (s->lin_on && m.bpp == 32 && (s->shadow != NULL) != fb_wants_shadow(s, 32)) {
+            s->lin_on = false;
+        }
+        s->full_update = true;
+        if (s->ovl_lines < 64) {
+            s->ovl_lines++;
+            info_report("d3dpt-vga: overlay %s (%s %ux%u at %u pitch %u -> %d,%d %ux%u%s)",
+                        s->ovl_shown ? "shown" : "hidden",
+                        s->ovl_format == D3DPT_FB_OVL_UYVY ? "UYVY" : "YUY2",
+                        s->ovl_src_w, s->ovl_src_h, s->ovl_addr, s->ovl_pitch,
+                        s->ovl_dst_x, s->ovl_dst_y, s->ovl_dst_w, s->ovl_dst_h,
+                        (s->ovl_flags & D3DPT_FB_OVLF_DEST_CKEY) ? ", dest colour key" : "");
+        }
+    }
     if (s->lin_on && !s->resurface && s->shadow && m.offset != s->lin.offset &&
         m.w == s->lin.w && m.h == s->lin.h && m.bpp == s->lin.bpp && m.pitch == s->lin.pitch &&
         m.rgb == s->lin.rgb) {
@@ -974,7 +1123,9 @@ static bool d3dpt_vga_gfx_update(void *opaque)
         fb_apply_palette(s);
         s->full_update = true;
     }
-    if (s->full_frames) {
+    if (s->full_frames || s->ovl_shown) {
+        /* the overlay's picture changes in VRAM the primary's dirty log
+         * does not cover: the whole frame, every refresh, while it shows */
         s->full_update = true;
     }
     if (s->shadow_stale) {
@@ -1893,7 +2044,7 @@ static void fb_flip_push(D3dptVgaState *s)
 {
     D3dptLinearMode m;
 
-    if (!s->flip_push || !s->lin_on || !s->shadow || s->resurface ||
+    if (!s->flip_push || !s->lin_on || !s->shadow || s->resurface || fb_ovl_visible(s) ||
         !fb_get_mode(s, &m) || m.w != s->lin.w || m.h != s->lin.h ||
         m.bpp != s->lin.bpp || m.pitch != s->lin.pitch || m.rgb != s->lin.rgb) {
         s->push_tries = 0;
@@ -1969,7 +2120,8 @@ static uint64_t d3dpt_vga_regs_read(void *opaque, hwaddr addr, unsigned size)
                (s->cmd_offset && s->fb_version >= 14u ? D3DPT_FB_CAP_DMA1 : 0) |
                (s->cmd_offset && s->async && s->irq && s->fb_version >= 15u ? D3DPT_FB_CAP_ASYNC : 0) |
                (s->d3d11 && s->fb_version >= 16u ? (s->msaa << D3DPT_FB_CAP_MSAA_SHIFT) & D3DPT_FB_CAP_MSAA_MASK : 0) |
-               (s->fb_version >= 17u ? D3DPT_FB_CAP_SCAN_RGB : 0);
+               (s->fb_version >= 17u ? D3DPT_FB_CAP_SCAN_RGB : 0) |
+               (s->overlay ? D3DPT_FB_CAP_OVERLAY : 0);
     case D3DPT_FB_REG_IRQ_ENABLE:
         return s->irq_enable;
     case D3DPT_FB_REG_IRQ_STATUS:
@@ -2046,6 +2198,30 @@ static uint64_t d3dpt_vga_regs_read(void *opaque, hwaddr addr, unsigned size)
         return s->r_blank;
     case D3DPT_FB_REG_SCAN_RGB:
         return s->r_scan_rgb;
+    case D3DPT_FB_REG_OVL_ENABLE:
+        return s->ovl_enable;
+    case D3DPT_FB_REG_OVL_ADDR:
+        return s->ovl_addr;
+    case D3DPT_FB_REG_OVL_PITCH:
+        return s->ovl_pitch;
+    case D3DPT_FB_REG_OVL_SRC_W:
+        return s->ovl_src_w;
+    case D3DPT_FB_REG_OVL_SRC_H:
+        return s->ovl_src_h;
+    case D3DPT_FB_REG_OVL_DST_X:
+        return (uint32_t)s->ovl_dst_x;
+    case D3DPT_FB_REG_OVL_DST_Y:
+        return (uint32_t)s->ovl_dst_y;
+    case D3DPT_FB_REG_OVL_DST_W:
+        return s->ovl_dst_w;
+    case D3DPT_FB_REG_OVL_DST_H:
+        return s->ovl_dst_h;
+    case D3DPT_FB_REG_OVL_FORMAT:
+        return s->ovl_format;
+    case D3DPT_FB_REG_OVL_CKEY:
+        return s->ovl_ckey;
+    case D3DPT_FB_REG_OVL_FLAGS:
+        return s->ovl_flags;
     case D3DPT_FB_REG_GAMMA_ENABLE:
         return s->gamma_on;
     case D3DPT_FB_REG_MODE_COUNT:
@@ -2367,6 +2543,36 @@ static void d3dpt_vga_regs_write(void *opaque, hwaddr addr, uint64_t val,
             qemu_console_hw_invalidate(s->vga.con);
         }
         break;
+    case D3DPT_FB_REG_OVL_ENABLE:
+    case D3DPT_FB_REG_OVL_ADDR:
+    case D3DPT_FB_REG_OVL_PITCH:
+    case D3DPT_FB_REG_OVL_SRC_W:
+    case D3DPT_FB_REG_OVL_SRC_H:
+    case D3DPT_FB_REG_OVL_DST_X:
+    case D3DPT_FB_REG_OVL_DST_Y:
+    case D3DPT_FB_REG_OVL_DST_W:
+    case D3DPT_FB_REG_OVL_DST_H:
+    case D3DPT_FB_REG_OVL_FORMAT:
+    case D3DPT_FB_REG_OVL_CKEY:
+    case D3DPT_FB_REG_OVL_FLAGS:
+        if (!s->overlay) {
+            break;      /* no CAP_OVERLAY: the range stays unimplemented */
+        }
+        switch (addr) {
+        case D3DPT_FB_REG_OVL_ENABLE: s->ovl_enable = val != 0; break;
+        case D3DPT_FB_REG_OVL_ADDR:   s->ovl_addr = val; break;
+        case D3DPT_FB_REG_OVL_PITCH:  s->ovl_pitch = val; break;
+        case D3DPT_FB_REG_OVL_SRC_W:  s->ovl_src_w = val; break;
+        case D3DPT_FB_REG_OVL_SRC_H:  s->ovl_src_h = val; break;
+        case D3DPT_FB_REG_OVL_DST_X:  s->ovl_dst_x = (int32_t)val; break;
+        case D3DPT_FB_REG_OVL_DST_Y:  s->ovl_dst_y = (int32_t)val; break;
+        case D3DPT_FB_REG_OVL_DST_W:  s->ovl_dst_w = val; break;
+        case D3DPT_FB_REG_OVL_DST_H:  s->ovl_dst_h = val; break;
+        case D3DPT_FB_REG_OVL_FORMAT: s->ovl_format = val; break;
+        case D3DPT_FB_REG_OVL_CKEY:   s->ovl_ckey = val; break;
+        case D3DPT_FB_REG_OVL_FLAGS:  s->ovl_flags = val; break;
+        }
+        break;
     case D3DPT_FB_REG_FENCE:
         s->fence_done = val;
         if (s->irq_enable & D3DPT_FB_IRQ_DMA) {
@@ -2595,6 +2801,9 @@ static void d3dpt_vga_reset(DeviceState *dev)
     s->r_offset = s->r_hz = s->r_sel = 0;
     s->r_blank = 0;
     s->r_scan_rgb = 0;
+    s->ovl_enable = s->ovl_addr = s->ovl_pitch = s->ovl_src_w = s->ovl_src_h = 0;
+    s->ovl_dst_x = s->ovl_dst_y = 0;
+    s->ovl_dst_w = s->ovl_dst_h = s->ovl_format = s->ovl_ckey = s->ovl_flags = 0;
     s->blank_shown = false;
     s->vbl_ns = 0;
     s->cur_flip_hidden = false;
@@ -2699,6 +2908,10 @@ static const Property d3dpt_vga_properties[] = {
     /* register set v16: the host's multisample counts offered to the guest, ANDed with this (bits 0-3 2x 4x 8x 16x up to
      * 64-bit formats, 4-7 the 128-bit ones): 0 offers none, 0x33 2x and 4x only (a weaker host's, the A/B) */
     DEFINE_PROP_UINT32("msaa", D3dptVgaState, msaa_mask, 0xff),
+    /* CAP_OVERLAY (d3dpt_ovl.h): a YUY2 / UYVY video overlay the XP driver
+     * offers DirectDraw (The Godfather's FMVs, DirectShow's Overlay Mixer);
+     * off, no overlay as before, the A/B */
+    DEFINE_PROP_BOOL("overlay", D3dptVgaState, overlay, true),
 };
 
 static void d3dpt_vga_class_init(ObjectClass *klass, const void *data)

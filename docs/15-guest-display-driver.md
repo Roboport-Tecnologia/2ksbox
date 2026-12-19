@@ -179,6 +179,11 @@ Win98 (`guest-tools/version.sh`; dxdiag's "Main Driver" version is
 | 15 | ASYNC_KICK (0x130) / ASYNC_DRAIN (0x134), `CAP_ASYNC` with `irq=on`: the window's batch and a submission fence to a thread of the device's, which runs the batches in order, makes `FENCE_DONE` the fence (it only grows) and raises `IRQ_DMA` (latched while the interrupt is off); a kicked batch's appends stay in guest memory until the thread copies them (the DMA buffer is the submission's until its fence is done). ASYNC_FLIP (0x138) makes the next kick an immediate flip: `OFFSET` changes in the bottom half after its batch, before its fence. The WDDM driver kicks a submission of its records alone (registration, fix-ups, records) or an immediate flip, drains before every other one (a flip held for the blank included) and at a preemption, and QueryCurrentFence reads `FENCE_DONE`. Heaven windowed ~54 -> ~70 frames/s; full screen ~150, the game's thread the limit (M25) |
 | 16 | no new register: `CAPS` bits 16-23 (with `CAP_D3D11`) carry the host's Direct3D 11 multisample counts, 2x / 4x / 8x / 16x for formats of up to 64 bits a pixel (16-19) and for 128-bit ones (20-23), which the executor asks its own device (`D3DPT_EXEC_FEAT_MSAA`); the WDDM driver's Direct3D 11 half claims those and no others (track M25, 2026-11-27) |
 
+`CAP_OVERLAY` (CAPS bit 15, the OVL_* registers at 0x140..0x16c) came
+with no version bump: its registers are in `d3dpt/d3dpt_ovl.h`, not
+`d3dpt_fb.h`, and the driver finds the feature by the CAP bit alone ("The
+video overlay" below).
+
 The BAR has `valid.min_access_size = 4`, so every access is 32-bit,
 which matters to the 16-bit 9x driver (doc 19).
 
@@ -216,6 +221,7 @@ is checked.
 | `zero-copy=off` | flips are read back into VRAM and pushed from there, as before 2026-10-23; on (the default) a Windows, macOS or Linux host's player gets them through its scanout ring on the GPU (M26, above) |
 | `async=off` | with `irq=on`, no `CAP_ASYNC` (register set v15): every batch runs inside its doorbell, the A/B. On (the default, 2026-11-27, track M25) the WDDM driver kicks its render batches to the device's thread and their fences come by `IRQ_DMA`; the WDDM driver's service key `Async` = 0 turns it off from the guest |
 | `msaa=<mask>` | the host's multisample counts offered to the guest (register set v16), ANDed with this: bits 0-3 2x 4x 8x 16x up to 64-bit formats, 4-7 for 128-bit ones; `0` none, `0x33` 2x and 4x only (a weaker host's, the A/B); `0xff` the default |
+| `overlay=off` | no `CAP_OVERLAY`: the XP driver offers DirectDraw no overlay, as before (the A/B). On (the default) a YUY2 / UYVY overlay is mixed over the primary at scan-out ("The video overlay" below) |
 | `ring-slots=N` | the scanout ring's images, 2 to 8 (5): a flip finding every one held by the player, or one holding another page's newest frame, is read back; with 3, Windows 11's DWM at 2560x1676 on the Mac read half its frames back (M26) |
 
 The executor properties model hosts, not devices. The adapter only hands
@@ -710,6 +716,56 @@ DDTEST's `sysmem blt` line (Blt, BltFast, a stretched Blt, a keyed
 BltFast, each read back) passes at every depth and no call reaches
 `DdBlt`.
 
+
+### The video overlay
+
+**A video player of the era wants a hardware overlay.** XP's DirectShow
+(the Overlay Mixer) and titles with a player of their own create a
+`DDSCAPS_OVERLAY` surface with a YUY2 FOURCC, fill it with each decoded
+frame and `UpdateOverlay` it over the primary: the card converts the
+YUV and scales it at scan-out. The Godfather (EA, 2006) plays its FMVs
+this way next to Direct3D 9 and stops with an error on a card that has
+no overlay, which is what this adapter was until `CAP_OVERLAY`. Proton's
+fix for the same game (GE-Proton11-12, a layered window over the game)
+is Wine's: Wine has no overlays and draws them over the destination at
+present, so it does not apply to a real XP.
+
+**The device** (`d3dpt/d3dpt_ovl.h`, `d3dpt_vga.c` "the video
+overlay"): OVL_ADDR names the source rectangle's first pixel in VRAM,
+OVL_PITCH and OVL_SRC_W / H its rows, OVL_DST_X / Y / W / H where it goes
+on the screen, OVL_FORMAT YUY2 or UYVY, OVL_ENABLE shows it. While it is
+shown the console stands on the shadow (a 32 bpp mode moves off VRAM as
+for a gamma ramp), every refresh converts the whole frame and then draws
+the overlay over it, nearest-neighbour scaled, BT.601 limited range; the
+scanout ring and flip-push are passed over, since both would show a page
+without it. VRAM keeps the primary as the guest drew it, so a game's
+own read-back of its primary never sees the video, as on a card. With
+OVL_FLAGS' `DEST_CKEY` the overlay shows only where the primary's pixel,
+read in VRAM in its own format, equals OVL_CKEY: DirectDraw's
+destination colour key. The log says `d3dpt-vga: overlay shown (YUY2
+WxH at <offset> pitch <p> -> x,y WxH)` and `hidden` (the first 64).
+
+**The driver** (`nt/d3dptdisp.c` "the video overlay") claims
+`DDCAPS_OVERLAY | OVERLAYFOURCC | OVERLAYSTRETCH | OVERLAYCANTCLIP`, the
+stretch and shrink FX caps, one visible overlay, `DDSCAPS_OVERLAY`, and
+`YUY2` / `UYVY` at the end of its FOURCC list; `DDCKEYCAPS_DESTOVERLAY`
+only alongside the colour-key caps, which need the `Blt` callback
+("dxg's caps rules"), so a host with no executor gets the overlay
+without the destination key. `CanCreateSurface` takes the YUV formats
+for overlay surfaces only (no blit cap converts them, so an offscreen
+YUY2 surface could never be shown), `CreateSurface` sizes them for dxg's
+allocator (two bytes a pixel, rows 32-byte aligned), `UpdateOverlay`
+programs the registers (`DDOVER_SHOW` / `HIDE`, `KEYDEST` from the
+destination's `ddckCKDestOverlay`, `KEYDESTOVERRIDE` from the call's
+`DDOVERLAYFX`), `SetOverlayPosition` moves it, a flip of an overlay chain
+is an OVL_ADDR write with no wait for the primary's blank, and
+`DestroySurface` (registered with or without Direct3D) hides it. An
+overlay is never registered with the executor (`CreateSurfaceEx` passes
+it over). A player may call `UpdateOverlay` with `DDOVER_SHOW` every
+frame, swapping between surfaces (The Godfather's VP6 player does), so
+reprogramming a shown overlay never turns it off in between: `OVL_ADDR`
+is written last, then `OVL_ENABLE`. `DRIVER\OVLTEST.EXE` and `xp-driver-test.sh <image> overlay`
+check it (`docs/testing.md`).
 
 ## The Direct3D DDI (M7c)
 
