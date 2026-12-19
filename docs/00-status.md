@@ -139,6 +139,35 @@ mtools`.
 Unfinished or unexplained things across tracks. A track's own open items
 live in its track doc; fixed things leave this list.
 
+- **Windows 98's VMM sometimes stops dispatching its global time-outs**
+  (cause unknown; parked 2026-12-19). Found when the user's Win98 froze
+  with a windowed D3DGAME8 (2026-12-18: the picture stops, the pointer
+  moves, clicks do nothing). How to recognise it, and the proof (zeroing
+  the pending count brings the guest back): gotcha under "Windows guests".
+  D3DGAME8 made it a desktop freeze because Windows 98's DirectX paces a
+  windowed `D3DSWAPEFFECT_COPY_VSYNC` present with a `Sleep` under the
+  Win16 lock (`DDRAW+0x21049`); D3DGAME8 now presents windowed with
+  `DISCARD` (`-copyvsync` brings the old swap back). Any program's
+  `Sleep` and timers still stop in the stall.
+  - **Reproduced** only with the launcher's exact command line (the CD
+    drive, the restart, an Explorer double-click, the tablet pointer
+    moving), about once in 5-15 restart cycles, and the rate moves with
+    the harness: monitor polling or a gdbstub probe made it vanish, and the
+    1.3.1 store player went 0 in 52 cycles under the last harness that
+    still stalled a local build 2 in 15.
+  - **Ruled out:** our 9x VxD, the HAL's spin lock, the CD and its shelf,
+    the VMM critical section, and sleeping under the Win16 lock by itself
+    (a test program did 24,844 lock/`Sleep(1)`/unlock rounds). Reworking
+    patch 065 so an owed PIT tick never nests inside Win98's timer handler
+    did not stop it (2 stalls in 15 cycles). A clean
+    `-global isa-pit.reinject=off` A/B was never achieved: 0 in 23 cycles
+    off, but 0 in 29 on under the same harness.
+  - **Not yet examined:** DDHELP's `DriverInit`s, `ValidateMode` and DCI at
+    a Direct3D program's start; the `usb-tablet`/MOUHID path; DirectSound's
+    VxD on the SB16; VTD reading elapsed time from the PIT (patch 034).
+  - Also: D3DGAME8 ignores Windows' shutdown (it quits only on
+    `WM_DESTROY` or Escape).
+
 - **Vice City slow on a Windows host on 1.3.0** (the user, 2026-12-16).
   On the Mac the 1.3.0 slowdown was KosmicKrisp (Mesa patch 02), which a
   Windows host does not use; there it is not yet measured or explained.
@@ -726,6 +755,17 @@ to one subsystem lives in its design doc; pointers are at the end.
 
 ### Windows guests
 
+- **A Win98 guest whose taskbar clock stops and whose `Sleep`s never
+  return** has a VMM that stopped dispatching global time-outs: the tick
+  handler schedules the dispatch once, when the first time-out expires,
+  and adds every later tick to the pending count at `[0xc001140c+0xc]`
+  (`0xc0011418`, VMM 4.10.2222) until the dispatch runs. HMP
+  `x /1wx 0xc0011418` twice: 0 or a few ms is healthy, a value growing with
+  the system time (`0xc001141c`, ms) is this. Writing 0 there from the
+  gdbstub (`gdbserver tcp:…`) brings the guest back. Cause unknown (open
+  thread, 2026-12-19). The idle loop's
+  `EIP=ff02ddcd` (`sti; hlt`) in every `info registers` sample is the
+  other sign.
 - **Win98 must be an ACPI install**, or PCI hot-adds (USB tablet, AC'97,
   NIC) are never seen and Device Manager shows "Plug and Play BIOS".
   Setup compares F000:FFF5 with 12/01/99; `prepare-qemu.sh` stamps the

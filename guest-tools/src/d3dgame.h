@@ -14,6 +14,10 @@
  * -fs         exclusive fullscreen (mode change), -w W -h H size (640x480)
  * -bpp16      16-bit back buffer (565) instead of X8R8G8B8
  * -novsync    D3DPRESENT_INTERVAL_IMMEDIATE
+ * -copyvsync  (d3d8, windowed) D3DSWAPEFFECT_COPY_VSYNC instead of DISCARD:
+ *             DirectX paces it by sleeping under the Win16 lock, which on
+ *             Windows 98 froze the desktop with the VMM time-out stall
+ *             (docs/00-status.md); kept to reproduce that
  * -cursor     keep the arrow in fullscreen (hidden there by default): the
  *             guest's hardware cursor over flipped frames (track M26)
  * -shader     (d3d9) SM1.1 vs/ps for the cubes when D3DX is available
@@ -45,7 +49,7 @@
 #define BARS 64
 
 struct opts {
-    int w, h, fullscreen, bpp16, novsync, shader, frames, cursor;
+    int w, h, fullscreen, bpp16, novsync, copyvsync, shader, frames, cursor;
     int dump_frame;
     char dump_file[MAX_PATH];
     char log_file[MAX_PATH];
@@ -135,6 +139,7 @@ static void opts_parse(struct opts *o, int argc, char **argv)
         if (!strcmp(argv[i], "-fs")) o->fullscreen = 1;
         else if (!strcmp(argv[i], "-bpp16")) o->bpp16 = 1;
         else if (!strcmp(argv[i], "-novsync")) o->novsync = 1;
+        else if (!strcmp(argv[i], "-copyvsync")) o->copyvsync = 1;
         else if (!strcmp(argv[i], "-shader")) o->shader = 1;
         else if (!strcmp(argv[i], "-cursor")) o->cursor = 1;
         else if (!strcmp(argv[i], "-w") && i + 1 < argc) o->w = atoi(argv[++i]);
