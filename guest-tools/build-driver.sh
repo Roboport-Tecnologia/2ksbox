@@ -107,6 +107,9 @@ echo "==> d3d7test.exe (Direct3D 7 HAL test)"
 echo "==> ddtest.exe (DirectDraw 7 flip-chain test)"
 "$CC" -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os -march=pentium3 -mtune=generic \
   -o "$OUT/ddtest.exe" "$SRC/ddtest.c" -lddraw -ldxguid -lgdi32 -luser32
+echo "==> ovltest.exe (the adapter's YUY2 / UYVY video overlay through DirectDraw, d3dpt_ovl.h)"
+"$CC" -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os -march=pentium3 -mtune=generic \
+  -o "$OUT/ovltest.exe" "$SRC/ovltest.c" -lddraw -ldxguid -lgdi32 -luser32
 echo "==> ditest.exe (DirectInput keyboard under load)"
 "$CC" -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os -march=pentium3 -mtune=generic \
   -o "$OUT/ditest.exe" "$SRC/ditest.c" -ldinput -lddraw -ldxguid -lgdi32 -luser32

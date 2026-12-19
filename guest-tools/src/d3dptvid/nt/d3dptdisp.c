@@ -40,6 +40,7 @@
 #include <ntddvdeo.h>
 #include <d3dnthal.h>
 #include "../core/d3dpt_core.h"
+#include "../../../../d3dpt/d3dpt_ovl.h"
 
 #define ALLOC_TAG 0x64336d64   /* 'dm3d' */
 
@@ -71,6 +72,16 @@ typedef struct _PDEV {
     /* the hardware cursor (register set v4). Its image lives in the
      * D3DPT_FB_CURSOR_BYTES above the DirectDraw heap. */
     ULONG cursor_lines;         /* the first shapes logged */
+
+    /* the video overlay (CAP_OVERLAY, d3dpt_ovl.h): the surface shown
+     * (NULL: none), the source rectangle and the destination it was
+     * given, so a flip of its chain and SetOverlayPosition can program the
+     * same picture from another buffer or at another place */
+    PDD_SURFACE_LOCAL ovl_surf;
+    RECTL ovl_src;
+    LONG ovl_dx, ovl_dy;
+    ULONG ovl_dw, ovl_dh;
+    ULONG ovl_lines;            /* the first overlay calls logged */
 } PDEV, *PPDEV;
 
 /* The PDEV whose Direct3D is on (the primary display). The core keeps the
@@ -944,6 +955,175 @@ static DWORD APIENTRY DdWaitForVerticalBlank(PDD_WAITFORVERTICALBLANKDATA d)
     return DDHAL_DRIVER_HANDLED;
 }
 
+/* ------------------------------------------------------ the video overlay
+ *
+ * One YUY2 / UYVY overlay (d3dpt_ovl.h), the device's CAP_OVERLAY: the
+ * surface lives in the DirectDraw heap like any other, and the adapter
+ * draws it over the primary at scan-out from the OVL registers. That is
+ * what the era's video players need: XP's DirectShow (the Overlay Mixer)
+ * and titles with their own (The Godfather's FMVs) create a
+ * DDSCAPS_OVERLAY surface with a YUY2 FOURCC and UpdateOverlay it, and
+ * The Godfather stops with an error on a card with none. Only overlay
+ * surfaces get the YUV formats: no blit cap converts them, so an
+ * offscreen YUY2 surface would be one nothing could show. */
+static BOOL ovl_cap(PPDEV p)
+{
+    return p && p->core.regs && (p->core.regs[D3DPT_FB_REG_CAPS / 4] & D3DPT_FB_CAP_OVERLAY) &&
+           !(ddflags(&p->core) & DDF_NO_SURFACE_CB);
+}
+
+/* D3DPT_FB_OVL_* of a FOURCC (0: not an overlay format) */
+static ULONG ovl_format(ULONG cc)
+{
+    if (cc == FOURCC_('Y', 'U', 'Y', '2')) return D3DPT_FB_OVL_YUY2;
+    if (cc == FOURCC_('U', 'Y', 'V', 'Y')) return D3DPT_FB_OVL_UYVY;
+    return 0;
+}
+
+static ULONG ovl_surf_format(PDD_SURFACE_LOCAL s)
+{
+    if (!s || !s->lpGbl || !(s->dwFlags & DDRAWISURF_HASPIXELFORMAT) ||
+        !(s->lpGbl->ddpfSurface.dwFlags & DDPF_FOURCC)) {
+        return 0;
+    }
+    return ovl_format(s->lpGbl->ddpfSurface.dwFourCC);
+}
+
+static BOOL is_overlay(PDD_SURFACE_LOCAL s)
+{
+    return s && (s->ddsCaps.dwCaps & DDSCAPS_OVERLAY);
+}
+
+static void ovl_hide(PPDEV p)
+{
+    if (p->core.regs && p->ovl_surf) {
+        p->core.regs[D3DPT_FB_REG_OVL_ENABLE / 4] = 0;
+        if (p->ovl_lines < 32) {
+            p->ovl_lines++;
+            dbg_puts(&p->core, "d3dptdisp: overlay hidden\n");
+        }
+    }
+    p->ovl_surf = NULL;
+}
+
+/* the source rectangle's first pixel in VRAM: an even column, since a
+ * macropixel (Y U Y V) holds two */
+static ULONG ovl_addr(PDD_SURFACE_LOCAL s, const RECTL *src)
+{
+    return (ULONG)s->lpGbl->fpVidMem + (ULONG)src->top * (ULONG)s->lpGbl->lPitch +
+           ((ULONG)src->left & ~1u) * 2;
+}
+
+/* s shown with the rectangles the PDEV holds */
+static void ovl_program(PPDEV p, PDD_SURFACE_LOCAL s, ULONG fmt, ULONG ckey, BOOL keyed)
+{
+    volatile ULONG *r = p->core.regs;
+    ULONG left = (ULONG)p->ovl_src.left & ~1u;
+
+    /* A player that calls UpdateOverlay with DDOVER_SHOW every frame (The
+     * Godfather does, alternating two surfaces) must not see the overlay
+     * switched off and on each time: a refresh in between would show the
+     * picture under it for a frame. The address goes last. */
+    r[D3DPT_FB_REG_OVL_PITCH / 4] = (ULONG)s->lpGbl->lPitch;
+    r[D3DPT_FB_REG_OVL_SRC_W / 4] = (ULONG)p->ovl_src.right - left;
+    r[D3DPT_FB_REG_OVL_SRC_H / 4] = (ULONG)(p->ovl_src.bottom - p->ovl_src.top);
+    r[D3DPT_FB_REG_OVL_DST_X / 4] = (ULONG)p->ovl_dx;
+    r[D3DPT_FB_REG_OVL_DST_Y / 4] = (ULONG)p->ovl_dy;
+    r[D3DPT_FB_REG_OVL_DST_W / 4] = p->ovl_dw;
+    r[D3DPT_FB_REG_OVL_DST_H / 4] = p->ovl_dh;
+    r[D3DPT_FB_REG_OVL_FORMAT / 4] = fmt;
+    r[D3DPT_FB_REG_OVL_CKEY / 4] = ckey;
+    r[D3DPT_FB_REG_OVL_FLAGS / 4] = keyed ? D3DPT_FB_OVLF_DEST_CKEY : 0;
+    r[D3DPT_FB_REG_OVL_ADDR / 4] = ovl_addr(s, &p->ovl_src);
+    r[D3DPT_FB_REG_OVL_ENABLE / 4] = 1;
+    p->ovl_surf = s;
+}
+
+/* UpdateOverlay: show, move, resize or hide the overlay. DDOVER_SHOW and
+ * DDOVER_HIDE say which; with neither, an overlay already shown takes the
+ * new rectangles and one hidden stays hidden. The destination colour key
+ * is the override in the call's DDOVERLAYFX or the destination surface's
+ * own (SetColorKey(DDCKEY_DESTOVERLAY) on the primary). */
+static DWORD APIENTRY DdUpdateOverlay(PDD_UPDATEOVERLAYDATA d)
+{
+    PPDEV p = (PPDEV)d->lpDD->dhpdev;
+    PDD_SURFACE_LOCAL s = d->lpDDSrcSurface;
+    ULONG fmt = ovl_surf_format(s), ckey = 0;
+    BOOL keyed = FALSE;
+    RECTL src = d->rSrc;
+
+    if (p->ovl_lines < 32) {
+        p->ovl_lines++;
+        dbg_hex(&p->core, "d3dptdisp: update overlay, flags ", d->dwFlags);
+        dbg_hex(&p->core, " fourcc ", fmt);
+        dbg_hex(&p->core, " src ", (ULONG)src.left);
+        dbg_hex(&p->core, ",", (ULONG)src.top);
+        dbg_hex(&p->core, "-", (ULONG)src.right);
+        dbg_hex(&p->core, ",", (ULONG)src.bottom);
+        dbg_hex(&p->core, " dst ", (ULONG)d->rDest.left);
+        dbg_hex(&p->core, ",", (ULONG)d->rDest.top);
+        dbg_hex(&p->core, "-", (ULONG)d->rDest.right);
+        dbg_hex(&p->core, ",", (ULONG)d->rDest.bottom);
+        dbg_puts(&p->core, "\n");
+    }
+    if (!ovl_cap(p) || !s || !s->lpGbl || !fmt || (s->ddsCaps.dwCaps & DDSCAPS_SYSTEMMEMORY)) {
+        d->ddRVal = DDERR_INVALIDSURFACETYPE;
+        return DDHAL_DRIVER_HANDLED;
+    }
+    if (d->dwFlags & DDOVER_HIDE) {
+        ovl_hide(p);
+        d->ddRVal = DD_OK;
+        return DDHAL_DRIVER_HANDLED;
+    }
+    if (!(d->dwFlags & DDOVER_SHOW) && p->ovl_surf != s) {
+        d->ddRVal = DD_OK;          /* a hidden overlay's rectangles: taken at its SHOW */
+        return DDHAL_DRIVER_HANDLED;
+    }
+    /* the source inside the surface, at least one macropixel */
+    if (src.left < 0) src.left = 0;
+    if (src.top < 0) src.top = 0;
+    if (src.right > (LONG)s->lpGbl->wWidth) src.right = s->lpGbl->wWidth;
+    if (src.bottom > (LONG)s->lpGbl->wHeight) src.bottom = s->lpGbl->wHeight;
+    if (src.right - (src.left & ~1) < 1 || src.bottom <= src.top ||
+        d->rDest.right <= d->rDest.left || d->rDest.bottom <= d->rDest.top) {
+        d->ddRVal = DDERR_INVALIDRECT;
+        return DDHAL_DRIVER_HANDLED;
+    }
+    if (d->dwFlags & DDOVER_KEYDESTOVERRIDE) {
+        keyed = TRUE;
+        ckey = d->overlayFX.dckDestColorkey.dwColorSpaceLowValue;
+    } else if ((d->dwFlags & DDOVER_KEYDEST) && d->lpDDDestSurface) {
+        keyed = TRUE;
+        ckey = d->lpDDDestSurface->ddckCKDestOverlay.dwColorSpaceLowValue;
+    }
+    p->ovl_src = src;
+    p->ovl_dx = d->rDest.left;
+    p->ovl_dy = d->rDest.top;
+    p->ovl_dw = (ULONG)(d->rDest.right - d->rDest.left);
+    p->ovl_dh = (ULONG)(d->rDest.bottom - d->rDest.top);
+    ovl_program(p, s, fmt, ckey, keyed);
+    d->ddRVal = DD_OK;
+    return DDHAL_DRIVER_HANDLED;
+}
+
+static DWORD APIENTRY DdSetOverlayPosition(PDD_SETOVERLAYPOSITIONDATA d)
+{
+    PPDEV p = (PPDEV)d->lpDD->dhpdev;
+
+    if (!ovl_cap(p)) {
+        d->ddRVal = DDERR_UNSUPPORTED;
+        return DDHAL_DRIVER_HANDLED;
+    }
+    p->ovl_dx = d->lXPos;
+    p->ovl_dy = d->lYPos;
+    if (p->ovl_surf) {
+        p->core.regs[D3DPT_FB_REG_OVL_DST_X / 4] = (ULONG)p->ovl_dx;
+        p->core.regs[D3DPT_FB_REG_OVL_DST_Y / 4] = (ULONG)p->ovl_dy;
+    }
+    d->ddRVal = DD_OK;
+    return DDHAL_DRIVER_HANDLED;
+}
+
 static DWORD APIENTRY DdCanCreateSurface(PDD_CANCREATESURFACEDATA d)
 {
     PPDEV p = (PPDEV)d->lpDD->dhpdev;
@@ -962,6 +1142,10 @@ static DWORD APIENTRY DdCanCreateSurface(PDD_CANCREATESURFACEDATA d)
      * formats the host mirrors (pf_format). */
     if (!d->bIsDifferentPixelFormat) {
         d->ddRVal = DD_OK;
+    } else if (ovl_cap(p) && (d->lpDDSurfaceDesc->ddsCaps.dwCaps & DDSCAPS_OVERLAY) &&
+               (d->lpDDSurfaceDesc->ddpfPixelFormat.dwFlags & DDPF_FOURCC) &&
+               ovl_format(d->lpDDSurfaceDesc->ddpfPixelFormat.dwFourCC)) {
+        d->ddRVal = DD_OK;          /* a YUY2 / UYVY overlay (d3dpt_ovl.h) */
     } else if (p->core.d3d && pf_format(&d->lpDDSurfaceDesc->ddpfPixelFormat) != 0) {
         d->ddRVal = DD_OK;
     } else {
@@ -971,7 +1155,8 @@ static DWORD APIENTRY DdCanCreateSurface(PDD_CANCREATESURFACEDATA d)
         if (p->refusals < 8) {
             const DDPIXELFORMAT *f = &d->lpDDSurfaceDesc->ddpfPixelFormat;
             p->refusals++;
-            dbg_hex(&p->core, "d3dptdisp: refused pixel format, flags ", f->dwFlags);
+            dbg_hex(&p->core, "d3dptdisp: refused pixel format, caps ", d->lpDDSurfaceDesc->ddsCaps.dwCaps);
+            dbg_hex(&p->core, " flags ", f->dwFlags);
             dbg_hex(&p->core, " fourcc ", f->dwFourCC);
             dbg_hex(&p->core, " bits ", f->dwRGBBitCount);
             dbg_hex(&p->core, " r ", f->dwRBitMask);
@@ -1000,6 +1185,20 @@ static DWORD APIENTRY DdFlip(PDD_FLIPDATA d)
 
     if (!p->core.regs) {
         d->ddRVal = DDERR_UNSUPPORTED;
+        return DDHAL_DRIVER_HANDLED;
+    }
+    if (is_overlay(d->lpSurfCurr) && d->lpSurfTarg && d->lpSurfTarg->lpGbl) {
+        /* An overlay's flip chain: the picture comes from the target's
+         * VRAM from the next refresh on (the same roles swap as for the
+         * primary, each buffer keeping its memory). The primary's flip
+         * pacing is not involved. */
+        if (p->ovl_surf == d->lpSurfCurr) {
+            /* the runtime swaps the buffers' memory under the surface
+             * objects after this returns: the front object (ovl_surf)
+             * stays the one shown, now over the target's memory */
+            p->core.regs[D3DPT_FB_REG_OVL_ADDR / 4] = ovl_addr(d->lpSurfTarg, &p->ovl_src);
+        }
+        d->ddRVal = DD_OK;
         return DDHAL_DRIVER_HANDLED;
     }
     /* The previous flip is still on its way to the screen. This is where a
@@ -1064,7 +1263,8 @@ static DWORD APIENTRY DdGetFlipStatus(PDD_GETFLIPSTATUSDATA d)
     /* DDGFS_CANFLIP and DDGFS_ISFLIPDONE both ask whether the last flip is
      * on the screen. The runtime spins here for DDFLIP_WAIT and passes
      * DDERR_WASSTILLDRAWING to the game without it. */
-    d->ddRVal = (p->core.regs && !flip_done(&p->core)) ? DDERR_WASSTILLDRAWING : DD_OK;
+    d->ddRVal = (p->core.regs && !is_overlay(d->lpDDSurface) && !flip_done(&p->core)) ?
+                DDERR_WASSTILLDRAWING : DD_OK;      /* an overlay's flip is done at once */
     return DDHAL_DRIVER_HANDLED;
 }
 
@@ -1247,7 +1447,12 @@ BOOL APIENTRY DrvGetDirectDrawInfo(DHPDEV dhpdev, DD_HALINFO *pHalInfo, DWORD *p
      * textures and the DX8 and DX9 formats with no DDPIXELFORMAT, which
      * the runtime creates as a FOURCC of its D3DFORMAT. The first call
      * asks for the count, the second for the codes. */
-    *pdwNumFourCCCodes = p->core.d3d ? 15 : 0;
+    *pdwNumFourCCCodes = (p->core.d3d ? 15 : 0) + (ovl_cap(p) ? 2 : 0);
+    if (pdwFourCC && ovl_cap(p)) {
+        /* the overlay's YUV formats (d3dpt_ovl.h), at the end of the list */
+        pdwFourCC[p->core.d3d ? 15 : 0] = FOURCC_('Y', 'U', 'Y', '2');
+        pdwFourCC[p->core.d3d ? 16 : 1] = FOURCC_('U', 'Y', 'V', 'Y');
+    }
     if (pdwFourCC && p->core.d3d) {
         pdwFourCC[0] = 0x31545844;      /* 'DXT1' (FOURCC_ is defined further down) */
         pdwFourCC[1] = 0x33545844;      /* 'DXT3' */
@@ -1320,6 +1525,25 @@ BOOL APIENTRY DrvGetDirectDrawInfo(DHPDEV dhpdev, DD_HALINFO *pHalInfo, DWORD *p
      * test_update_volumetexture faults in d3d8.dll) */
     if (p->core.d3d) {
         pHalInfo->ddCaps.dwSVBCaps = DDCAPS_BLT;
+    }
+    /* The video overlay (d3dpt_ovl.h): one, YUY2 or UYVY, scaled either
+     * way to any size by the adapter. The destination colour key only with
+     * the colour-key caps above, which keep the HAL only with a Blt
+     * callback ("dxg's caps rules"). */
+    if (ovl_cap(p)) {
+        pHalInfo->ddCaps.dwCaps |= DDCAPS_OVERLAY | DDCAPS_OVERLAYFOURCC | DDCAPS_OVERLAYSTRETCH |
+                                   DDCAPS_OVERLAYCANTCLIP;
+        pHalInfo->ddCaps.dwFXCaps |= DDFXCAPS_OVERLAYSTRETCHX | DDFXCAPS_OVERLAYSTRETCHY |
+                                     DDFXCAPS_OVERLAYSHRINKX | DDFXCAPS_OVERLAYSHRINKY;
+        pHalInfo->ddCaps.ddsCaps.dwCaps |= DDSCAPS_OVERLAY;
+        pHalInfo->ddCaps.dwMaxVisibleOverlays = 1;
+        pHalInfo->ddCaps.dwCurrVisibleOverlays = 0;
+        pHalInfo->ddCaps.dwMinOverlayStretch = 1;          /* x 1/1000: any shrink */
+        pHalInfo->ddCaps.dwMaxOverlayStretch = 32000;      /* up to 32x */
+        if (pHalInfo->ddCaps.dwCaps & DDCAPS_COLORKEY) {
+            pHalInfo->ddCaps.dwCKeyCaps |= DDCKEYCAPS_DESTOVERLAY;
+        }
+        dbg_puts(&p->core, "d3dptdisp: overlay caps offered\n");
     }
     pHalInfo->ddCaps.dwVidMemTotal = dd_heap_end(&p->core) - start;
     pHalInfo->ddCaps.dwVidMemFree = dd_heap_end(&p->core) - start;
@@ -1406,7 +1630,15 @@ BOOL APIENTRY DrvEnableDirectDraw(DHPDEV dhpdev, DD_CALLBACKS *cb, DD_SURFACECAL
             }
         }
     }
-    /* CreateSurface only sizes compressed textures for dxg's allocator */
+    if (ovl_cap((PPDEV)dhpdev)) {
+        scb->dwFlags |= DDHAL_SURFCB32_UPDATEOVERLAY | DDHAL_SURFCB32_SETOVERLAYPOSITION;
+        scb->UpdateOverlay = DdUpdateOverlay;
+        scb->SetOverlayPosition = DdSetOverlayPosition;
+        /* an overlay destroyed while shown is hidden first, Direct3D or not */
+        scb->dwFlags |= DDHAL_SURFCB32_DESTROYSURFACE;
+        scb->DestroySurface = DdDestroySurface;
+    }
+    /* CreateSurface sizes compressed textures and YUV overlays for dxg's allocator */
     cb->dwFlags |= DDHAL_CB32_CREATESURFACE;
     cb->CreateSurface = DdCreateSurface;
     pcb->dwSize = sizeof(*pcb);         /* no palette callbacks: see dwPalCaps above */
@@ -1416,6 +1648,7 @@ BOOL APIENTRY DrvEnableDirectDraw(DHPDEV dhpdev, DD_CALLBACKS *cb, DD_SURFACECAL
 
 VOID APIENTRY DrvDisableDirectDraw(DHPDEV dhpdev)
 {
+    ovl_hide((PPDEV)dhpdev);
     dbg_puts(&((PPDEV)dhpdev)->core, "d3dptdisp: dd disabled\n");
 }
 
@@ -1820,6 +2053,39 @@ static DWORD APIENTRY DdCreateSurface(PDD_CREATESURFACEDATA d)
         return DDHAL_DRIVER_NOTHANDLED;
     }
     f = sd->ddpfPixelFormat.dwFourCC;
+    if (ovl_format(f)) {
+        /* A YUY2 / UYVY overlay: two bytes a pixel in whole macropixels,
+         * rows 32-byte aligned, which dxg cannot size without a bit count */
+        for (i = 0; i < d->dwSCnt; i++) {
+            PDD_SURFACE_LOCAL s = d->lplpSList[i];
+            PDD_SURFACE_GLOBAL g = s ? s->lpGbl : NULL;
+            ULONG pitch;
+
+            if (!g) {
+                continue;
+            }
+            pitch = ((((ULONG)g->wWidth + 1) & ~1u) * 2 + 31) & ~31u;
+            g->lPitch = pitch;
+            if (!(s->ddsCaps.dwCaps & DDSCAPS_SYSTEMMEMORY)) {
+                g->dwBlockSizeX = pitch * g->wHeight;
+                g->dwBlockSizeY = 1;
+                g->fpVidMem = DDHAL_PLEASEALLOC_BLOCKSIZE;
+            }
+            if (i == 0) {
+                sd->dwFlags |= DDSD_PITCH;
+                sd->lPitch = pitch;
+            }
+        }
+        if (p && p->ovl_lines < 32) {
+            p->ovl_lines++;
+            dbg_hex(&p->core, "d3dptdisp: create overlay, fourcc ", f);
+            dbg_hex(&p->core, " count ", d->dwSCnt);
+            dbg_hex(&p->core, " w ", d->dwSCnt && d->lplpSList[0] && d->lplpSList[0]->lpGbl ? d->lplpSList[0]->lpGbl->wWidth : 0);
+            dbg_hex(&p->core, " h ", d->dwSCnt && d->lplpSList[0] && d->lplpSList[0]->lpGbl ? d->lplpSList[0]->lpGbl->wHeight : 0);
+            dbg_puts(&p->core, "\n");
+        }
+        return DDHAL_DRIVER_NOTHANDLED;
+    }
     if (fmt_fourcc_rows(f)) {
         /* Q8W8V8U8 (a D3DFORMAT as the FOURCC). Dword-aligned texel rows,
          * which dxg cannot size without a bit count. */
@@ -1879,8 +2145,8 @@ static DWORD APIENTRY DdCreateSurfaceEx(PDD_CREATESURFACEEXDATA d)
     PPDEV p = nt_d3d_pdev();
     PDD_SURFACE_LOCAL s = d->lpDDSLcl;
 
-    if (p && s && s->lpGbl && p->core.d3d) {
-        d3d_register_chain(&p->core, s);
+    if (p && s && s->lpGbl && p->core.d3d && !is_overlay(s)) {
+        d3d_register_chain(&p->core, s);     /* an overlay is the adapter's, never the executor's */
     }
     d->ddRVal = DD_OK;
     return DDHAL_DRIVER_HANDLED;
@@ -1905,6 +2171,15 @@ static DWORD APIENTRY DdDestroySurface(PDD_DESTROYSURFACEDATA d)
         dbg_hex(&p->core, "d3dptdisp: destroy buffer ", surf_handle(d->lpDDSurface));
         dbg_hex(&p->core, " caps ", d->lpDDSurface->ddsCaps.dwCaps);
         dbg_puts(&p->core, "\n");
+    }
+    if (is_overlay(d->lpDDSurface)) {
+        /* the overlay shown (a chain's front, destroyed with its chain): no
+         * picture from freed VRAM */
+        if (p->ovl_surf == d->lpDDSurface) {
+            ovl_hide(p);
+        }
+        d->ddRVal = DD_OK;
+        return DDHAL_DRIVER_NOTHANDLED;
     }
     surf_forget(surf_handle(d->lpDDSurface));
     if (d->lpDDSurface && !(d->lpDDSurface->ddsCaps.dwCaps & DDSCAPS_SYSTEMMEMORY)) {
@@ -1993,6 +2268,11 @@ static DWORD APIENTRY DdBlt(PDD_BLTDATA d)
         p->blt_lines++;
         dbg_hex(&p->core, "d3dptdisp: blt flags ", d->dwFlags);
         dbg_hex(&p->core, " rop ", d->bltFX.dwROP);
+        if (d->lpDDSrcSurface && d->lpDDSrcSurface->lpGbl &&
+            (d->lpDDSrcSurface->dwFlags & DDRAWISURF_HASPIXELFORMAT)) {
+            dbg_hex(&p->core, " src fourcc ", d->lpDDSrcSurface->lpGbl->ddpfSurface.dwFourCC);
+            dbg_hex(&p->core, " caps ", d->lpDDSrcSurface->ddsCaps.dwCaps);
+        }
         dbg_hex(&p->core, " src ", (ULONG)(d->rSrc.right - d->rSrc.left));
         dbg_hex(&p->core, "x", (ULONG)(d->rSrc.bottom - d->rSrc.top));
         dbg_hex(&p->core, " dst ", (ULONG)(d->rDest.right - d->rDest.left));

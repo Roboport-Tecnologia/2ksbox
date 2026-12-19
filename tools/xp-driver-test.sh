@@ -6,6 +6,9 @@
 #
 #   tools/xp-driver-test.sh <image.qcow2> install      # DRVINST from the ISO, reboot, desktop on the driver
 #   tools/xp-driver-test.sh <image.qcow2> ddtest       # DDTEST 640x480x8 (palette) / x16 / x32 / windowed, logs + BMP
+#   tools/xp-driver-test.sh <image.qcow2> overlay      # OVLTEST: the YUY2 video overlay (d3dpt_ovl.h) 1:1, 2x, a flip chain;
+#                                                       # four screendumps checked by tools/ovl-check.py; PASS/FAIL
+#                                                       # (OVL_ARGS='-uyvy' / '-key' for UYVY / the destination colour key)
 #   tools/xp-driver-test.sh <image.qcow2> modes        # SETMODE 1024x768x32@85, 800x600x16@75, list
 #   tools/xp-driver-test.sh <image.qcow2> vesa         # the inbox VGA driver's VESA mode change (no driver installed): SETMODE
 #                                                       # 800x600x32 on vga.sys, then the screen must be 800x600 and not black; PASS/FAIL
@@ -82,7 +85,7 @@ if [ "$(uname -s)" = Darwin ]; then
     done
   fi
 fi
-IMG="${1:?image.qcow2}"; MODE="${2:?install|ddtest|modes|vesa|d3d7|d3dgame8|d3dgame9|d3dfeat9|shtest|cktest|cubetest|probe|probes|ebtest|gamma|caps|winetest|cmd|bat}"; shift 2
+IMG="${1:?image.qcow2}"; MODE="${2:?install|ddtest|overlay|modes|vesa|d3d7|d3dgame8|d3dgame9|d3dfeat9|shtest|cktest|cubetest|probe|probes|ebtest|gamma|caps|winetest|cmd|bat}"; shift 2
 OUT="$(gw_path "${OUT:-$ROOT/build/xp-driver-test}")"; mkdir -p "$OUT"
 # DRIVER_ISO= another build's driver ISO: the A/B against an older driver
 # (built from `git archive <sha>` into a scratch tree, never over this one's)
@@ -291,6 +294,23 @@ case "$MODE" in
     kill $SHOTPID 2>/dev/null || true
     finish
     echo "---- $SER (the installer's own lines)"; tr -d '\r' < "$SER" | grep -v '^$' | tail -12 ;;
+  overlay)
+    # OVLTEST's stdout to COM1: each "shown: <what>" line is the moment its
+    # dump is taken (the overlay never reaches VRAM, the console's is the
+    # only picture of it)
+    rm -f "$OUT"/overlay-*.png "$OUT"/overlay-*.png.ppm
+    run "D:\\DRIVER\\OVLTEST.EXE ${OVL_SECONDS:-6} ${OVL_ARGS:-} > COM1 & copy C:\\2KSBOX\\OVLTEST.LOG E:\\ovltest.log > nul & echo OVLDONE > COM1"
+    n=0
+    for what in '1:1' 'stretched 2x' 'flip chain front' 'flip chain after Flip'; do
+      n=$((n + 1))
+      gw_wait_log "$SER" "shown: $what" "${CMD_WAIT:-120}" || true
+      sleep 2; Q screendump "$OUT/overlay-$n.png" || true
+    done
+    gw_wait_log "$SER" OVLDONE "${CMD_WAIT:-120}" || true
+    finish
+    echo "---- $SER (OVLTEST's own lines)"; tr -d '\r' < "$SER" | grep -v '^$' | grep -v SHELLUP || true
+    python3 "$ROOT/tools/ovl-check.py" "$OUT" ${OVL_ARGS:-} || true
+    pull ovltest.log || true ;;
   ddtest)
     run 'E:\RUN.BAT'                                        # 8 / 16 / 32 bpp chains, then windowed (staged above)
     sleep 5; Q screendump "$OUT/ddtest-fullscreen.png"      # the 8 bpp chain: the palette shows in the dump
