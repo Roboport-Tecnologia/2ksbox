@@ -1,0 +1,114 @@
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_draw.c b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+index bb03af5..1fad6b7 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_draw.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+@@ -1829,6 +1829,55 @@ requires_unroll_flatshade(struct kk_cmd_buffer *cmd,
+    return !data->flatshade_first && fs && fs->info.fs.uses_flat_varyings;
+ }
+ 
++/* A strip of 16-bit indices with restart disabled is promoted to 32-bit
++ * indices, by a compute dispatch that splits the render pass, because Metal
++ * always restarts a strip at 0xFFFF where Vulkan draws vertex 0xFFFF. That
++ * vertex can only be drawn if it exists: when the vertex shader sees the
++ * index only through its attributes, and 0xFFFF plus the draw's vertexOffset
++ * is past the end of every per-vertex attribute's buffer, no index of the
++ * draw that Metal would restart at names a vertex the buffers hold, and the
++ * draw goes to Metal as it is. Direct3D 9 has no primitive restart, so every
++ * indexed strip of a Direct3D 9 game through DXVK took the compute path. */
++static bool
++kk_restart_index_unreachable(struct kk_cmd_buffer *cmd,
++                             const struct kk_draw_command *data)
++{
++   if (!data->indexed || data->indirect || data->restart ||
++       data->index_buffer_el_size_B != sizeof(uint16_t))
++      return false;
++
++   struct kk_shader *vs = cmd->state.shaders[MESA_SHADER_VERTEX];
++   if (!vs || vs->info.vs.reads_vertex_id)
++      return false;
++
++   int64_t min_offset = INT64_MAX;
++   for (uint32_t i = 0; i < data->draw_count; i++)
++      min_offset = MIN2(min_offset, data->indexed_draws[i].vertexOffset);
++   const int64_t first_el = (int64_t)UINT16_MAX + min_offset;
++   if (first_el < 0)
++      return false;
++
++   /* the clamps kk_flush_gfx_state wrote for this draw, in its slot order */
++   const struct vk_dynamic_graphics_state *dyn =
++      &cmd->vk.dynamic_graphics_state;
++   const struct kk_descriptor_state *desc = &cmd->state.gfx.descriptors;
++   bool per_vertex = false;
++   unsigned slot = 0;
++   u_foreach_bit(i, vs->info.vs.attribs_read) {
++      if (!(dyn->vi->attributes_valid & BITFIELD_BIT(i)))
++         return false;
++      const struct vk_vertex_attribute_state *attr = &dyn->vi->attributes[i];
++      if (dyn->vi->bindings[attr->binding].input_rate ==
++          VK_VERTEX_INPUT_RATE_VERTEX) {
++         if ((uint64_t)first_el <= desc->root.draw.attrib_clamps[slot])
++            return false;
++         per_vertex = true;
++      }
++      slot++;
++   }
++   return per_vertex;
++}
++
+ static bool
+ requires_unroll(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
+ {
+@@ -1844,7 +1893,8 @@ requires_unroll(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
+       return true;
+ 
+    /* Check for remaining unroll conditions */
+-   return requires_unroll_index_promotion(data) ||
++   return (requires_unroll_index_promotion(data) &&
++           !kk_restart_index_unreachable(cmd, data)) ||
+           requires_unroll_robustness(cmd, data) ||
+           requires_unroll_restart(cmd, data) ||
+           requires_unroll_flatshade(cmd, data);
+diff --git a/src/kosmickrisp/vulkan/kk_shader.c b/src/kosmickrisp/vulkan/kk_shader.c
+index f5dd748..464e36c 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -880,6 +880,15 @@ gather_vs_inputs(nir_builder *b, nir_intrinsic_instr *intr, void *data)
+    return false;
+ }
+ 
++static bool
++gather_vs_vertex_id(nir_builder *b, nir_intrinsic_instr *intr, void *data)
++{
++   if (intr->intrinsic == nir_intrinsic_load_vertex_id ||
++       intr->intrinsic == nir_intrinsic_load_vertex_id_zero_base)
++      *(bool *)data = true;
++   return false;
++}
++
+ static bool
+ fs_uses_flat_varying(nir_shader *nir)
+ {
+@@ -907,6 +916,9 @@ gather_shader_info(struct kk_shader *shader, nir_shader *nir,
+    if (nir->info.stage == MESA_SHADER_VERTEX) {
+       nir_shader_intrinsics_pass(nir, gather_vs_inputs, nir_metadata_all,
+                                  &shader->info.vs.attribs_read);
++      /* before kk_lower_vs_vbo, whose fetches read it too */
++      nir_shader_intrinsics_pass(nir, gather_vs_vertex_id, nir_metadata_all,
++                                 &shader->info.vs.reads_vertex_id);
+       shader->info.vs.outputs_written = nir->info.outputs_written;
+    } else if (nir->info.stage == MESA_SHADER_FRAGMENT) {
+       /* Some meta shaders like vk-meta-resolve will have depth_layout as NONE
+diff --git a/src/kosmickrisp/vulkan/kk_shader.h b/src/kosmickrisp/vulkan/kk_shader.h
+index dc5e060..a5a567c 100644
+--- a/src/kosmickrisp/vulkan/kk_shader.h
++++ b/src/kosmickrisp/vulkan/kk_shader.h
+@@ -63,6 +63,9 @@ struct kk_shader_info {
+ 
+          /* Data needed to start render pass and bind pipeline. */
+          uint32_t attribs_read;
++         /* The shader itself reads the vertex index (not only through its
++          * attributes): a 16-bit strip without restart is then promoted */
++         bool reads_vertex_id;
+          uint32_t sample_count;
+          uint64_t outputs_written;
+ 
