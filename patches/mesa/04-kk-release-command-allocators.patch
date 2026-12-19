@@ -1,0 +1,60 @@
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_buffer.c b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+index 22f4bf7..27cd824 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+@@ -58,7 +58,8 @@ kk_cmd_release_resources(struct kk_device *dev, struct kk_cmd_buffer *cmd)
+    util_dynarray_clear(&cmd->ts_stage_map);
+ }
+ 
+-/* Ends Metal command buffer recording and returns allocator to pool for reuse */
++/* Ends Metal command buffer recording. The allocator holds the encoded
++ * commands, so it stays with the command buffer until release_allocator. */
+ static void
+ end_recording(struct kk_cmd_buffer *cmd)
+ {
+@@ -67,7 +68,28 @@ end_recording(struct kk_cmd_buffer *cmd)
+ 
+    cs_end(cmd);
+    mtl_end_command_buffer(cmd->metal.cmd_buf);
+-   kk_cmd_pool_return_allocator(kk_cmd_buffer_pool(cmd), cmd->metal.allocator);
++}
++
++/* Releases the allocator, and with it the memory of the commands it holds.
++ * Only when the command buffer is reset or freed, which Vulkan forbids while
++ * it is pending, so the GPU is done with them. An allocator handed back to the
++ * pool at the end of recording and never reset kept every chunk it ever
++ * allocated, growing with every command buffer that took it: Windows 11's
++ * desktop on DXVK reached tens of thousands of 64 KiB chunks, gigabytes.
++ * Resetting it for reuse is not safe either: a Metal command buffer gives the
++ * storage it took from its allocator back at its next begin, and one that was
++ * ended but never committed (a command buffer with no work) still held storage
++ * from the reset allocator, so that begin faulted in IOGPU
++ * (returnCommandBufferStorage) or a later encoder in AGX. Released, the
++ * allocator lives on in the command buffers that still hold storage from it,
++ * and the next begin makes a new one. */
++static void
++release_allocator(struct kk_cmd_buffer *cmd)
++{
++   if (cmd->metal.allocator == NULL)
++      return;
++
++   mtl_release(cmd->metal.allocator);
+    cmd->metal.allocator = NULL;
+ }
+ 
+@@ -83,6 +105,7 @@ kk_destroy_cmd_buffer(struct vk_command_buffer *vk_cmd_buffer)
+ 
+    /* Ensure closed command buffer for safe returns to pool */
+    end_recording(cmd);
++   release_allocator(cmd);
+    if (cmd->metal.cmd_buf)
+       kk_cmd_pool_return_cmd_buf(pool, cmd->metal.cmd_buf);
+    cmd->metal.cmd_buf = NULL;
+@@ -163,6 +186,7 @@ kk_reset_cmd_buffer_internal(struct kk_cmd_buffer *cmd)
+ 
+    /* Ensure closed command buffer so we can start it again */
+    end_recording(cmd);
++   release_allocator(cmd);
+    kk_cmd_release_resources(dev, cmd);
+ 
+    cmd->uploader.bo = NULL;
