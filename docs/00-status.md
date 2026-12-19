@@ -426,10 +426,13 @@ tracks, plus the items no track owns.
     `775833c6` (2026-10-17) and v1.1.0 on `40eb7822` (2026-10-18, the
     TestFlight fixes), each after the Linux, PC and Air gates (`pit-guest`
     the Linux baseline). v1.2.0 is tagged on
-    `7419e486`, and v1.3.0 on `67426258` (2026-12-11). **1.3.1** (version
-    bumped 2026-12-16, user), a fix release: patch 106's prefetch
-    exemption (3DMark 99's demo and the seamless mouse on Win98), the
-    drivers' version, patch 106's launcher switch and the player's FXC.
+    `7419e486`, v1.3.0 on `67426258` (2026-12-11) and v1.3.1 on
+    `301d02fe` (2026-12-17). **1.3.2** (version bumped 2026-12-19,
+    user), a fix release for the Mac's KosmicKrisp: 1.3.1's Mesa patch
+    02 (the revert of upstream's command buffers) crashed Windows 11
+    out of GPU mappings, so patches 02 and 03 keep upstream's model and
+    avoid its unrolls (Vice City's speed kept), and patch 04 releases
+    the command allocators upstream never reset (Windows 11's memory).
     Left: the metainfo date on the day of the tag, every gate, the tag,
     and republishing the prebuilt `wddm` and `driver9x` for the new
     version (`docs/release.md` "The version").
