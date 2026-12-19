@@ -246,8 +246,10 @@ set installed from the guest-tools disc's `WDDMARM\` with
 | `HKLM\SOFTWARE\2ksbox` `D3D11Exclude` | processes refused by `d3dpt11.dll` (they fall back to d3d10level9), set by hand; `wddm-install.ps1` removes an earlier install's |
 | `HKLM\SOFTWARE\2ksbox` `D3D11Win7` | processes offered only the Windows 7 interface: an A/B for the 11.1 one |
 | `HKLM\SOFTWARE\2ksbox` `D3D11FL10` | processes (or `*`) kept at feature level 10_1; every other is offered 11_0 since 2026-11-27 |
+| `HKLM\SOFTWARE\2ksbox` `D3D11Life` | processes (or `*`) whose `d3dpt11.dll` logs each shared resource it creates (`life create shared`, with `DeallocateCb`'s result at `life destroy shared`), opens (`life open`) and destroys (`life destroy opened`), by kernel handle and size; lifts the process's 400-line cap ("DWM keeps the surfaces it opened") |
 | `HKLM\SOFTWARE\2ksbox` `D3D11NoMSAA` | processes (or `*`) offered no multisampling; every other gets 2x, 4x and 8x since 2026-11-27 |
 | `HKLM\SYSTEM\CurrentControlSet\Services\d3dptkmd` `Trace` = 1 | the kernel driver's routine lines (devices, allocations, submissions, presents, VidPn, the 5 s timings and RenderKm census; since 2026-11-27 also "Render in 5 s": Render's calls, microseconds, allocations, patches, KiB and its phases copy / check / reg / patch, in hex). Read at DriverEntry: restart, or disable and enable the adapter. Start and stop, failures, refusals, TDR dumps and the relayed user-mode lines log without it |
+| the same key's `TraceLife` = 1 | a `d3dptkmd: life` line for each shared allocation a device opens or closes and each the kernel destroys (`released`: the host told at the next submission; `never registered`: the host never had it), with its host handle, size and the device's first host context (`1 << 31 \| pid << 7 \| n`) ("DWM keeps the surfaces it opened") |
 | the same key's `GdiAcceleration`, `GdiCpuVisible`, `Cached` | GDI acceleration on (default off), its bitmaps not CPU-visible (default visible), staging allocations uncached (default cached) |
 | the same key's `StartStage`, `StartRegs`, `BarDiag`, `InitStatus` | written by every start: where it stopped, the command register and MAGIC / VERSION as read, the BARs and memory resources |
 | `player-mitsuami_d3d11.log` / `_dxgi.log` in the player's working directory | what DXVK refused, by name |
@@ -2227,3 +2229,59 @@ scene draws right, ~7-15 frames/s once loaded, the executor busy 76-82%
 of the time (`d3dpt-vga: ... ms of them in the executor`), so the host
 side is the limit, not the guest's emulated x86. Sending patch 01 to
 Mesa is the user's (3 of the plan).
+
+## DWM keeps the surfaces it opened (open, 2026-12-19)
+
+Found on the Mac (Windows 11 on Arm, HVF) chasing the player's memory
+after Mesa patch 04: the executor's Direct3D 11 resources grow with every
+window an app opens and every page a WebView2 dialog shows, and never come
+back. With a temporary count of the executor's live resources by shape and
+by the context that made them (`D11::res`):
+
+- Windows 11's "add a user" dialog (Settings, Accounts, Other users, Add
+  account, "I don't have this person's sign-in information", Back and the
+  link again) adds ~13 shared BGRA render targets of the dialog's size
+  (1312x1216, `MISC_SHARED`, made by `wwahost.exe`, opened by DWM) and a
+  few of 2133x1200 each round: ~300 MiB a round, ~1 GB after three.
+- Closing the dialog and Settings frees neither; killing `wwahost.exe`
+  destroys its host context and frees its 221 other resources, not the 33
+  shared ones DWM opened.
+- Notepad opened and closed five times: 5 more resources whose creating
+  process is gone each time (2 such at the desktop, 22 after five).
+- `taskkill /f /im dwm.exe` (DWM restarts) frees all of them at once: the
+  allocations are alive in Windows, held by DWM, and the host's release
+  (`VRAM_RELEASE` from `DestroyAllocation`, at the next submission) works.
+  On real hardware DWM lets go when the app's surfaces do.
+
+`d3dpt11.dll`'s `DeallocateCb` for a shared resource (`hResource` set, the
+allocation list ignored as the WDK documents) is not it: the creator's
+side is released when its process ends. What keeps DWM's side is the open
+question. The suspicion: DWM waits for something our driver never gives
+for those surfaces (a fence, or a present's history token retired) before
+it closes them.
+
+The instrumented run (`track/m25-dwm-shared-leak`, the switches in the
+table above): build and install the WDDM driver, then in the guest, as
+administrator
+
+```
+reg add HKLM\SOFTWARE\2ksbox /v D3D11Life /t REG_MULTI_SZ /d dwm.exe\0notepad.exe\0wwahost.exe /f
+reg add HKLM\SYSTEM\CurrentControlSet\Services\d3dptkmd /v TraceLife /t REG_DWORD /d 1 /f
+```
+
+restart, open and close Notepad a few times (and the dialog), and read the
+`life` lines in the player's log. What each answer means:
+
+- DWM's `life destroy opened` never comes for a closed window's surfaces:
+  DWM's runtime keeps its resource; the cause is in what DWM waits for.
+- It comes, but no `life close` from DWM's device follows: the runtime does
+  not close the kernel handle after `DestroyResource` of an opened
+  resource; look at what it expects of the user-mode driver there.
+- Both come, but no `life destroy` for the handle: another reference holds
+  it (the creator's never `DeallocateCb`'d: its `life destroy shared`).
+- `life destroy (released)` comes and the host still has it: the host side
+  after all (`exec_d11_vram_release`).
+
+The same Notepad test on the PC's x64 Windows 11 (WHPX) says whether it
+is Arm's.
+

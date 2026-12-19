@@ -53,6 +53,9 @@ static __inline ULONG64 d11_ticks(void)
 #endif
 }
 extern BOOL g_d11_verbose;
+/* D3D11Life names the process: a line for each shared resource it creates,
+ * opens and destroys (the leak of DWM's opened surfaces, track M25) */
+extern BOOL g_d11_life;
 extern BOOL g_d11_msaa;                           /* multisampling offered to this process (d3dpt11.c) */
 UINT fmt_msaa_counts(UINT f);                     /* the counts a format may claim: bit 0 2x .. bit 3 16x (d3dpt11.c) */
 /* D3D11Prof (track M25): where this driver's time goes in the process,

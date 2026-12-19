@@ -337,6 +337,10 @@ static void APIENTRY d11_create_resource(D3D10DDI_HDEVICE h, const D3D11DDIARG_C
                     c->BindFlags, c->MapFlags, c->MiscFlags, r->vram ? " vram" : "", r->d3d9 ? " d3d9" : "");
         }
     }
+    if (g_d11_life && r->shared) {
+        umd_log("d3d11: life create shared kmt 0x%x %ux%u fmt %u bind 0x%x misc 0x%x: 0x%08x", r->kmt, r->r.width, r->r.height,
+                r->r.format, c->BindFlags, c->MiscFlags, hr);
+    }
     if (FAILED(hr)) {
         set_error(d, hr);
         return;
@@ -446,6 +450,9 @@ static void APIENTRY d11_open_resource(D3D10DDI_HDEVICE h, const D3D10DDIARG_OPE
         r->sub[0].row_pitch = a->pitch;
         r->sub[0].depth_pitch = a->pitch * a->h;
     }
+    if (g_d11_life) {
+        umd_log("d3d11: life open kmt 0x%x %ux%u fmt %u", r->kmt, r->r.width, r->r.height, r->r.format);
+    }
     if (g_d11_verbose) {
         umd_log("d3d11: OpenResource %ux%u fmt %u (Direct3D 9 format %u, caps 0x%x)", r->r.width, r->r.height, r->r.format, a->format,
                 a->caps);
@@ -459,14 +466,21 @@ static void APIENTRY d11_destroy_resource(D3D10DDI_HDEVICE h, D3D10DDI_HRESOURCE
     D11_RES *r = RES(hr_);
 
     cmd_flush(d);                                 /* nothing queued may name it once it is gone */
+    if (g_d11_life && r->opened) {
+        umd_log("d3d11: life destroy opened kmt 0x%x %ux%u", r->kmt, r->r.width, r->r.height);
+    }
     if (r->kmt && !r->opened) {
         D3DDDICB_DEALLOCATE da;
+        HRESULT dhr;
 
         ZeroMemory(&da, sizeof(da));
         da.hResource = r->shared ? r->rt.handle : NULL;
         da.NumAllocations = 1;
         da.HandleList = &r->kmt;
-        d->kt->pfnDeallocateCb(d->rt.handle, &da);
+        dhr = d->kt->pfnDeallocateCb(d->rt.handle, &da);
+        if (g_d11_life && r->shared) {
+            umd_log("d3d11: life destroy shared kmt 0x%x %ux%u: DeallocateCb 0x%08x", r->kmt, r->r.width, r->r.height, dhr);
+        }
     }
     if (r->shadow_mem) {
         HeapFree(GetProcessHeap(), 0, r->shadow_mem);
