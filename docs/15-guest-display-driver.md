@@ -1488,6 +1488,22 @@ n − 1 for n samples). `ddflags=0x8000000` (`DDF_NO_MSAA`).
   (`DDSCAPS3_MULTISAMPLE_MASK`) and puts it in the `VRAM_SURFACE` caps
   (`D3DPT_VS_SAMPLES`, bits 8..12) of a target, depth buffer or
   flip-chain member. VRAM holds only the resolved image.
+- **The counts** are 2 and 4, or, when the host's executor says (register
+  set v16's `CAP_MSAA`, CAPS bits 16-19 with `CAP_D3D11`), the host's of
+  2 / 4 / 8 / 16 (`d3d_ms_counts`, 2026-12-19). The same Vulkan device
+  runs Direct3D 9, and the `msaa=` property trims them.
+- **DX9's NONMASKABLE** (type 1) has one quality level per sample count
+  (`GETMULTISAMPLEQUALITYLEVELS`), and level n is the n-th count, lowest
+  first (`d3dpt_ms_samples`, the quality in `dwCaps3` bits 5-7; the WDDM
+  driver's `MultisampleQuality`). A game's slider gets a notch per level:
+  NFS Most Wanted's, which uses level 0 as "off", went off / 4x / 8x on a
+  host with 8x, and only off / 4x with 2 and 4. Until 2026-12-19 such a
+  surface was made with no multisampling at all.
+- **DISCARD.** `d3d9.dll` refuses a multisampled device whose swap effect
+  is not `D3DSWAPEFFECT_DISCARD` (`D3DERR_INVALIDCALL`). `D3DCAPS3` claims
+  `ALPHA_FULLSCREEN_FLIP_OR_DISCARD`, as every DX9 card did: without it
+  NFS Most Wanted chose COPY, its anti-aliasing failed that check, and it
+  reset its slider to off.
 - **The host** creates the target and its depth buffer multisampled when
   DXVK has the count (`CheckDeviceMultiSampleType`, else plainly, logged
   once) and resolves (`StretchRect`, `resolved()`) before every readback.

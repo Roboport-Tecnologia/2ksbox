@@ -27,6 +27,7 @@ D3DCAPS9_ d3d_caps9;                        /* the DX9 DDI's (M16): the DX8 ones
 DDPIXELFORMAT d3d_fmt8[64];                 /* its format list: d3d8.dll's first, then the DX9 formats */
 ULONG d3d_fmt8_n;                           /* the entries d3d8.dll is told of */
 ULONG d3d_fmt9_n;                           /* and d3d9.dll (M16 step 3) */
+ULONG d3d_ms_counts;                        /* the sample counts claimed, bit n - 1 for n (d3dpt_ms_samples) */
 struct d3dpt_zformats d3d_zformats;
 
 /* the pixel format of a DirectDraw surface as a D3DFORMAT the host knows; 0 = not mirrored */
@@ -338,6 +339,12 @@ void d3d_caps_init(d3dpt_core *p)
     if (p->gamma) {
         c8->Caps2 |= D3DCAPS2_FULLSCREENGAMMA_;     /* SetGammaRamp reaches the adapter's GAMMA block (register set v5) */
     }
+    /* alpha blending holds in a full-screen FLIP / DISCARD chain (it is a
+     * host render state, whatever the swap effect). Every DX9 card of the
+     * era says so, and games read its absence as a card that needs COPY:
+     * NFS Most Wanted then asks for COPY with its anti-aliasing, which
+     * d3d9.dll refuses (multisampling wants DISCARD), and drops it */
+    c8->Caps3 = D3DCAPS3_ALPHA_FULLSCREEN_FLIP_OR_DISCARD_;
     c8->PresentationIntervals = D3DPRESENT_INTERVAL_ONE | D3DPRESENT_INTERVAL_IMMEDIATE;
     c8->DevCaps = c->dwDevCaps | D3DDEVCAPS_PUREDEVICE;
     /* vertex / index buffers in video memory (v9): the runtime creates
@@ -517,7 +524,22 @@ void d3d_caps_init(d3dpt_core *p)
          * resolve. Bit 0 is DX9's NONMASKABLE: d3d9.dll refuses a DX9
          * driver whose format claims sample counts without it (the last
          * check of its caps validation, M16); DX8 has no type 1 */
-        const ULONG ms = 1u | (1u << (2 - 1)) | (1u << (4 - 1));
+        ULONG ms = (1u << (2 - 1)) | (1u << (4 - 1)), host;
+
+        /* What the host has, when its executor says (register set v16:
+         * CAPS bits 16-19 are 2x / 4x / 8x / 16x on formats of up to 64
+         * bits, with CAP_D3D11; the same Vulkan device runs Direct3D 9).
+         * A host that says nothing keeps 2 and 4 */
+        if (p->regs && p->regs[D3DPT_FB_REG_VERSION / 4] >= 16u &&
+            (p->regs[D3DPT_FB_REG_CAPS / 4] & D3DPT_FB_CAP_D3D11)) {
+            host = (p->regs[D3DPT_FB_REG_CAPS / 4] & D3DPT_FB_CAP_MSAA_MASK) >> D3DPT_FB_CAP_MSAA_SHIFT;
+            if (host & 0xf) {
+                ms = ((host & 1) ? 1u << (2 - 1) : 0) | ((host & 2) ? 1u << (4 - 1) : 0) |
+                     ((host & 4) ? 1u << (8 - 1) : 0) | ((host & 8) ? 1u << (16 - 1) : 0);
+            }
+        }
+        d3d_ms_counts = ms;
+        ms |= 1u;
 
         for (i = 0; i < d3d_fmt8_n; i++) {
             ULONG f = d3d_fmt8[i].dwFourCC;

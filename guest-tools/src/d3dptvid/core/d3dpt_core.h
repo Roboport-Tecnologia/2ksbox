@@ -67,8 +67,29 @@
 #define D3DDEVCAPS_HWVERTEXBUFFER_ 0x02000000
 #define D3DDEVCAPS_HWINDEXBUFFER_  0x04000000
 #define D3DCAPS2_FULLSCREENGAMMA_  0x00020000
+#define D3DCAPS3_ALPHA_FULLSCREEN_FLIP_OR_DISCARD_ 0x00000020
 #define DDSCAPS2_VERTEXBUFFER_ 0x02000000
 #define DDSCAPS3_MULTISAMPLE_MASK_ 0x1f   /* ddsCapsEx.dwCaps3: a multisampled surface's sample count */
+#define DDSCAPS3_MULTISAMPLE_QUALITY_SHIFT_ 5   /* ddsCapsEx.dwCaps3 bits 5-7: the quality level (DX9) */
+
+/* The sample counts the format list offers (core_caps.c d3d_caps_init):
+ * bit n - 1 for n samples, 2 and 4, or what the host has of 2 / 4 / 8 / 16
+ * (register set v16's CAP_MSAA). D3DMULTISAMPLE_NONMASKABLE's quality level
+ * n is the n-th of them, lowest first, as GETMULTISAMPLEQUALITYLEVELS counts
+ * them: a game's slider gets one notch per count (NFS Most Wanted) */
+extern ULONG d3d_ms_counts;
+static __inline ULONG d3dpt_ms_samples(ULONG type, ULONG quality)
+{
+    ULONG n, last = 0;
+
+    if (type != 1) return (type >= 2 && type <= 16) ? type : 0;
+    for (n = 2; n <= 16; n++) {
+        if (!(d3d_ms_counts & (1u << (n - 1)))) continue;
+        last = n;
+        if (quality-- == 0) break;
+    }
+    return last;
+}
 #define DDSCAPS3_LIGHTWEIGHTMIPMAP_ 0x400 /* ddsCapsEx.dwCaps3: the driver keeps a texture's mip levels inside its one surface (DX9) */
 #define D3DSTREAMSOURCE_INDEXEDDATA_  0x40000000u   /* d3d9types.h: SetStreamSourceFreq's two kinds */
 #define D3DSTREAMSOURCE_INSTANCEDATA_ 0x80000000u
