@@ -246,11 +246,14 @@ set installed from the guest-tools disc's `WDDMARM\` with
 | `HKLM\SOFTWARE\2ksbox` `D3D11Exclude` | processes refused by `d3dpt11.dll` (they fall back to d3d10level9), set by hand; `wddm-install.ps1` removes an earlier install's |
 | `HKLM\SOFTWARE\2ksbox` `D3D11Win7` | processes offered only the Windows 7 interface: an A/B for the 11.1 one |
 | `HKLM\SOFTWARE\2ksbox` `D3D11FL10` | processes (or `*`) kept at feature level 10_1; every other is offered 11_0 since 2026-11-27 |
+| `HKLM\SOFTWARE\2ksbox` `D3D11Life` | processes (or `*`) whose `d3dpt11.dll` logs each shared resource it creates (`life create shared`), opens (`life open`) and destroys (`life destroy shared` / `life destroy opened`, each with `DeallocateCb`'s result), by kernel handle and size; lifts the process's 400-line cap ("DWM keeps the surfaces it opened") |
 | `HKLM\SOFTWARE\2ksbox` `D3D11NoMSAA` | processes (or `*`) offered no multisampling; every other gets 2x, 4x and 8x since 2026-11-27 |
 | `HKLM\SYSTEM\CurrentControlSet\Services\d3dptkmd` `Trace` = 1 | the kernel driver's routine lines (devices, allocations, submissions, presents, VidPn, the 5 s timings and RenderKm census; since 2026-11-27 also "Render in 5 s": Render's calls, microseconds, allocations, patches, KiB and its phases copy / check / reg / patch, in hex). Read at DriverEntry: restart, or disable and enable the adapter. Start and stop, failures, refusals, TDR dumps and the relayed user-mode lines log without it |
+| the same key's `TraceLife` = 1 | a `d3dptkmd: life` line for each shared allocation a device opens or closes and each the kernel destroys (`released`: the host told at the next submission; `never registered`: the host never had it), with its host handle, size and the device's first host context (`1 << 31 \| pid << 7 \| n`) ("DWM keeps the surfaces it opened") |
 | the same key's `GdiAcceleration`, `GdiCpuVisible`, `Cached` | GDI acceleration on (default off), its bitmaps not CPU-visible (default visible), staging allocations uncached (default cached) |
 | the same key's `StartStage`, `StartRegs`, `BarDiag`, `InitStatus` | written by every start: where it stopped, the command register and MAGIC / VERSION as read, the BARs and memory resources |
 | `player-mitsuami_d3d11.log` / `_dxgi.log` in the player's working directory | what DXVK refused, by name |
+| `D3DPT_D11_LIVE=1` | every 5 s, the executor's live Direct3D 11 resources and those whose creating context is gone (orphans: an allocation the guest still holds, or a release lost), by shape and creator ("DWM keeps the surfaces it opened") |
 | `D3DPT_D11_PROF=1` | the executor's time per token every 5 s (64 + op for GDI records, 72 / 73 a readback's two halves) |
 | `D3DPT_DXVK_D3D11_LIB` pointing nowhere | a host with no Direct3D 11: `CAP_D3D11` off, the guest on 9_3 |
 | `HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\dwm.exe` (`DumpFolder` `C:\2KSBOX\dumps`, `DumpType` 1) | a minidump of each DWM crash; out zipped and base64 through `guest-run.sh` (~250 KB of text), read on the PC with the EWDK's `cdb` (`E:\Program Files\Windows Kits\10\Debuggers\x64`, `_NT_SYMBOL_PATH=srv*<cache>*https://msdl.microsoft.com/download/symbols`): `!analyze -v`, then `.frame /r` |
@@ -2227,3 +2230,149 @@ scene draws right, ~7-15 frames/s once loaded, the executor busy 76-82%
 of the time (`d3dpt-vga: ... ms of them in the executor`), so the host
 side is the limit, not the guest's emulated x86. Sending patch 01 to
 Mesa is the user's (3 of the plan).
+
+## DWM keeps the surfaces it opened (fixed on x64, 2026-12-19)
+
+Found on the Mac (Windows 11 on Arm, HVF) chasing the player's memory
+after Mesa patch 04: the executor's Direct3D 11 resources grow with every
+window an app opens and every page a WebView2 dialog shows, and never come
+back. With a temporary count of the executor's live resources by shape and
+by the context that made them (`D11::res`):
+
+- Windows 11's "add a user" dialog (Settings, Accounts, Other users, Add
+  account, "I don't have this person's sign-in information", Back and the
+  link again) adds ~13 shared BGRA render targets of the dialog's size
+  (1312x1216, `MISC_SHARED`, made by `wwahost.exe`, opened by DWM) and a
+  few of 2133x1200 each round: ~300 MiB a round, ~1 GB after three.
+- Closing the dialog and Settings frees neither; killing `wwahost.exe`
+  destroys its host context and frees its 221 other resources, not the 33
+  shared ones DWM opened.
+- Notepad opened and closed five times: 5 more resources whose creating
+  process is gone each time (2 such at the desktop, 22 after five).
+- `taskkill /f /im dwm.exe` (DWM restarts) frees all of them at once: the
+  allocations are alive in Windows, held by DWM, and the host's release
+  (`VRAM_RELEASE` from `DestroyAllocation`, at the next submission) works.
+  On real hardware DWM lets go when the app's surfaces do.
+
+**The answer: our `DestroyResource` never released an opened resource's
+kernel handle.** `d3dpt11.dll` skipped `pfnDeallocateCb` for a resource
+it had opened (`OpenResource`), as if the runtime released the open.
+It doesn't: for a resource that `CreateResource` *or* `OpenResource`
+made, the driver passes the runtime's resource handle in
+`D3DDDICB_DEALLOCATE::hResource` to release the kernel resource handle
+and its allocations (the WDK's "Handling Resource Creation and
+Destruction"). DWM opens every app's shared surfaces (Notepad's four
+1600x64 and one 1024x1024 RGBA, `SHADER_RESOURCE | RENDER_TARGET |
+UNORDERED_ACCESS`; the dialog's window-sized BGRA ones) and destroys
+them when the app goes: the lifetime lines showed DWM's runtime calling
+`DestroyResource` for each, and DWM's device closing none (41 opens, 0
+closes), until DWM's device itself went at the restart. So each kept its
+allocation, and the host its copy, for as long as DWM ran.
+
+A second bug sat beside it: the creator's `DeallocateCb` for a shared
+resource passed `hResource` *with* the allocation list, and the runtime
+refused that every time (`E_INVALIDARG`, 57 of 57): each shared surface
+lived to its process's end. With `hResource` alone (`NumAllocations` 0,
+`HandleList` NULL) it succeeds. Both fixes are the same call in
+`d11_destroy_resource` (`um11/d11_res.c`): a shared or opened resource is
+released by `hResource` alone, any other by its allocation, as before.
+The D3D10 interface shares the function. The Direct3D 9 user-mode
+driver (`um/d3dptumd.c`, `umd_destroy_resource`; Windows 7's too) had
+the same two patterns (shared by `hResource` and the list; opened,
+"never freed here") and gets the same call; it logs a failed
+`DeallocateCb` (8 a process at most), which the run counts.
+
+The run is `tools/win11-dwm-leak-test.py` (`docs/testing.md`), nothing
+by hand: on a copy of an installed Windows 11 machine on our adapter (the
+first in the launcher's library, or the one named; never written) it logs
+in, installs the guest-tools disc's WDDM driver and turns on `D3D11Life`
+and `TraceLife` from an elevated PowerShell (UAC's Yes clicked), restarts
+Windows, logs in again, opens and closes Notepad five times and the
+"Create a user for this PC" page (`ms-cxh:localonly`, WebView2 in
+`wwahost.exe`) twice, waits 30 s, restarts DWM, and powers the copy off.
+The player runs with `D3DPT_D11_LIVE=1`: the executor's orphan count at
+each phase is the measure, and the lifetime lines say where the release
+stops. It prints PASS (no orphan left after the rounds: the leak is fixed)
+or the case:
+
+- DWM's runtime keeps the resources it opened (DWM's `life destroy
+  opened` never comes): what DWM waits for before it lets go.
+- DWM destroys them, its device never closes the allocations (`life
+  close` from DWM's context missing): what the runtime expects of
+  `DestroyResource` for an opened resource.
+- DWM closes them and the kernel never destroys them: another reference
+  (the creator's `DeallocateCb`: `life destroy shared` and its result).
+- The kernel destroys them and the host keeps them: the host's side
+  (`exec_d11_vram_release`).
+
+To run it, from this branch:
+
+1. **The driver.** On the PC: `scripts\win.ps1 drivers` builds the WDDM
+   driver for this checkout's sources (x64 with the EWDK, ARM64 and the
+   ARM64X user-mode drivers with VS 2022) and publishes it as the
+   `windows-drivers` release's `wddm-<key>` asset
+   (`scripts/windows-drivers.sh`, `docs/build-windows.md` "Prebuilt
+   drivers"). The Mac fetches it by the same key: `scripts/build.sh`
+   (its guest-tools stage puts `build/wddm/arm64` in the disc's
+   `WDDMARM\`; check `guest-tools/out/` has a new `guest-tools-*.iso`).
+2. **The run.** On the Air (Windows 11 on Arm, HVF; the library's `win11`
+   machine, `~/vms/machines/win11`, account password `1234`):
+   `W11_PASSWORD=1234 tools/win11-dwm-leak-test.py`. On the PC (x64
+   Windows 11 under WHPX; `scripts/build-windows.sh wddm exec guest`
+   builds the driver, the executor and the disc locally, no publish
+   needed), with mtools on PATH (MSYS2's `mingw64\bin`):
+   `W11_PASSWORD=1234 uv run --no-project --python 3.12 python
+   tools\win11-dwm-leak-test.py C:\Users\david\2ksbox-machines\win11-3d-driver`.
+   ~13 minutes; the report is the last lines, the player's log
+   `build/w11dl/player.log`, the player's own shots `build/w11dl/shots/`
+   (on x64 QMP's screendump of DWM's desktop is black: the lock screen
+   is found by LogonUI opening our driver, once a boot).
+3. **Then** fix what the case names, on this branch, and run it again
+   until PASS. `INSTALL=0` skips the driver's install (a copy whose
+   machine has it already).
+
+Checked on the Air (2026-12-19) with `INSTALL=0` and the driver of
+before this branch, so no lifetime lines: the harness end to end (both
+elevated launches, the restart, both logins) and the orphan count. Orphans
+(resources whose creating context is gone): 3 at the baseline, +5 for each
+Notepad opened and closed (28 after five), 89 after two "Create a user"
+pages, 50 settled 30 s later (the dialog's host had kept some live), 0
+after DWM restarted: `leak: 47 resources (117 MiB) orphaned by the rounds;
+0 left after DWM restarted (DWM held them)`, then `FAIL: no lifetime line
+at all`, as it must without this branch's driver.
+
+Run on the PC (2026-12-19, x64 Windows 11 under WHPX, the
+`win11-3d-driver` machine, the driver installed by the run), the leak is
+not Arm's: with this branch's first driver, 4 orphans at the baseline,
++5 for each Notepad (30 after five), 61 after two "Create a user" pages
+(210 MiB), 61 settled, 0 after DWM restarted, the same as the Air's. Its
+lifetime lines found both bugs above: every creator's `DeallocateCb`
+`0x80070057`, and DWM's device closing none of the 41 shared allocations
+it opened. With the creator's call fixed alone: `DeallocateCb` succeeds,
+the leak unchanged (57 orphans, 177 MiB). With the opened resource
+released too: **PASS**, 0 orphans at every phase, the executor's
+Direct3D 11 memory 224 MiB at the baseline and 248 MiB after both
+dialogs (463 MiB before). With the Direct3D 9 driver fixed the same way
+and three `D3DGAME9` rounds after the dialogs (`D3D9ROUNDS`, windowed:
+d3d9.dll opens the desktop's shared primary at each `CreateDevice`):
+**PASS**, 0 orphans, no Direct3D 9 `DeallocateCb` failure.
+
+Run on the Air (2026-12-19, Windows 11 on Arm under HVF, the library's
+`win11` machine) with the published driver (`windows-drivers` asset
+`wddm-80563346c1c9647a`, fetched by `scripts/build.sh` into the disc's
+`WDDMARM\`, installed by the run): **PASS**, 0 orphans at every phase
+(five Notepads, two "Create a user" pages, three `D3DGAME9` rounds,
+settled, DWM restarted), no Direct3D 9 `DeallocateCb` failure. The
+executor's live Direct3D 11 resources stayed level, 175 at the baseline,
+207 after both dialogs, 231 settled (the dialog's host still live), 201
+after DWM restarted. The tool's "17 DeallocateCb failed" are interleaved
+lines (below): each of the 30 `life destroy` lines that came out whole
+ends in `0x00000000`. Before the fix, the same rounds left 47 resources
+(117 MiB) orphaned until DWM restarted.
+
+The lifetime lines are hard to count by machine: a `d3dptkmd: life`
+line written inside our `DeallocateCb` (the kernel's close) and the
+user-mode line around it go to the DEBUG register a character at a time
+from two CPUs, and come out interleaved. The tool's counts of `destroy`
+lines are low for that reason; the orphan count, from the host, is the
+measure.

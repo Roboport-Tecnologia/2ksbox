@@ -257,6 +257,14 @@ static BOOLEAN g_async = TRUE;          /* the service key's Async (default 1): 
  * failures and refusals, since a line is one DEBUG register write a
  * character, each an exit to the host (a VM exit under HVF). */
 static ULONG g_trace = 0;
+/* The service key's TraceLife = 1: a line for each shared allocation a
+ * device opens or closes and each the kernel destroys, with its host
+ * handle, size and the device's first host context (whose id is its
+ * process's: d3d11's 1 << 31 | pid << 7 | n). For the leak of DWM's opened
+ * surfaces (track M25): DWM kept every shared surface it opened after the
+ * process that made it was gone, until DWM itself restarted. 0, the
+ * default: nothing. */
+static ULONG g_trace_life = 0;
 /* The service key's GdiCpuVisible = 0: redirection bitmaps (TEXTURE) the
  * CPU cannot see, which a blt-model present copies straight into, where a
  * CPU-visible one gets a STAGING copy the CPU moves (track M25, "Where the
@@ -332,6 +340,18 @@ static void dbg_line(const char *s)
 static BOOLEAN log_few(volatile LONG *n, LONG max)
 {
     return g_trace && *n < max && InterlockedIncrement(n) <= max;
+}
+
+/* TraceLife's line: what (open, close, destroy), the allocation, the device */
+static void life_line(const char *what, const D3DPT_ALLOC *al, ULONG ctx)
+{
+    dbg_puts("d3dptkmd: life ");
+    dbg_puts(what);
+    dbg_hex(" handle ", al->handle);
+    dbg_hex(" w ", al->d.w);
+    dbg_hex(" h ", al->d.h);
+    dbg_hex(" ctx ", ctx);
+    dbg_puts("\n");
 }
 
 /* The command window's doorbell: the host runs the batch inside this
@@ -2103,6 +2123,9 @@ static NTSTATUS APIENTRY d3dpt_destroy_allocation(IN_CONST_HANDLE h, IN_CONST_PD
         if (!al) {
             continue;
         }
+        if (g_trace_life && al->d.shared) {
+            life_line(al->handle && al->host_addr != ~0u ? "destroy (released)" : "destroy (never registered)", al, 0);
+        }
         /* the host lets go of its copy at the next submission */
         if (al->handle && al->host_addr != ~0u) {
             KIRQL irql;
@@ -2162,6 +2185,9 @@ static NTSTATUS APIENTRY d3dpt_open_allocation(IN_CONST_HANDLE h, IN_CONST_PDXGK
             return STATUS_INVALID_PARAMETER;
         }
         o->pOpenAllocation[i].hDeviceSpecificAllocation = al;
+        if (g_trace_life && al->d.shared) {
+            life_line("open", al, dev->nctx > 0 ? dev->host_ctx[0] : 0);
+        }
     }
     {
         static volatile LONG logged;
@@ -2177,8 +2203,18 @@ static NTSTATUS APIENTRY d3dpt_open_allocation(IN_CONST_HANDLE h, IN_CONST_PDXGK
 static DXGKDDI_CLOSEALLOCATION d3dpt_close_allocation;
 static NTSTATUS APIENTRY d3dpt_close_allocation(IN_CONST_HANDLE h, IN_CONST_PDXGKARG_CLOSEALLOCATION c)
 {
-    UNREFERENCED_PARAMETER(h);
-    UNREFERENCED_PARAMETER(c);
+    const D3DPT_DEVICE *dev = (const D3DPT_DEVICE *)h;
+    ULONG i;
+
+    if (g_trace_life) {
+        for (i = 0; i < c->NumAllocations; i++) {
+            const D3DPT_ALLOC *al = (const D3DPT_ALLOC *)c->pOpenHandleList[i];
+
+            if (al && al->d.shared) {
+                life_line("close", al, dev && dev->nctx > 0 ? dev->host_ctx[0] : 0);
+            }
+        }
+    }
     return STATUS_SUCCESS;
 }
 
@@ -5379,13 +5415,13 @@ static void note_init_status(PUNICODE_STRING reg, ULONG st)
     note_value(L"InitStatus", REG_DWORD, &st, sizeof(st));
 }
 
-/* The service key's GdiAcceleration and Trace (default 0), GdiCpuVisible
- * and Cached (default 1) (REG_DWORD, 0: off), read once */
+/* The service key's GdiAcceleration, Trace and TraceLife (default 0),
+ * GdiCpuVisible and Cached (default 1) (REG_DWORD, 0: off), read once */
 static void read_settings(PUNICODE_STRING reg)
 {
-    RTL_QUERY_REGISTRY_TABLE q[6];
+    RTL_QUERY_REGISTRY_TABLE q[7];
     WCHAR path[260];
-    ULONG v = 0, cv = 1, ca = 1, tr = 0, as = 1, def = 1, def0 = 0, n = reg && reg->Buffer ? reg->Length / sizeof(WCHAR) : 0;
+    ULONG v = 0, cv = 1, ca = 1, tr = 0, tl = 0, as = 1, def = 1, def0 = 0, n = reg && reg->Buffer ? reg->Length / sizeof(WCHAR) : 0;
 
     if (!n || n >= RTL_NUMBER_OF(path)) {
         return;
@@ -5412,11 +5448,15 @@ static void read_settings(PUNICODE_STRING reg)
     q[4] = q[1];
     q[4].Name = L"Async";
     q[4].EntryContext = &as;
+    q[5] = q[0];
+    q[5].Name = L"TraceLife";
+    q[5].EntryContext = &tl;
     if (NT_SUCCESS(RtlQueryRegistryValues(RTL_REGISTRY_ABSOLUTE, path, q, NULL, NULL))) {
         g_gdi_accel = v != 0;
         g_gdi_cpu_visible = cv != 0;
         g_cached = ca != 0;
         g_trace = tr != 0;
+        g_trace_life = tl != 0;
         g_async = as != 0;
     }
 }

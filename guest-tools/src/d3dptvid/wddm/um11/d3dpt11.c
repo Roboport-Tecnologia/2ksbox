@@ -204,6 +204,7 @@ static UINT fmt_support_base(UINT f)
 /* ------------------------------------------------------------- adapter */
 
 BOOL g_d11_verbose;
+BOOL g_d11_life;
 BOOL g_d11_prof;
 ULONG64 g_d11_prof_cyc[D11P_N], g_d11_prof_n[D11P_N], g_d11_prof_bytes[D11P_N], g_d11_calls;
 static ULONG64 g_prof_tsc0, g_prof_ms0;
@@ -275,6 +276,10 @@ HRESULT APIENTRY OpenAdapter10_2(D3D10DDIARG_OPENADAPTER *o)
     }
     g_d11_verbose = umd_listed("D3D11Trace");
     if (g_d11_verbose) {
+        umd_log_traced();
+    }
+    g_d11_life = umd_listed("D3D11Life");
+    if (g_d11_life) {
         umd_log_traced();
     }
     g_d11_win7 = umd_listed("D3D11Win7");

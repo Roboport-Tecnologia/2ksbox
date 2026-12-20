@@ -337,6 +337,10 @@ static void APIENTRY d11_create_resource(D3D10DDI_HDEVICE h, const D3D11DDIARG_C
                     c->BindFlags, c->MapFlags, c->MiscFlags, r->vram ? " vram" : "", r->d3d9 ? " d3d9" : "");
         }
     }
+    if (g_d11_life && r->shared) {
+        umd_log("d3d11: life create shared kmt 0x%x %ux%u fmt %u bind 0x%x misc 0x%x: 0x%08x", r->kmt, r->r.width, r->r.height,
+                r->r.format, c->BindFlags, c->MiscFlags, hr);
+    }
     if (FAILED(hr)) {
         set_error(d, hr);
         return;
@@ -446,6 +450,9 @@ static void APIENTRY d11_open_resource(D3D10DDI_HDEVICE h, const D3D10DDIARG_OPE
         r->sub[0].row_pitch = a->pitch;
         r->sub[0].depth_pitch = a->pitch * a->h;
     }
+    if (g_d11_life) {
+        umd_log("d3d11: life open kmt 0x%x %ux%u fmt %u", r->kmt, r->r.width, r->r.height, r->r.format);
+    }
     if (g_d11_verbose) {
         umd_log("d3d11: OpenResource %ux%u fmt %u (Direct3D 9 format %u, caps 0x%x)", r->r.width, r->r.height, r->r.format, a->format,
                 a->caps);
@@ -459,14 +466,30 @@ static void APIENTRY d11_destroy_resource(D3D10DDI_HDEVICE h, D3D10DDI_HRESOURCE
     D11_RES *r = RES(hr_);
 
     cmd_flush(d);                                 /* nothing queued may name it once it is gone */
-    if (r->kmt && !r->opened) {
+    if (r->kmt) {
         D3DDDICB_DEALLOCATE da;
+        HRESULT dhr;
 
+        /* A shared resource, made here or opened: the kernel resource and
+         * its allocations go by the runtime's resource alone, the allocation
+         * list empty. An opened one too: its kernel handle is ours to
+         * release, as the made one's ("Handling Resource Creation and
+         * Destruction"), and DWM, which opens every app's surfaces, kept
+         * each until DWM itself restarted. The resource with the list was
+         * refused (E_INVALIDARG): every shared surface waited for its
+         * process's end. Track M25, "DWM keeps the surfaces it opened". */
         ZeroMemory(&da, sizeof(da));
-        da.hResource = r->shared ? r->rt.handle : NULL;
-        da.NumAllocations = 1;
-        da.HandleList = &r->kmt;
-        d->kt->pfnDeallocateCb(d->rt.handle, &da);
+        if (r->shared || r->opened) {
+            da.hResource = r->rt.handle;
+        } else {
+            da.NumAllocations = 1;
+            da.HandleList = &r->kmt;
+        }
+        dhr = d->kt->pfnDeallocateCb(d->rt.handle, &da);
+        if (g_d11_life && (r->shared || r->opened)) {
+            umd_log("d3d11: life destroy %s kmt 0x%x %ux%u: 0x%08x", r->opened ? "opened" : "shared", r->kmt, r->r.width,
+                    r->r.height, dhr);
+        }
     }
     if (r->shadow_mem) {
         HeapFree(GetProcessHeap(), 0, r->shadow_mem);

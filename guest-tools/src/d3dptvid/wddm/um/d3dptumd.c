@@ -58,7 +58,7 @@ typedef struct UMD_RES {
     UINT nsub;
     struct UMD_SUB { UINT off, pitch, slice; const void *sysmem; } *sub;
     BOOL rendered;                                /* the host drew into it: read back before the CPU sees it */
-    BOOL opened;                                  /* another process's allocation (OpenResource): never freed here */
+    BOOL opened;                                  /* another process's allocation (OpenResource): its kernel handle released by hResource */
     BOOL shared;                                  /* a shared resource: allocated and freed through the runtime's handle */
 } UMD_RES;
 
@@ -549,14 +549,33 @@ static HRESULT APIENTRY umd_destroy_resource(HANDLE h, HANDLE hres)
     }
     if (dev->ib.res == r) dev->ib.res = NULL;
     if (dev->z == r) dev->z = NULL;
-    if (r->kmt && !r->opened) {
+    if (r->kmt) {
         D3DDDICB_DEALLOCATE da;
+        HRESULT dhr;
 
+        /* A shared resource, made here or opened: the kernel resource and
+         * its allocations go by the runtime's resource alone, the allocation
+         * list empty; an opened one's kernel handle is ours to release too
+         * ("Handling Resource Creation and Destruction"). As d3dpt11.dll's
+         * d11_destroy_resource: the opened one was kept until the process
+         * ended, the shared one with the list refused (E_INVALIDARG; track
+         * M25, "DWM keeps the surfaces it opened"). */
         ZeroMemory(&da, sizeof(da));
-        da.hResource = r->shared ? r->rt : NULL;
-        da.NumAllocations = 1;
-        da.HandleList = &r->kmt;
-        dev->cb.pfnDeallocateCb(dev->rt, &da);
+        if (r->shared || r->opened) {
+            da.hResource = r->rt;
+        } else {
+            da.NumAllocations = 1;
+            da.HandleList = &r->kmt;
+        }
+        dhr = dev->cb.pfnDeallocateCb(dev->rt, &da);
+        if (FAILED(dhr)) {
+            static LONG logged;
+
+            if (InterlockedIncrement(&logged) <= 8) {
+                umd_log("DestroyResource: DeallocateCb 0x%08x (%s, kmt 0x%x)", dhr,
+                        r->opened ? "opened" : r->shared ? "shared" : "own", r->kmt);
+            }
+        }
     }
     HeapFree(GetProcessHeap(), 0, r->sub);
     HeapFree(GetProcessHeap(), 0, r);
