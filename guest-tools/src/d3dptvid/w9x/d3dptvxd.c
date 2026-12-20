@@ -234,7 +234,8 @@ static BOOL AdapterClaim(void)
 
     for (dev = 0; dev < 32; ++dev) {
         id = PciRead(CFG(dev, 0));
-        if (id == ((DWORD)D3DPT_FB_PCI_DEVICE << 16 | D3DPT_FB_PCI_VENDOR))
+        if (id == ((DWORD)D3DPT_FB_PCI_DEVICE << 16 | D3DPT_FB_PCI_VENDOR) ||
+            id == ((DWORD)D3DPT_FB_PCI_DEVICE << 16 | D3DPT_FB_PCI_VENDOR_NVIDIA))   /* nvidia-id=on */
             break;
     }
     if (dev == 32) { dbg_str("d3dptvxd: adapter not on the bus"); return FALSE; }

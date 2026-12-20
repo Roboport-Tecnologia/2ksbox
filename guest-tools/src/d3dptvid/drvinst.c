@@ -20,6 +20,7 @@
 #include <string.h>
 
 #define HWID "PCI\\VEN_1234&DEV_3D00"
+#define HWID_NV "PCI\\VEN_10DE&DEV_3D00"   /* nvidia-id=on */
 #define INSTALLFLAG_FORCE 0x00000001
 
 typedef BOOL (WINAPI *pfn_update)(HWND, LPCSTR, LPCSTR, DWORD, PBOOL);
@@ -162,7 +163,11 @@ int main(int argc, char **argv)
     CloseHandle(CreateThread(NULL, 0, logo_watcher, NULL, 0, NULL));
     printf("drvinst: installing %s for %s\n", full, HWID);
     fflush(stdout);
-    if (!update(NULL, HWID, full, INSTALLFLAG_FORCE, &need_reboot)) {
+    if (!update(NULL, HWID, full, INSTALLFLAG_FORCE, &need_reboot) &&
+        /* the card with nvidia-id=on (-global d3dpt-vga.nvidia-id=on) */
+        (GetLastError() != 0xE000020B /* ERROR_NO_SUCH_DEVINST */ ||
+         (printf("drvinst: not there, trying %s\n", HWID_NV), fflush(stdout),
+          !update(NULL, HWID_NV, full, INSTALLFLAG_FORCE, &need_reboot)))) {
         DWORD e = GetLastError();
         g_install_done = 1;
         printf("drvinst: failed, error %lu (0x%lx)%s\n", e, e,

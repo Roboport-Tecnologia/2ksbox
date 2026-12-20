@@ -287,6 +287,12 @@ static VP_STATUS NTAPI HwFindAdapter(PVOID ext, PVOID ctx, PWSTR args,
     /* PnP: videoprt already knows the device; this fetches its BARs */
     st = VideoPortGetAccessRanges(d, 0, NULL, 2, ranges, &vendor, &device, &slot);
     if (st != NO_ERROR) {
+        /* nvidia-id=on: the same card under NVIDIA's vendor (d3dpt_fb.h) */
+        vendor = D3DPT_FB_PCI_VENDOR_NVIDIA;
+        slot = 0;
+        st = VideoPortGetAccessRanges(d, 0, NULL, 2, ranges, &vendor, &device, &slot);
+    }
+    if (st != NO_ERROR) {
         VideoPortDebugPrint(Error, "d3dptvid: GetAccessRanges %x\n", st);
         return ERROR_DEV_NOT_EXIST;
     }

@@ -434,7 +434,7 @@ static int adapter_has_irq(void)
     if (locate && first && next && free_lc && free_rd &&
         RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Enum\\PCI", 0, KEY_READ, &pci) == ERROR_SUCCESS) {
         for (i = 0; !irq && RegEnumKeyA(pci, i, d, sizeof d) == ERROR_SUCCESS; i++) {
-            if (strnicmp(d, "VEN_1234&DEV_3D00", 17)
+            if ((strnicmp(d, "VEN_1234&DEV_3D00", 17) && strnicmp(d, "VEN_10DE&DEV_3D00", 17))
                 || RegOpenKeyExA(pci, d, 0, KEY_READ, &dev) != ERROR_SUCCESS)
                 continue;
             for (j = 0; !irq && RegEnumKeyA(dev, j, inst, sizeof inst) == ERROR_SUCCESS; j++) {

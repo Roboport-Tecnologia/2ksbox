@@ -38,13 +38,16 @@ d3dpt11_32.dll=1
 
 [d3dpt.Mfg.NTx86]
 %d3dpt.DeviceDesc%=d3dpt_Install, PCI\VEN_1234&DEV_3D00
+%d3dpt.DeviceDesc%=d3dpt_Install, PCI\VEN_10DE&DEV_3D00
 
 [d3dpt.Mfg.NTamd64]
 %d3dpt.DeviceDesc%=d3dpt_Install64, PCI\VEN_1234&DEV_3D00
+%d3dpt.DeviceDesc%=d3dpt_Install64, PCI\VEN_10DE&DEV_3D00
 
 ; Arm installs what x64 does: SysWOW64 holds the x86 DLLs there too
 [d3dpt.Mfg.NTarm64]
 %d3dpt.DeviceDesc%=d3dpt_Install64, PCI\VEN_1234&DEV_3D00
+%d3dpt.DeviceDesc%=d3dpt_Install64, PCI\VEN_10DE&DEV_3D00
 
 ; The install section's own AddReg: its HKR is the adapter's software key,
 ; where Direct3D looks up the user-mode driver (d3d9.dll loads it by this

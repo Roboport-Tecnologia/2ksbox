@@ -52,7 +52,7 @@ if (-not $mm.Success) { throw "no A.B.C.D DriverVer in $inf" }
 $rel = "$($mm.Groups[1].Value).$($mm.Groups[2].Value).$($mm.Groups[3].Value)"
 $date = $now.Date
 $ver = [version]"$rel.$rev"
-foreach ($d in Get-CimInstance Win32_PnPSignedDriver -Filter "DeviceID LIKE 'PCI\\VEN_1234&DEV_3D00%'" -ErrorAction SilentlyContinue) {
+foreach ($d in Get-CimInstance Win32_PnPSignedDriver -Filter "DeviceID LIKE 'PCI\\VEN_1234&DEV_3D00%' OR DeviceID LIKE 'PCI\\VEN_10DE&DEV_3D00%'" -ErrorAction SilentlyContinue) {
     if (-not $d.DriverVersion) { continue }
     $iv = [version]$d.DriverVersion
     $idate = if ($d.DriverDate) { ([datetime]$d.DriverDate).Date } else { $date }
