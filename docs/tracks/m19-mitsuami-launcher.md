@@ -42,7 +42,7 @@ committing here (the launcher and the player together). A dependency
 change, a new mitsuami version included, means regenerating
 `packaging/flatpak/cargo-sources.json`
 with `scripts/gen-flatpak-cargo-sources.sh` (it runs on macOS too).
-The pin is mitsuami 2.5.4 from crates.io since 2026-12-10 (below; 2.5.3 from 2026-12-07, 2.5.2 from 2026-12-05, 2.5.1 from 2026-11-24, 2.5.0 from 2026-11-20, 1.3.6 from 2026-10-20): 1.0.0 (`0e21f20`, pinned
+The pin is mitsuami 2.6.0 from crates.io since 2026-12-20 (below; 2.5.4 from 2026-12-10, 2.5.3 from 2026-12-07, 2.5.2 from 2026-12-05, 2.5.1 from 2026-11-24, 2.5.0 from 2026-11-20, 1.3.6 from 2026-10-20): 1.0.0 (`0e21f20`, pinned
 2026-10-04, 53 commits past `48e4801`: 1.0.0 and three security and
 performance passes) plus three, of which one is code: an AppKit surface
 that grabs the keyboard turns the system's shortcuts off for the grab
@@ -166,7 +166,18 @@ the paint commits the window surface, as well as after it. Placed only
 after, a move waited for a later commit, so a frame that damaged
 nothing left the surface where the widget had been (M22's tiled-window
 offset, `tracks/m22-mitsuami-player.md` step 2; fixed, user).
-2.5.4 (the pin since 2026-12-10) changes only WinUI's check boxes: one
+2.6.0 (the pin since 2026-12-20) adds a Win32 backend (the classic
+controls, no Windows App Runtime needed) and chooses toolkits as the
+app starts. The launcher and the player turn on its `win32-fallback`
+feature by default (their own `win32-fallback`, which does nothing
+off Windows): WinUI 3 where the Windows App Runtime can be had, Win32
+where it can't, `MITSUAMI_BACKEND=winui` or `=win32` to pick one. Found
+on the way and fixed before the release (user, 2026-12-20): a Win32
+list jumped back to its first row when clicked (the click's empty
+selection reached the launcher, which chose the first machine),
+Seamless Mouse crashed the player (a re-entrant borrow in the cursor
+code), and the machine rows' context menus never opened.
+2.5.4 (from 2026-12-10) changes only WinUI's check boxes: one
 with no label is just the box, where the template's `MinWidth` of 120
 had left a wide gap before each shader parameter's name and slider in
 the shader editor, on Windows only (user).
