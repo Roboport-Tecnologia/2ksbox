@@ -1,7 +1,8 @@
 # 2ksbox
 
-Run Windows 98, Windows XP, Windows 7 and DOS the way the machines of
-the era did, and Windows 11 beside them.
+2ksbox ("two-kays-box") runs Windows 98, Windows XP,
+Windows 7 and DOS the way the machines of the era did, and Windows 11
+beside them.
 Period 3D games run accelerated on your GPU, the picture goes through a
 CRT shader instead of a blurry stretched rectangle, and the CD-ROM drive
 runs raw dumps of the discs you own, copy protection included.
