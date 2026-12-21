@@ -19,3 +19,11 @@
 .imported-doc > h1:first-child {
 	display: none;
 }
+
+/* An embedded video, at 16:9 across the content column. */
+.video iframe {
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	height: auto;
+	border: 0;
+}
