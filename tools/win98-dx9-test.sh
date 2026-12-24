@@ -28,7 +28,7 @@ IMG="${1:-$HOME/.local/share/2ksbox/machines/base98-br/disk.qcow2}"
 T="$ROOT/build/test"
 export RAW="${RAW:-$T/w98.raw}" OUT="${OUT:-$T/w98}"
 TESTS="$ROOT/guest-tools/out/iso/TESTS" DRV="$ROOT/guest-tools/out/driver"
-PROBES="CUBETEST STRMTEST VOLTEST FMTTEST BUMPTEST SPRTEST ANISTEST PATCHTST MSAATEST MGDTEST SHTEST CKTEST EBTEST"
+PROBES="CUBETEST STRMTEST VOLTEST FMTTEST BUMPTEST SPRTEST ANISTEST PATCHTST MSAATEST MS9TEST MGDTEST SHTEST CKTEST EBTEST"
 for f in "$TESTS/D3DGAME9.EXE" "$DRV/DDTEST.EXE" "$ROOT/guest-tools/out/driver9x/setbpp.exe" \
          "$T/g9-native.bmp" "$T/f9-native.bmp" "$T/f9-native.lines"; do
   [ -f "$f" ] || { echo "missing $f (guest-tools/build-*.sh, scripts/test.sh host)"; exit 1; }

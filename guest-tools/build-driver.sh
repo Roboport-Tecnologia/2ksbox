@@ -139,6 +139,9 @@ done
 echo "==> d9ctest.exe (the resources d3d9.dll creates on the driver, and float render-target readback; M16)"
 "$CC" -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os -march=pentium3 -mtune=generic \
   -o "$OUT/d9ctest.exe" "$SRC/d9ctest.c" -lgdi32 -luser32
+echo "==> ms9test.exe (multisampling through d3d9.dll, NONMASKABLE's quality levels)"
+"$CC" -O2 -Wall -D__MSVCRT_VERSION__=0x700 -mcrtdll=msvcrt-os -march=pentium3 -mtune=generic \
+  -o "$OUT/ms9test.exe" "$SRC/ms9test.c" -ld3d9 -lgdi32 -luser32
 # the DX8 feature probes (d3d8probe.h): each one says "not offered" while the
 # driver lacks its feature and is the feature's check once it has it
 for t in cubetest strmtest voltest fmttest bumptest sprtest anistest patchtst msaatest mgdtest gammatest; do

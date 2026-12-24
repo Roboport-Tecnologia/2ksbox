@@ -1514,7 +1514,11 @@ n − 1 for n samples). `ddflags=0x8000000` (`DDF_NO_MSAA`).
   of a multisampled back buffer is a driver blt, and there is no blitter
   ("Blit caps and the HEL"). A flip needs nothing new.
 - **Test.** MSAATEST, a full-screen 640×480×16 4-sample device, reads
-  the edge from the front buffer after the flip.
+  the edge from the front buffer after the flip. MS9TEST does d3d9.dll's
+  counts and `NONMASKABLE` levels, by the shades on a resolved edge
+  (`guest-ms9`, `win98-dx9`). XP's first multisampled device after a start
+  draws a black first frame, with the driver before 2026-12-19 too; the
+  cause is not known.
 
 ### The DX8 feature probes
 

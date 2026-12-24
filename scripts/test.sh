@@ -180,7 +180,7 @@ skip() { want "$1" || return 0; SKIP+=("$1: $2"); printf '  SKIP %s (%s)\n' "$1"
 fail_note() { want "$1" || return 0; FAIL+=("$1"); printf '  FAIL %s\n' "$*"; }
 # the XP half of the guest stage could not start: a skip of every check in it
 skip_guest() {
-  want guest guest-cdimage guest-dirdisc xp-clock guest-run guest-ddvm guest-G9 guest-G8 guest-F9 "guest-G9=native" \
+  want guest guest-cdimage guest-dirdisc xp-clock guest-run guest-ddvm guest-ms9 guest-G9 guest-G8 guest-F9 "guest-G9=native" \
     "guest-G9~rig" "guest-G8=native" "guest-G8~rig" "guest-F9=native" "guest-F9-log=native" pad-guest-xp \
     pad-guest-98 || return 0
   SKIP+=("guest: $1"); printf '  SKIP guest (%s)\n' "$1"
@@ -3628,7 +3628,7 @@ guest_stage() {
   [ -f "$OUT/g9-native.bmp" ] && [ -f "$OUT/f9-native.bmp" ] || { skip_guest "run the host stage first (native oracle frames)"; return; }
   # XP on the display driver through its own runtime (M16 step 7): a fresh
   # overlay, the driver installed from the ISO, then the scenes in one boot
-  if want guest-run guest-ddvm guest-G9 guest-G8 guest-F9 "guest-G9=native" "guest-G9~rig" \
+  if want guest-run guest-ddvm guest-ms9 guest-G9 guest-G8 guest-F9 "guest-G9=native" "guest-G9~rig" \
           "guest-G8=native" "guest-G8~rig" "guest-F9=native" "guest-F9-log=native"; then
     rm -f "$OUT"/G9.BMP "$OUT"/G8.BMP "$OUT"/F9.BMP "$OUT"/guest-*.log
     echo "  XP: $img (overlay), ISO: $iso"
@@ -3636,13 +3636,17 @@ guest_stage() {
       echo "  $(tail -1 "$OUT/xpdx9.log")"
     else FAIL+=(guest-run); echo "  FAIL guest-run — $OUT/xpdx9.log"; tail -3 "$OUT/xpdx9.log" | sed 's/^/       /'; fi
     local g
-    for g in G9.BMP G8.BMP F9.BMP guest-ddvmtest.log guest-d3dgame9.log guest-d3dgame8.log guest-d3dfeat9.log; do
+    for g in G9.BMP G8.BMP F9.BMP guest-ddvmtest.log guest-d3dgame9.log guest-d3dgame8.log guest-d3dfeat9.log guest-ms9test.log; do
       [ -f "$OUT/xpdx9/$g" ] && cp "$OUT/xpdx9/$g" "$OUT/"
     done
     # a Vice City-style launcher check through Windows' own ddraw.dll: the driver's video memory
     if grep -qiF "ddraw.dll is C:\\WINDOWS" "$OUT/guest-ddvmtest.log" 2>/dev/null && grep -q ": enough" "$OUT/guest-ddvmtest.log"; then
       PASS+=(guest-ddvm); echo "  PASS guest-ddvm"; grep "GetAvailableVidMem" "$OUT/guest-ddvmtest.log" | tr -d '\r' | sed 's/^/       /'
     else FAIL+=(guest-ddvm); echo "  FAIL guest-ddvm — $OUT/guest-ddvmtest.log"; cat "$OUT/guest-ddvmtest.log" 2>/dev/null | tr -d '\r' | sed 's/^/       /'; fi
+    # DX9 multisampling: NONMASKABLE's levels are the sample counts they stand for
+    if tr -d '\r' < "$OUT/guest-ms9test.log" 2>/dev/null | grep -qE '^ms9test: [1-9][0-9]* cases, 0 failed'; then
+      PASS+=(guest-ms9); echo "  PASS guest-ms9"; tr -d '\r' < "$OUT/guest-ms9test.log" | grep "not judged\|^ms9test:" | sed 's/^/       /'
+    else FAIL+=(guest-ms9); echo "  FAIL guest-ms9 — $OUT/guest-ms9test.log"; tr -d '\r' < "$OUT/guest-ms9test.log" 2>/dev/null | grep "FAIL\|not the scene\|^ms9test:" | sed 's/^/       /'; fi
 
     local f
     for f in G9 G8; do
