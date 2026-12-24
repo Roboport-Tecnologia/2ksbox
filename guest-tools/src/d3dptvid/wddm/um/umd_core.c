@@ -214,6 +214,11 @@ UINT umd_ms_levels(ULONG fmt, ULONG type)
     return gdi2(D3DGDI2_TYPE_GETMULTISAMPLEQUALITYLEVELS_, &m, sizeof(m)) == DD_OK ? m.QualityLevels : 0;
 }
 
+ULONG umd_ms_samples(ULONG type, ULONG quality)
+{
+    return d3dpt_ms_samples(type, quality);
+}
+
 ULONG umd_row_bytes(ULONG fmt, ULONG w)
 {
     return fmt_row_bytes(fmt, w);

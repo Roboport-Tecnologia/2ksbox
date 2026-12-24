@@ -400,8 +400,8 @@ static ULONG umd_res_caps(const D3DDDIARG_CREATERESOURCE *c)
         caps = D3DPT_VS_RENDER_TARGET;
     }
     if (c->Flags.AutogenMipmap && (caps & D3DPT_VS_TEXTURE)) caps |= D3DPT_VS_AUTOGEN;
-    if (c->MultisampleType >= D3DDDIMULTISAMPLE_2_SAMPLES && c->MultisampleType <= D3DDDIMULTISAMPLE_16_SAMPLES) {
-        caps |= (ULONG)c->MultisampleType << D3DPT_VS_SAMPLES_SHIFT;
+    if (umd_ms_samples((ULONG)c->MultisampleType, (ULONG)c->MultisampleQuality) > 1) {
+        caps |= umd_ms_samples((ULONG)c->MultisampleType, (ULONG)c->MultisampleQuality) << D3DPT_VS_SAMPLES_SHIFT;
     }
     return caps;
 }

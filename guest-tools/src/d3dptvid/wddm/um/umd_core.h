@@ -20,6 +20,7 @@ HRESULT umd_caps_ext(void *out, UINT size);        /* D3DHAL_D3DEXTENDEDCAPS (DX
 UINT umd_format_count(void);
 BOOL umd_format(UINT i, ULONG *fmt, ULONG *ops, ULONG *ms);   /* ms: flip types low word, blt types high */
 UINT umd_ms_levels(ULONG fmt, ULONG type);
+ULONG umd_ms_samples(ULONG type, ULONG quality);   /* a resource's sample count (NONMASKABLE's by its quality level) */
 
 /* the core's format arithmetic */
 ULONG umd_row_bytes(ULONG fmt, ULONG w);
