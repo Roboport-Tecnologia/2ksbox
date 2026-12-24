@@ -15,11 +15,15 @@ description = "The player (doc 02/03) in a mitsuami window: player-core's machin
 [workspace]
 
 [features]
-default = ["gtk", "gilrs"]
+default = ["gtk", "gilrs", "win32-fallback"]
 # The Linux toolkit (ADR-023): GTK 4 by default, Kirigami with `kde`.
 # Neither makes a difference on macOS or Windows.
 gtk = ["mitsuami/gtk"]
 kde = ["mitsuami/kde"]
+# Windows: WinUI 3 where the Windows App Runtime is, the Win32 controls
+# where it is not (mitsuami's `win32-fallback`, 2.6.0; MITSUAMI_BACKEND=
+# winui or =win32 picks one; docs/tracks/m19-mitsuami-launcher.md).
+win32-fallback = ["mitsuami/win32-fallback"]
 # player-core's switches (its Cargo.toml): real gamepads, and which
 # libqemu-embed is linked, a second target being a second binary.
 gilrs = ["player-core/gilrs"]
@@ -35,7 +39,7 @@ qemu-embed = { path = "../qemu-embed" }
 # The crates.io release, exact (ADR-023), the launcher's version: bump
 # both together. For work on both repositories at once, a `[patch]` in a
 # local, uncommitted `.cargo/config.toml` (docs/tracks/m19-mitsuami-launcher.md).
-mitsuami = { version = "=2.5.4", default-features = false }
+mitsuami = { version = "=2.6.0", default-features = false }
 # The disc shelf's model, the launcher's (doc 07), for the Disc menu: the
 # machine's drive (track M22 step 5), and Insert Game Installer… (the
 # `installer` feature, `installer.rs`). Without `download`, so no TLS
