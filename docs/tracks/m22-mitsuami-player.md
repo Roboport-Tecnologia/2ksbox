@@ -440,6 +440,13 @@ publish→presented p50 (p95):
 - A live guest (`base98-br`, CRT Aperture, headless sway) over 150 s:
   subsurface 5.9–7.9 ms p50 (16.2 p95), offload 34.6–40.4 ms (48.1).
 
+### The performance overlay (2026-12-23, user)
+
+View > Performance (Ctrl+Alt+P), after the one in the user's wow-vr:
+`player-core/src/perf.rs`, designed in doc 03 "The performance overlay",
+checked by `perf-overlay`. Open: the CPU figure on macOS, which needs the
+virtual CPUs' Mach threads (QEMU's `thread-id` is the process there).
+
 ### Why QEMU links a GLib of its own
 
 With the system GLib the live guest aborted as soon as QEMU ran. QEMU's

@@ -33,6 +33,7 @@ turn a machine off.
 | Ctrl+Alt+0 | Scale: the largest that fits |
 | Ctrl+Alt+1 to 4 | Scale: 1x to 4x |
 | Ctrl+Alt+Shift+0 | Fit the window to the picture |
+| Ctrl+Alt+P | Show or hide the performance overlay |
 | Ctrl+Alt+S | Save a screenshot of the machine's raw display output |
 | Ctrl+Alt+Shift+S | Save a screenshot of the picture as the window shows it, CRT shader included, without the black bars around it |
 
@@ -40,6 +41,26 @@ Screenshots go to your Pictures folder, in `2ksbox`, numbered
 `2ksbox-0001.png`, `2ksbox-0002.png` and so on. The Mac App Store
 version and the Flatpak save them to your machines folder instead
 (Help > Open Machines Folder).
+
+## The performance overlay
+
+*View* > **Performance** (Ctrl+Alt+P) shows how a game runs, in the
+picture's top left corner:
+
+- **FPS** is the frames the game showed in the last second, and **1% low**
+  the rate of its slowest ones. A game in a window or without 3D shows
+  **updates/s** instead, how often the screen changed. On Windows 7 and
+  11 the figures are the whole desktop's.
+- The graph has a bar for each of the last 180 frames, the newest on the
+  right. Taller is slower. Green bars keep up with the machine's screen,
+  yellow and red ones don't. The line is the time a frame has.
+- **CPU** is how busy the machine's processor keeps your computer. Near
+  100%, the processor is what limits the game. It isn't shown on a Mac,
+  or for a Windows 11 machine on a Windows computer.
+- **player** is the time 2ksbox takes to show a finished frame, and
+  **skipped** the frames replaced by a newer one before they were shown.
+
+Screenshots leave the overlay out.
 
 ## The mouse
 

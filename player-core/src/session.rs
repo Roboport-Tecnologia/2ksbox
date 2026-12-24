@@ -8,7 +8,7 @@
 use crate::gpu::{present_guest_frame, Gpu};
 use crate::pattern::{self, Pattern};
 use crate::sweep::{self, Calib, Sweep};
-use crate::{audio, hard_exit, qemu_vm, qmp, shot_every, Args};
+use crate::{audio, hard_exit, perf, qemu_vm, qmp, shot_every, Args};
 use qemu_embed::Qemu;
 use std::sync::Arc;
 use std::time::Instant;
@@ -37,6 +37,11 @@ pub struct Session {
     /// was taken in, so a run shoots once per bucket however often it
     /// redraws.
     shot_bucket: u64,
+    /// The performance overlay's measuring (a guest's only) and painter.
+    perf: Option<Arc<perf::Meter>>,
+    painter: perf::Painter,
+    /// the guest's vertical blank is the host screen's (`host-vblank`)
+    follows_blank: bool,
     /// Set once the machine is being shut down: no further calls into the
     /// VM handle, which the QEMU thread is about to destroy.
     closing: bool,
@@ -58,6 +63,9 @@ impl Session {
             _audio: None,
             latency: Vec::new(),
             shot_bucket: 0,
+            perf: None,
+            painter: Default::default(),
+            follows_blank: false,
             closing: false,
         };
         if let Some(target) = args.calib.clone() {
@@ -119,8 +127,14 @@ impl Session {
         }
         let audio_cfg = audio_out.as_ref().map(|o| (ring, o.sample_rate));
         session._audio = audio_out;
+        let perf_wake = waker.clone().unwrap_or_else(|| Arc::new(|| {}));
+        // a guest whose vertical blank follows the host's screen
+        session.follows_blank = args.qemu.iter().any(|a| a.contains("host-vblank=on"));
         let (vm, display, join, qmp) = qemu_vm::start(args.qemu.clone(), audio_cfg, waker, gpu.zero_copy(), gpu.scanout_ring());
         session.qemu_thread = Some(join);
+        let meter = display.perf();
+        meter.start_monitor(qmp.clone(), perf_wake);
+        session.perf = Some(meter);
         session.source = Source::Qemu {
             vm,
             display,
@@ -129,6 +143,26 @@ impl Session {
             qmp_exec_done: false,
         };
         session
+    }
+
+    /// The performance overlay's measuring, while there is a guest.
+    pub fn perf(&self) -> Option<Arc<perf::Meter>> {
+        self.perf.clone()
+    }
+
+    /// The performance overlay as it stands, or none, for the next frame.
+    fn paint_overlay(&mut self, gpu: &mut Gpu) {
+        match self.perf.as_ref().filter(|m| m.is_on()) {
+            Some(meter) => {
+                if let Some(rgba) = self.painter.paint(meter) {
+                    gpu.set_overlay(&rgba, perf::WIDTH as u32, perf::HEIGHT as u32);
+                }
+            }
+            None => {
+                gpu.clear_overlay();
+                self.painter = Default::default();
+            }
+        }
     }
 
     /// The machine's handle, while it may be called.
@@ -201,6 +235,7 @@ impl Session {
                 published = present_guest_frame(gpu, display, last_seq, composite_cursor);
             }
         }
+        self.paint_overlay(gpu);
         gpu.render(frame);
         published
     }
@@ -229,6 +264,9 @@ impl Session {
             }
         }
         if let Some(t) = published {
+            if let Some(meter) = &self.perf {
+                meter.presented(t);
+            }
             // publish→present (measured after the present call), doc 03's latency gate
             self.latency.push(t.elapsed().as_secs_f32() * 1000.0);
             if self.latency.len() >= 240 {
@@ -316,6 +354,9 @@ impl Session {
             let verbose = std::env::var("PLAYER_QMP").is_ok();
             for ev in qmp.take_events() {
                 let name = ev["event"].as_str().unwrap_or("?");
+                if name == "RESUME" {
+                    display.perf().clear(); // a pause is no slow frame
+                }
                 if verbose || qmp::is_notable(name) {
                     eprintln!("[qmp] event {name} {}", ev.get("data").unwrap_or(&serde_json::Value::Null));
                 }
@@ -373,6 +414,9 @@ impl Session {
         } = &mut self.source
         {
             if present_guest_frame(gpu, display, last_seq, true).is_some() {
+                if let Some(rgba) = self.perf.as_ref().filter(|m| m.is_on()).and_then(|m| self.painter.paint(m)) {
+                    gpu.set_overlay(&rgba, perf::WIDTH as u32, perf::HEIGHT as u32);
+                }
                 gpu.render(None);
                 if let Some(every) = every {
                     let bucket = *last_seq / every;
@@ -412,6 +456,9 @@ impl Session {
         let guest = crate::screen::guest_refresh_mhz(host_mhz);
         if let Some(vm) = self.vm() {
             vm.set_refresh_rate(guest);
+        }
+        if let Some(meter) = self.perf.as_ref().filter(|_| self.follows_blank) {
+            meter.set_budget(guest);
         }
         guest
     }

@@ -3157,6 +3157,13 @@ host_stage() {
   else
     skip companions-env "needs $PLAYER and a display (it runs the player)"
   fi
+  # the performance overlay's figures on a guest whose load is known (doc 03)
+  if [ -x $PLAYER ] && { [ "$OS" != Linux ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; }; then
+    run_check perf-overlay perf-overlay.log python3 tools/perf-overlay-test.py \
+      "$(np "$ROOT/$PLAYER")" "$(np "$ROOT/qemu/pc-bios")" "$OUT/perf-overlay" || true
+  else
+    skip perf-overlay "needs $PLAYER and a display (it runs the player)"
+  fi
   if [ -x $QSYS ]; then
     run_check sb-mixer sb-mixer.log sb_mixer_check || true
   fi

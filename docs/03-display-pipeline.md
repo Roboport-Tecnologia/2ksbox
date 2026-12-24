@@ -289,6 +289,45 @@ photons at 60 Hz, measured.
   per-100-frames counter is `PLAYER_REFRESH_LOG=1`, beside
   `PLAYER_LATENCY` and `PLAYER_CURSOR_LOG`.
 
+### The performance overlay
+
+View > Performance (**Ctrl+Alt+P**, `player-core/src/perf.rs`) draws the
+guest's frame rate, a graph of its last 180 frame times and what holds
+them up over the picture's top left corner, after the CRT chain and in
+the window's own pixels. No screenshot has it.
+
+- **Frames are timed where QEMU publishes them**, on its thread, not
+  where they are drawn: the render thread takes only the newest, so a
+  time taken there would hide each one it skipped. Those are counted
+  apart ("skipped": replaced before they were drawn, in the last second).
+- **What counts as a frame** is what publishes it: an OpenGL swap, a
+  Direct3D scanout slot, or a whole frame a device pushed itself (a flip
+  read back, the Voodoo 2's end of frame, virtio-gpu's flush). What a
+  refresh tick finds changed on the VGA surface is none of these (a
+  windowed or 2D game may have drawn several frames by then, or half of
+  one), so it reads "updates/s", never FPS, and is ignored while real
+  frames came in the last second. A ring slot shown again while on show
+  is no new frame (a held slot gets none): a refresh tick and a flip's
+  retry can both show one, which read 64 for D3DGAME9's 60. On Windows 7 and 11 the desktop's
+  compositor presents, so the figures are the desktop's there.
+- **The budget line** is the guest's blank, not the host's screen: a
+  steady 60 on a 144 Hz screen is no slow game. That is 60 Hz, or the
+  rate the player gives a guest whose blank follows the screen
+  (`host-vblank`, M24). Green is within 1.1 budgets, yellow within 2, red
+  past that; the top is 3.
+- **CPU** is the busiest virtual CPU's host thread (its id from QMP's
+  `query-cpus-fast`): near 100 % under TCG, emulating the CPU is the
+  limit; well under it, the game waits for something. Left out on macOS,
+  where QEMU reports its process for the thread, and under WHPX, where a
+  guest's time is no thread's.
+- **player** is publish to present, as `PLAYER_LATENCY`'s.
+- A thread of its own redraws it four times a second, or a guest that
+  stopped drawing would leave the last good figures up; a frame already
+  three budgets late has a bar while it lasts.
+
+Off, it costs a published frame one atomic load. `PLAYER_PERF=1` logs the
+figures (`docs/development.md`); the check is `perf-overlay`.
+
 ## Input path
 
 Window events go to QEMU's input injection directly on the UI thread

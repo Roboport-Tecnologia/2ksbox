@@ -91,6 +91,12 @@ pub struct Gpu {
     /// scanline (the player's View > Scale), or `None` for the largest
     /// that fits. A surface too small for it crops the picture (`fit`).
     fixed_scale: Option<u32>,
+    /// The performance overlay (`perf.rs`), blended over the finished
+    /// picture in the window's own pixels, so no shader touches it; its
+    /// pixels are drawn `overlay_scale` of the screen's across.
+    overlay: Option<Shown>,
+    overlay_pipeline: wgpu::RenderPipeline,
+    overlay_scale: u32,
 }
 
 impl Gpu {
@@ -270,6 +276,8 @@ impl Gpu {
         let pipeline = make_pipeline("blit", config.format, None);
         let cursor_pipeline = make_pipeline("cursor", wgpu::TextureFormat::Bgra8Unorm, Some(wgpu::BlendState::ALPHA_BLENDING));
 
+        let overlay_pipeline = make_pipeline("overlay", config.format, Some(wgpu::BlendState::ALPHA_BLENDING));
+
         let adapter_info = adapter.get_info();
         if adapter_info.backend == wgpu::Backend::Dx12 {
             eprintln!("[gpu] {} on Direct3D 12, shaders compiled by {dx12_compiler}", adapter_info.name);
@@ -306,6 +314,9 @@ impl Gpu {
             follows_window: false,
             min_size_changed: false,
             fixed_scale: None,
+            overlay: None,
+            overlay_pipeline,
+            overlay_scale: 1,
         })
     }
 
@@ -785,6 +796,91 @@ impl Gpu {
         pass.draw(0..3, 0..1);
     }
 
+    /// The performance overlay's new pixels (straight RGBA).
+    pub(crate) fn set_overlay(&mut self, rgba: &[u8], w: u32, h: u32) {
+        let size = wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        };
+        if self.overlay.is_none() {
+            let tex = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("overlay"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                // the target's encoding, so the colours land as they are
+                format: if self.config.format.is_srgb() {
+                    wgpu::TextureFormat::Rgba8UnormSrgb
+                } else {
+                    wgpu::TextureFormat::Rgba8Unorm
+                },
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            let bg = self.make_bind_group(&tex);
+            self.overlay = Some((tex, bg, w, h));
+        }
+        self.queue.write_texture(
+            self.overlay.as_ref().unwrap().0.as_image_copy(),
+            rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: None,
+            },
+            size,
+        );
+    }
+
+    pub(crate) fn clear_overlay(&mut self) {
+        self.overlay = None;
+    }
+
+    /// The surface's pixels per point: the overlay is as big on a HiDPI
+    /// screen as on any.
+    pub fn set_overlay_scale(&mut self, scale: f64) {
+        self.overlay_scale = (scale.round() as u32).max(1);
+    }
+
+    /// The overlay in the picture's top left corner, or the window's where
+    /// the picture runs past it. Nothing in a window it does not fit.
+    fn draw_overlay(&self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
+        let Some((_, bg, w, h)) = &self.overlay else { return };
+        let (sw, sh) = self.surface_size();
+        let (px, py, ..) = self.viewport();
+        // a window with no room for it at the screen's scale: a smaller one
+        let Some((x, y, w, h)) = (1..=self.overlay_scale).rev().find_map(|scale| {
+            let (w, h, gap) = (w * scale, h * scale, 8 * scale);
+            let x = (px.max(0.0) as u32 + gap).min(sw.checked_sub(w)?);
+            let y = (py.max(0.0) as u32 + gap).min(sh.checked_sub(h)?);
+            Some((x, y, w, h))
+        }) else {
+            return;
+        };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("overlay"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+                depth_slice: None,
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+        pass.set_pipeline(&self.overlay_pipeline);
+        pass.set_bind_group(0, bg, &[]);
+        pass.draw(0..3, 0..1);
+    }
+
     /// Write what the window shows as a PNG: the picture after the geometry
     /// stage and the CRT chain, cropped to the picture (the viewport, and of
     /// it what the window shows), so no black bars (user, 2026-11-05). The
@@ -821,6 +917,10 @@ impl Gpu {
                 label: Some("window shot"),
             });
         self.draw_picture(&mut encoder, &view);
+        // the overlay is no part of the picture; a script checks it so
+        if std::env::var_os("PLAYER_PERF_SHOT").is_some() {
+            self.draw_overlay(&mut encoder, &view);
+        }
         self.queue.submit(Some(encoder.finish()));
         let (w, h, rgb) = shader_chain::read_texture(&self.device, &self.queue, &tex);
         let (w, h, rgb) = crop_rgb(w, h, &rgb, self.viewport());
@@ -1185,6 +1285,7 @@ impl Gpu {
                 label: Some("frame"),
             });
         self.draw_picture(&mut encoder, &view);
+        self.draw_overlay(&mut encoder, &view);
         self.queue.submit(Some(encoder.finish()));
     }
 

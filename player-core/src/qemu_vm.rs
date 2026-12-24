@@ -2,6 +2,7 @@
 //! (QEMU thread, BQL held, so copy and return), publishes frames to the
 //! render thread.
 
+use crate::perf;
 use qemu_embed::{Qemu, RawDisplayCb};
 use std::ffi::{c_int, c_void};
 use std::sync::mpsc;
@@ -258,6 +259,10 @@ struct Shared {
     cursor_y: i32,
     // the UI draws the sprite into the frame (`cursor_sprite`)
     sprite_wanted: bool,
+    // the size of the OpenGL ring's slots, as last offered
+    gl_size: (usize, usize),
+    // the performance overlay's measuring: every frame is timed here
+    perf: Arc<perf::Meter>,
 }
 unsafe impl Send for Shared {}
 
@@ -313,6 +318,10 @@ impl CursorImage {
 pub struct Display(Arc<Mutex<Shared>>);
 
 impl Display {
+    /// The performance overlay's measuring.
+    pub fn perf(&self) -> Arc<perf::Meter> {
+        self.0.lock().unwrap().perf.clone()
+    }
     /// True once QEMU's main loop has returned (guest power-off, `quit`).
     pub fn stopped(&self) -> bool {
         self.0.lock().unwrap().stopped
@@ -332,6 +341,7 @@ impl Display {
         if s.front.seq == last_seq || s.front.width == 0 {
             return None;
         }
+        s.perf.taken();
         let dirty = s.front.pending.take();
         // slots shown since the last take and replaced before it, never
         // drawn: the device may have them back now (M26)
@@ -593,6 +603,7 @@ unsafe extern "C" fn on_3d_frame(ud: *mut c_void, px: *const u8, w: c_int, h: c_
     s.front.pending = Some(Rect::whole(w, h));
     s.front_stale = true;
     publish_trace(&format_args!("readback {w}x{h}"));
+    s.perf.frame(perf::Kind::OpenGl, (w, h));
     s.front.ext_slot = None;
     s.front.seq += 1;
     s.front.published = std::time::Instant::now();
@@ -632,6 +643,7 @@ unsafe extern "C" fn on_3d_dmabuf(
         libc::close(fd);
         return 1;
     }
+    s.gl_size = (w as usize, h as usize);
     s.dmabufs.push(DmaBuf {
         slot: slot as usize,
         fd,
@@ -659,6 +671,7 @@ unsafe extern "C" fn on_3d_iosurface(
     if !s.zero_copy || slot < 0 || iosurface.is_null() {
         return 0;
     }
+    s.gl_size = (w as usize, h as usize);
     s.dmabufs.push(DmaBuf {
         slot: slot as usize,
         fd: -1,
@@ -703,6 +716,7 @@ unsafe extern "C" fn on_3d_frame_ready(ud: *mut c_void, slot: c_int) {
     let mut s = shared.lock().unwrap();
     note_3d_frame(&mut s);
     publish_trace(&format_args!("slot {slot}"));
+    s.perf.frame(perf::Kind::OpenGl, s.gl_size);
     s.front.ext_slot = Some(slot as usize);
     s.front.seq += 1;
     s.front.published = std::time::Instant::now();
@@ -789,6 +803,11 @@ unsafe extern "C" fn on_scanout_slot(ud: *mut c_void, slot: c_int) {
         push_held(&s);
     }
     publish_trace(&format_args!("scanout slot {slot}"));
+    // the slot already on show is shown again (a refresh tick and a flip's
+    // retry both found its copy done): held, it can have no new frame
+    if s.front.ext_slot != Some(ext) {
+        s.perf.frame(perf::Kind::Direct3d, (s.width, s.height));
+    }
     s.front_stale = true;
     s.scanout_shown = true;
     s.vga_dirty = false;
@@ -863,6 +882,12 @@ fn is_uniform(s: &Shared) -> bool {
 }
 
 unsafe extern "C" fn on_refresh_done(ud: *mut c_void) {
+    publish_surface(ud, perf::Kind::Screen);
+}
+
+/// The surface as it stands is the newest frame, if anything changed on
+/// it: a refresh tick's (`Kind::Screen`), or a whole one a device pushed.
+unsafe fn publish_surface(ud: *mut c_void, kind: perf::Kind) {
     let shared = &*(ud as *const Mutex<Shared>);
     let mut s = shared.lock().unwrap();
     if s.width == 0 {
@@ -921,6 +946,7 @@ unsafe extern "C" fn on_refresh_done(ud: *mut c_void) {
         switched_at,
         blanked,
         front_stale,
+        perf,
         ..
     } = &mut *s;
     // XP paints the whole screen white around a mode switch (seen on the
@@ -958,6 +984,9 @@ unsafe extern "C" fn on_refresh_done(ud: *mut c_void) {
     }
     if let Some(r) = region {
         front.pending = Some(Rect::union(front.pending, r));
+        if !transitional {
+            perf.frame(kind, (w, h));
+        }
     }
     publish_trace(&format_args!("vga {}x{}{}", front.width, front.height,
                                 if transitional { " (transitional)" } else { "" }));
@@ -1012,7 +1041,7 @@ unsafe extern "C" fn on_refresh_done(ud: *mut c_void) {
 unsafe extern "C" fn on_flush(ud: *mut c_void) {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *ON.get_or_init(|| std::env::var("PLAYER_FLUSH").as_deref() != Ok("0")) {
-        on_refresh_done(ud);
+        publish_surface(ud, perf::Kind::Pushed);
     }
 }
 
@@ -1114,6 +1143,8 @@ pub fn start(
         cursor_x: 0,
         cursor_y: 0,
         sprite_wanted: false,
+        gl_size: (0, 0),
+        perf: perf::Meter::new(),
     }));
     // Leak one strong ref for the C side; the process holds one VM for life.
     let ud = Arc::into_raw(shared.clone()) as usize;

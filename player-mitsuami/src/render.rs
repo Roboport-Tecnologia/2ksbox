@@ -218,6 +218,7 @@ fn run(shared: &Shared, mut gpu: Gpu, session: &Mutex<Session>, period: Option<D
         }
         if let Some((width, height, scale)) = asks.resize {
             gpu.resize(width, height);
+            gpu.set_overlay_scale(scale);
             session.lock().unwrap().tell_window_size(&gpu, (width, height), scale);
         }
         if let Some(scale) = asks.scale {

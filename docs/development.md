@@ -251,6 +251,13 @@ player-mitsuami [--shader <preset.slangp>] [--shader-params <k=v,...>]
   is the guest drawing at all.
 - `PLAYER_LATENCY=1` prints publish→present latency percentiles every
   240 guest frames.
+- `PLAYER_PERF=1` starts with the performance overlay on (View >
+  Performance, Ctrl+Alt+P; doc 03) and prints its figures once a second:
+  `[perf] source=Direct3d size=1024x768 fps=58 low=41 frame=17.2
+  worst=31.4 cpu=97 player=2.1 skipped=0` (`low` the slowest 1 % of ten
+  seconds as a rate, times in ms, `-` for not known). Works with the
+  window covered. `PLAYER_PERF_SHOT=1` puts the overlay into
+  `Ctrl+Alt+Shift+S`'s shots, which leave it out otherwise.
 - `PLAYER_ZERO_COPY=0` refuses every dma-buf the backend offers, so 3D
   frames take the readback path instead of the ring (doc 12 §4). The
   readback copies under a lock, so a wrong picture that survives it is

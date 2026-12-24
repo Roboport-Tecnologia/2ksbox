@@ -34,7 +34,8 @@ commands `docs/development.md` and `docs/build-macos.md` /
 - **Menus** (track M22, `player-mitsuami/src/main.rs` `menus`): Machine
   (Send Ctrl+Alt+Del, Send Shortcuts to Guest, Seamless Mouse, Release
   Mouse, Disc, Pause, Reset, Power Button, Close) and View (Full Screen,
-  Scale, Shader, Fit Window to Picture, the two screenshots). Disc and
+  Scale, Shader, Fit Window to Picture, Performance (doc 03, "The
+  performance overlay"), the two screenshots). Disc and
   Shader appear only when the launcher named the machine (`--machine`);
   both are below.
 - **Input** is doc 03's model (tablet or PS/2 grab, Ctrl+Alt+G,

@@ -26,6 +26,7 @@ pub mod mode;
 // published guest frame (`Input::poll_pads`).
 pub mod pad;
 pub mod pattern;
+pub mod perf;
 pub mod qemu_vm;
 pub mod qmp;
 pub mod screen;
