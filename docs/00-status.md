@@ -497,7 +497,12 @@ tracks, plus the items no track owns.
     02 (the revert of upstream's command buffers) crashed Windows 11
     out of GPU mappings, so patches 02 and 03 keep upstream's model and
     avoid its unrolls (Vice City's speed kept), and patch 04 releases
-    the command allocators upstream never reset (Windows 11's memory).
+    the command allocators upstream never reset (Windows 11's memory);
+    never released (user), its notes are in 1.4.0's. **1.4.0** (version
+    bumped 2026-12-26, user): the Floppy menu, the PC speaker, the disks saved every 5 s, the
+    performance overlay, XP's video overlay, Most Wanted's
+    anti-aliasing, DWM's leak and the Win32 fallback. `stacks.rs`'s
+    macOS half was never compiled: the Air's gate is its first build.
     Left: the metainfo date on the day of the tag, every gate, the tag,
     and republishing the prebuilt `wddm` and `driver9x` for the new
     version (`docs/release.md` "The version").
