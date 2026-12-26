@@ -338,6 +338,12 @@ int main(int argc, char **argv) {
     check("...and stops asking for a bank", !lc_wizard_soundfont_applies(w), NULL);
     lc_wizard_reset_music(w);
     check("\"Default\" puts the port back", lc_wizard_music_is_default(w), NULL);
+    check("a DOS machine's PC speaker is on", lc_wizard_pc_speaker_applies(w) && lc_wizard_pc_speaker(w), NULL);
+    lc_wizard_choose_pc_speaker(w, false);
+    char *spk_note = lc_wizard_pc_speaker_note(w);
+    check("...and off when turned off, with a note", !lc_wizard_pc_speaker(w) && *spk_note, spk_note);
+    lc_string_free(spk_note);
+    lc_wizard_choose_pc_speaker(w, true);
 
     /* The memory range is per family and a value outside it is clamped
      * here rather than refused at save time. */

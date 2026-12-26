@@ -1,0 +1,154 @@
+Channel 0 of the PIT at 3 kHz and up: every tick arrives, and the PIT can
+say when each was due.
+
+A program that plays samples from the timer interrupt (the PC speaker, a
+Covox) runs it at 8-20 kHz, several ticks to every wakeup of the host's
+main loop. Patch 65 gives back at most one owed tick per regular one, and a
+Windows host then delivered half of an 8 kHz clock: speech at half speed.
+At such a rate each acknowledge now raises the next owed edge at once; the
+pace that protects Windows 98's 1 kHz handler is unchanged below it.
+
+They still come in bursts, so pit_irq0_due() answers when the tick being
+served was due, for a device that has to place the guest's writes in time
+(patch 110, the PC speaker). Applies on top of patch 65.
+
+diff --git a/hw/timer/i8254.c b/hw/timer/i8254.c
+index 833e7fc..f63ecbf 100644
+--- a/hw/timer/i8254.c
++++ b/hw/timer/i8254.c
+@@ -116,6 +116,7 @@ static inline void pit_load_count(PITChannelState *s, int val)
+     s->count_load_time = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+     s->count = val;
+     s->owed = 0;            /* ticks of the old rate are not the new rate's */
++    s->served_due = 0;
+     pit_irq_timer_update(s, s->count_load_time);
+ }
+ 
+@@ -304,6 +305,7 @@ static void pit_irq_timer_update(PITChannelState *s, int64_t current_time)
+     expire_time = pit_get_next_transition_time(s, current_time);
+     irq_level = pit_get_out(s, current_time);
+     if (irq_level && !s->out_level && pic_irq0_intack_opaque == s) {
++        s->rise_time = current_time;
+         pit_count_merged_edge(s);
+     }
+     s->out_level = irq_level;
+@@ -360,12 +362,20 @@ static void pit_irq_timer_update(PITChannelState *s, int64_t current_time)
+  * half a period out lands in the main loop's next wakeup beside the
+  * regular edge, the two merge into one, and the guest got one tick per
+  * wakeup -- 66 % on the Air, the rate phase of tools/pit-guest-test.py.
++ *
++ * Above 3 kHz (pit_is_fast) the pace gives way. A program that plays
++ * samples on the PC speaker or a Covox runs the timer at 8-20 kHz, several
++ * ticks to every wakeup of the host, and one owed tick per regular one
++ * then loses most of them: 8 kHz speech ran at half its speed on a Windows
++ * host. There each acknowledge raises the next owed edge at once. Its
++ * handler is a few instructions, written to be done before the next tick,
++ * and Windows never sets such a rate. The debt is a twentieth of a second.
+  */
+ static void pit_count_merged_edge(PITChannelState *s)
+ {
+     /* a count of 0 is 65536, and before the reset nothing has loaded one */
+     uint32_t count = s->count > 0 ? (uint32_t)s->count : 0x10000;
+-    uint32_t cap = MAX(8, PIT_FREQ / count / 4);
++    uint32_t cap = MAX(8, PIT_FREQ / count / (pit_is_fast(s) ? 20 : 4));
+ 
+     if (isa_pic && (isa_pic->irr & 1) && !(isa_pic->imr & 1) && s->owed < cap) {
+         s->owed++;
+@@ -378,13 +388,16 @@ static void pit_irq0_acked(void *opaque)
+     uint32_t count;
+     int64_t now, half;
+ 
++    count = s->count > 0 ? (uint32_t)s->count : 0x10000;
++    /* the oldest of what is owed is the one being taken */
++    s->served_due = s->rise_time -
++        muldiv64((uint64_t)s->owed * count, NANOSECONDS_PER_SECOND, PIT_FREQ);
+     if (!s->owed || s->irq_disabled) {
+         return;
+     }
+-    count = s->count > 0 ? (uint32_t)s->count : 0x10000;
+     half = muldiv64(count, NANOSECONDS_PER_SECOND, PIT_FREQ) / 2;
+     now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+-    if (now - s->owed_last < half) {
++    if (!pit_is_fast(s) && now - s->owed_last < half) {
+         return;             /* the next acknowledge, half a period on, raises it */
+     }
+     s->owed_last = now;
+diff --git a/hw/timer/i8254_common.c b/hw/timer/i8254_common.c
+index b5fdd0c..d0e6fc4 100644
+--- a/hw/timer/i8254_common.c
++++ b/hw/timer/i8254_common.c
+@@ -146,6 +146,17 @@ void pit_get_channel_info(PITCommonState *pit, int channel, PITChannelInfo *info
+     c->get_channel_info(pit, s, info);
+ }
+ 
++bool pit_irq0_due(PITCommonState *pit, int64_t *due)
++{
++    PITChannelState *s = &pit->channels[0];
++
++    if (!s->served_due || !pit_is_fast(s)) {
++        return false;
++    }
++    *due = s->served_due;
++    return true;
++}
++
+ void pit_reset_common(PITCommonState *pit)
+ {
+     PITChannelState *s;
+@@ -157,6 +168,7 @@ void pit_reset_common(PITCommonState *pit)
+         s->gate = (i != 2);
+         s->count_load_time = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+         s->count = 0x10000;
++        s->served_due = 0;
+         if (i == 0 && !s->irq_disabled) {
+             s->next_transition_time =
+                 pit_get_next_transition_time(s, s->count_load_time);
+diff --git a/include/hw/timer/i8254.h b/include/hw/timer/i8254.h
+index 65775b7..4a1e0ac 100644
+--- a/include/hw/timer/i8254.h
++++ b/include/hw/timer/i8254.h
+@@ -78,4 +78,12 @@ static inline ISADevice *kvm_pit_init(ISABus *bus, int base)
+ void pit_set_gate(PITCommonState *pit, int channel, int val);
+ void pit_get_channel_info(PITCommonState *pit, int channel, PITChannelInfo *info);
+ 
++/*
++ * 2ksbox: while channel 0 runs faster than PIT_FAST_COUNT allows for, the
++ * time (QEMU_CLOCK_VIRTUAL, ns) the tick the guest is serving was due,
++ * which is not when it got it: false at an ordinary rate, or when the PIT
++ * does not know (reinject=off, the kernel's irqchip).
++ */
++bool pit_irq0_due(PITCommonState *pit, int64_t *due);
++
+ #endif /* HW_I8254_H */
+diff --git a/include/hw/timer/i8254_internal.h b/include/hw/timer/i8254_internal.h
+index 0c4d286..272cb12 100644
+--- a/include/hw/timer/i8254_internal.h
++++ b/include/hw/timer/i8254_internal.h
+@@ -54,6 +54,8 @@ typedef struct PITChannelState {
+     int out_level;
+     uint32_t owed;
+     int64_t owed_last;      /* when the last owed edge was raised: one per half period */
++    int64_t rise_time;      /* when the last edge was due */
++    int64_t served_due;     /* when the edge the CPU acknowledged last was, 0 = none */
+ } PITChannelState;
+ 
+ struct PITCommonState {
+@@ -65,6 +67,18 @@ struct PITCommonState {
+     PITChannelState channels[3];
+ };
+ 
++/*
++ * 2ksbox: channel 0 at 3 kHz and up. Nothing but a program playing samples
++ * from the interrupt sets that; Windows 9x stops at 1 kHz.
++ */
++#define PIT_FAST_COUNT (PIT_FREQ / 3000)
++
++static inline bool pit_is_fast(PITChannelState *s)
++{
++    return s->count > 0 && s->count <= PIT_FAST_COUNT &&
++           (s->mode == 2 || s->mode == 3);
++}
++
+ struct PITCommonClass {
+     DeviceClass parent_class;
+ 

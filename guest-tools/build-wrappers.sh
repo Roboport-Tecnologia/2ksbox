@@ -238,6 +238,11 @@ nasm -f bin -o "$T/padtest.com" "$ROOT/guest-tools/src/padtest.asm"
 # against the same machine in pure DOS, which separates Windows' queued
 # timer ticks from QEMU's own. Prints to COM1 and the screen at the end.
 nasm -f bin -o "$T/qclock.com" "$ROOT/guest-tools/src/qclock.asm"
+# SPKTEST.COM: the PC speaker, each way a program of the era drove it (a
+# timer tone, a sample as pulse widths, the data bit by hand; guest-tools/
+# src/spktest.asm, doc 20 §5.4). To hear by hand from DOS or a DOS box, and
+# with a part's number the harness's note (tools/midi-guest-test.py).
+nasm -f bin -o "$T/spktest.com" "$ROOT/guest-tools/src/spktest.asm"
 # PADWIN.EXE: the same question of the USB HID pad (M13 path A), asked the
 # way a game asks it rather than the way the Game Controllers panel shows it,
 # through *both* APIs a title of the era can call: DirectInput, and winmm's

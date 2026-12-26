@@ -5,7 +5,11 @@ note on it, then resets an MPU-401, puts it in UART mode and plays A4
 through it. The evidence is the **wav QEMU's own audio backend
 recorded**, not the program's own opinion.
 
-Two boots, one per device, because each is checked by the same question
+Then the PC speaker (doc 20 §5.4): the guest tools' own SPKTEST.COM plays
+440 Hz as a timer tone, as a polled sample, as a sample from the timer
+interrupt and on the data bit by hand.
+
+One boot per device or part, because each is checked by the same question
 ("is there a 440 Hz note in this file?") and one file with two notes in
 it cannot answer it twice. The serial log says what the guest saw at the
 ports; `synthx wavtone` says whether anything came out.
@@ -13,6 +17,14 @@ ports; `synthx wavtone` says whether anything came out.
     tools/midi-guest-test.py            # needs nasm, mtools, build/qemu
     tools/midi-guest-test.py opl        # one of them only
     tools/midi-guest-test.py mpu
+    tools/midi-guest-test.py spk1    # SPKTEST's part 1; spk2, spk3, spk4
+    tools/midi-guest-test.py spkall  # as a user runs it: every part in turn
+
+PLAYER=1 runs the machine in the player and records what it hands the sound
+card (PLAYER_AUDIO_TAP, a simulated DAC): the player's audio driver asks for
+sound at another pace than `wav` does, and a device that plays in the one
+can be noise in the other. ICOUNT=<shift> throttles the guest the way the launcher does a DOS machine
+(`bundle::CpuSpeed`), which is how one runs unless told otherwise.
 
 Outputs in build/midi-guest/. Local only (it fetches the FreeDOS floppy
 `tools/x87-guest-test.py` uses). It is also the `midi-guest` check in
@@ -21,6 +33,7 @@ same devices from the monitor in seconds; this proves the half that check
 cannot, that a *guest* driving them through its own I/O instructions
 finds them.
 """
+import array
 import importlib.util
 import os
 import shutil
@@ -28,6 +41,7 @@ import subprocess
 import sys
 import qemuhost  # tools/qemuhost.py: the platform's QEMU and QMP address
 import time
+import wave
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 QEMU = qemuhost.qemu(ROOT)   # this checkout's build, or $QEMU_BIN
@@ -43,6 +57,12 @@ spec.loader.exec_module(x87gt)
 # about. On the OPL that is fnum 580 at block 4 (440 = fnum * 49716 /
 # 2^16); on the MIDI port it is key 69.
 NOTE_HZ = 440
+
+SPKTEST = os.path.join(ROOT, "guest-tools/src/spktest.asm")
+PLAYER = os.path.join(ROOT, "player-mitsuami/target/release/player-mitsuami" +
+                      (".exe" if sys.platform == "win32" else ""))
+IN_PLAYER = os.environ.get("PLAYER") == "1"
+MODES = ["opl", "mpu", "spk1", "spk2", "spk3", "spk4", "spkall"]
 
 ASM = r"""
 org 100h
@@ -381,13 +401,16 @@ def sh(*cmd, **kw):
 
 
 def build(mode):
-    """One .COM and one floppy that runs it, for `opl` or `mpu`."""
+    """One .COM and one floppy that runs it, for one of MODES."""
     asm = os.path.join(OUT, "midi-%s.asm" % mode)
     com = os.path.join(OUT, "MIDITEST.COM")
     img = os.path.join(OUT, "midi-%s.img" % mode)
-    with open(asm, "w") as f:
-        f.write(ASM)
-    sh("nasm", "-O0", "-f", "bin", *(["-DOPL"] if mode == "opl" else []), "-o", com, asm)
+    if mode.startswith("spk"):
+        sh("nasm", "-f", "bin", "-o", com, SPKTEST)
+    else:
+        with open(asm, "w") as f:
+            f.write(ASM)
+        sh("nasm", "-O0", "-f", "bin", *(["-DOPL"] if mode == "opl" else []), "-o", com, asm)
     shutil.copy(x87gt.FLOPPY, img)
     cfg = os.path.join(OUT, "FDCONFIG.SYS")
     with open(cfg, "w") as f:
@@ -395,7 +418,7 @@ def build(mode):
                 "SHELL=\\FREEDOS\\BIN\\COMMAND.COM \\FREEDOS\\BIN /E:2048 /P=\\FDAUTO.BAT\r\n")
     bat = os.path.join(OUT, "FDAUTO.BAT")
     with open(bat, "w") as f:
-        f.write("@echo off\r\nMIDITEST.COM\r\n")
+        f.write("@echo off\r\nMIDITEST.COM %s\r\n" % ("" if mode == "spkall" or not mode.startswith("spk") else mode[3:]))
     sh("mcopy", "-o", "-i", img, cfg, "::FDCONFIG.SYS")
     sh("mcopy", "-o", "-i", img, bat, "::FDAUTO.BAT")
     sh("mcopy", "-o", "-i", img, com, "::MIDITEST.COM")
@@ -406,14 +429,17 @@ def device_args(mode, wav):
     """The machine under test: one device, and QEMU's own wav backend as
     the only listener, the same `-audiodev wav` the CD-DA tools record
     through."""
-    args = ["-audiodev", "wav,id=w,path=" + wav]
+    ad = "embed0" if IN_PLAYER else "w"
+    args = [] if IN_PLAYER else ["-audiodev", "wav,id=w,path=" + wav]
     if mode == "opl":
         # With the Sound Blaster mirror, since that is how a DOS machine
         # is put together (`bundle::Sound::Sb16`); the program writes to
         # 0x388 either way.
-        args += ["-device", "opl3,audiodev=w,sbbase=0x220"]
+        args += ["-device", "opl3,audiodev=%s,sbbase=0x220" % ad]
+    elif mode.startswith("spk"):
+        args += ["-machine", "pcspk-audiodev=" + ad]
     else:
-        args += ["-device", "mpu401,audiodev=w,synth=gm,soundfont=" + SOUNDFONT]
+        args += ["-device", "mpu401,audiodev=%s,synth=gm,soundfont=%s" % (ad, SOUNDFONT)]
     return args
 
 
@@ -421,15 +447,23 @@ def run(mode, img, wav, log):
     for f in (wav, log):
         if os.path.exists(f):
             os.unlink(f)
+    env = dict(os.environ)
+    head = [QEMU, "-display", "none", "-monitor", "none"]
+    if IN_PLAYER:
+        head = [PLAYER, "--"]
+        env.update(PLAYER_AUDIO_NULL="480", PLAYER_AUDIO_TAP=wav)
+        if sys.platform == "win32":     # libqemu-embed's DLL
+            env["PATH"] = os.path.dirname(QEMU) + os.pathsep + env["PATH"]
     p = subprocess.Popen([
-        QEMU, "-machine", "pc", "-cpu", "pentium3", "-m", "64",
-        "-L", os.path.join(ROOT, "qemu/pc-bios"), "-display", "none", "-net", "none",
+        *head, "-machine", "pc", "-cpu", "pentium3", "-m", "64",
+        "-L", os.path.join(ROOT, "qemu/pc-bios"), "-net", "none",
         # `format=raw`: a floppy image has no header to probe, and QEMU
         # otherwise warns and restricts writes to the boot sector.
         "-drive", "file=%s,if=floppy,index=0,format=raw" % img,
-        "-boot", "a", "-serial", "file:" + log, "-monitor", "none",
+        "-boot", "a", "-serial", "file:" + log,
+        *(["-icount", "shift=%s,align=on" % os.environ["ICOUNT"]] if os.environ.get("ICOUNT") else []),
         *device_args(mode, wav),
-    ])
+    ], env=env)
     t0 = time.time()
     try:
         while time.time() - t0 < 300:
@@ -437,6 +471,8 @@ def run(mode, img, wav, log):
             if p.poll() is not None:
                 break
             if os.path.exists(log) and b"DONE" in open(log, "rb").read():
+                if IN_PLAYER:
+                    time.sleep(1.5)     # the tap's header is rewritten every second
                 break
         else:
             raise SystemExit("%s: timeout waiting for DONE" % mode)
@@ -448,6 +484,33 @@ def run(mode, img, wav, log):
             p.terminate()
             p.wait()
     return open(log, "rb").read().decode("latin-1")
+
+
+def parts(wav):
+    """The sounds of a recording that last a second or more, each in a file
+    of its own: SPKTEST leaves 0.4 s of silence between its parts."""
+    with wave.open(wav) as w:
+        rate, ch = w.getframerate(), w.getnchannels()
+        pcm = array.array("h", w.readframes(w.getnframes()))
+    step = rate // 100
+    loud = [i for i in range(0, len(pcm) // ch, step)
+            if max(map(abs, pcm[i * ch:(i + step) * ch]), default=0) > 600]
+    runs = []
+    for i in loud:
+        if runs and i - runs[-1][1] < rate // 5:
+            runs[-1][1] = i
+        else:
+            runs.append([i, i])
+    out = []
+    for a, b in runs:
+        if b - a >= rate:
+            out.append("%s-%d.wav" % (wav[:-4], len(out) + 1))
+            with wave.open(out[-1], "wb") as o:
+                o.setnchannels(ch)
+                o.setsampwidth(2)
+                o.setframerate(rate)
+                o.writeframes(pcm[a * ch:(b + step) * ch].tobytes())
+    return out
 
 
 def check(mode):
@@ -463,10 +526,14 @@ def check(mode):
     ok = True
     # What the guest saw at the ports. The OPL's is the detection
     # sequence's three status reads; the MPU's is the two ACKs.
-    if "PASS" not in text:
+    if mode.startswith("spk"):
+        if "DONE" not in text:
+            print("FAIL %-5s SPKTEST did not finish" % mode)
+            ok = False
+    elif "PASS" not in text:
         print("FAIL %-5s the guest did not find the device at its ports" % mode)
         ok = False
-    if "PLAYING" not in text:
+    if "PLAYING" not in text and not mode.startswith("spk"):
         print("FAIL %-5s the guest never got as far as the note" % mode)
         ok = False
     # And what came out, which is the half no register read can answer.
@@ -474,15 +541,27 @@ def check(mode):
         print("SKIP %-5s no target/release/synthx to measure %s" % (mode, wav))
         return ok
     sys.stdout.flush()          # the child writes the verdict line
-    rc = subprocess.run([SYNTHX, "wavtone", wav, str(NOTE_HZ)]).returncode
+    if mode == "spkall":
+        # The scale, then three 440 Hz notes: a part that leaves the timer
+        # in a state the next one cannot play from shows only here.
+        found = parts(wav)
+        if len(found) != 4:
+            print("FAIL %-5s %d of SPKTEST's 4 parts were heard" % (mode, len(found)))
+            return False
+        return all([subprocess.run([SYNTHX, "wavclean", f, str(NOTE_HZ)]).returncode == 0
+                    for f in found[1:]]) and ok
+    # On the speaker the note is not enough: a late write is a scratch over a
+    # note that is still there.
+    verb = "wavclean" if mode.startswith("spk") else "wavtone"
+    rc = subprocess.run([SYNTHX, verb, wav, str(NOTE_HZ)]).returncode
     return ok and rc == 0
 
 
 def main():
-    modes = [a for a in sys.argv[1:] if not a.startswith("-")] or ["opl", "mpu"]
+    modes = [a for a in sys.argv[1:] if not a.startswith("-")] or MODES
     for m in modes:
-        if m not in ("opl", "mpu"):
-            raise SystemExit("usage: tools/midi-guest-test.py [opl] [mpu]")
+        if m not in MODES:
+            raise SystemExit("usage: tools/midi-guest-test.py [%s]" % "] [".join(MODES))
     x87gt.ensure_prereqs()
     x87gt.ensure_floppy()
     os.makedirs(OUT, exist_ok=True)

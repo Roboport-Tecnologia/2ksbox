@@ -1,0 +1,411 @@
+The PC speaker plays what a program of the era made with it (doc 20 §5.4).
+
+Upstream's pcspk asks the PIT once per audio callback what square wave
+channel 2 is making and loops it; any other mode is silence, and the data
+bit of port 0x61 is only an on/off switch. That covers a beep. A sampled
+effect is channel 2 as a one-shot whose count is written at 8-20 kHz, and
+other programs move the data bit by hand with the gate closed: both are
+nothing but when each write happened. With libsynth in the build
+(CONFIG_LIBSYNTH) every write to channel 2 (pit_watch_speaker, called by
+the emulated i8254) and to port 0x61 goes to libsynth's speaker engine
+with QEMU_CLOCK_VIRTUAL, which draws each edge band-limited where it
+happened. A PIT in KVM's irqchip takes the writes out of QEMU's sight, so
+there channel 2 is polled at each port write and callback, as upstream
+does: tones play, samples do not.
+
+A write made while channel 0 runs a sample player's rate is dated by the
+tick it serves (pit_irq0_due, patch 109), not by when a late host let the
+guest at it.
+
+The device now also resets: upstream's keeps its data bit and its voice
+through a machine reset, so a reset in the middle of a beep beeped on
+until the BIOS wrote the port. The vmstate is unchanged; the engine is
+brought up to it after a load. Without libsynth the upstream model is
+compiled as it was. What is played needs `-machine pcspk-audiodev=`, as
+upstream.
+
+diff --git a/hw/audio/pcspk.c b/hw/audio/pcspk.c
+index 6b82650..71b991f 100644
+--- a/hw/audio/pcspk.c
++++ b/hw/audio/pcspk.c
+@@ -35,6 +35,9 @@
+ #include "qapi/error.h"
+ #include "qom/object.h"
+ #include "trace.h"
++#ifdef CONFIG_LIBSYNTH
++#include "libsynth.h"
++#endif
+ 
+ #define PCSPK_BUF_LEN 1792
+ #define PCSPK_SAMPLE_RATE 32000
+@@ -57,10 +60,181 @@ struct PCSpkState {
+     unsigned int play_pos;
+     uint8_t data_on;
+     uint8_t dummy_refresh_clock;
++#ifdef CONFIG_LIBSYNTH
++    libsynth_spk *spk;
++    bool active;            /* the voice runs */
++    bool gate;
++    /* A PIT in the kernel's irqchip: its channel 2 is asked for, not
++     * heard from, and this is what it last said. */
++    bool polled;
++    int polled_mode;
++    int polled_count;
++    /* rendered and not yet taken by the mixer */
++    int16_t out[PCSPK_BUF_LEN / 2];
++    int out_len;            /* bytes */
++    int out_pos;
++    /* what the guest did, reported every 5 s while it does anything */
++    int64_t report_ns;
++    unsigned counts;
++    unsigned moves;
++#endif
+ };
+ 
+ static const char *s_spk = "pcspk";
+ 
++#ifdef CONFIG_LIBSYNTH
++/*
++ * 2ksbox: the sound is libsynth's (libsynth/src/speaker.rs, doc 20 §5.4).
++ * Upstream's model below asks the PIT once per audio callback what square
++ * wave it is making, and plays nothing in any other mode. A sampled effect
++ * is a one-shot count written thousands of times a second, and an effect
++ * made on the data bit is no PIT mode at all, so here every write to
++ * channel 2 and to port 0x61 goes to the engine with the guest's clock.
++ */
++#define PCSPK_RATE 48000
++
++/*
++ * The voice runs, silent, from power-on. The player's driver starts a
++ * stream by filling its buffer, asking for up to a quarter more than the
++ * guest has played for most of a second (embed/embedaudio.c), and that must
++ * be over before there is anything to hear.
++ */
++static void pcspk_run_voice(PCSpkState *s)
++{
++    if (!s->active) {
++        s->active = true;
++        audio_be_set_active_out(s->audio_be, s->voice, true);
++    }
++}
++
++static void pcspk_report(PCSpkState *s, int64_t now)
++{
++    if (s->report_ns == 0) {
++        s->report_ns = now;
++    }
++    if (now - s->report_ns < 5 * NANOSECONDS_PER_SECOND) {
++        return;
++    }
++    if (s->counts || s->moves) {
++        info_report("pcspk: %u timer counts, %u moves of the data bit in %.1f s",
++                    s->counts, s->moves, (now - s->report_ns) / 1e9);
++    }
++    s->report_ns = 0;
++    s->counts = 0;
++    s->moves = 0;
++}
++
++/*
++ * When the write being made happened. A program playing a sample from the
++ * timer's interrupt writes once per tick, but a host that wakes later than
++ * the ticks fall due hands it several back to back, and played as they
++ * come they are noise. So there the tick's own due time stands for the
++ * write's, PCSPK_EVEN_NS later: longer than any ordinary wakeup is late.
++ */
++#define PCSPK_EVEN_NS (10 * SCALE_MS)
++
++static int64_t pcspk_when(PCSpkState *s)
++{
++    int64_t due;
++
++    if (!s->polled && pit_irq0_due(s->pit, &due)) {
++        return due + PCSPK_EVEN_NS;
++    }
++    return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++}
++
++static void pcspk_pit_write(void *opaque, bool control, int mode, int count)
++{
++    PCSpkState *s = opaque;
++    int64_t now = pcspk_when(s);
++
++    if (control) {
++        libsynth_spk_control(s->spk, now, mode);
++    } else {
++        libsynth_spk_count(s->spk, now, count);
++        s->counts++;
++    }
++    pcspk_run_voice(s);
++}
++
++static void pcspk_poll(PCSpkState *s)
++{
++    PITChannelInfo ch;
++
++    pit_get_channel_info(s->pit, 2, &ch);
++    if (ch.mode != s->polled_mode) {
++        s->polled_mode = ch.mode;
++        s->polled_count = -1;
++        pcspk_pit_write(s, true, ch.mode, 0);
++    }
++    if (ch.initial_count != s->polled_count) {
++        s->polled_count = ch.initial_count;
++        pcspk_pit_write(s, false, ch.mode, ch.initial_count);
++    }
++}
++
++static void pcspk_port_write(PCSpkState *s, bool gate, bool moved)
++{
++    if (s->polled) {
++        pcspk_poll(s);
++    }
++    s->gate = gate;
++    s->moves += moved;
++    libsynth_spk_port(s->spk, pcspk_when(s), gate, s->data_on);
++    pcspk_run_voice(s);
++}
++
++static void pcspk_callback(void *opaque, int free)
++{
++    PCSpkState *s = opaque;
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++
++    if (!s->active) {
++        return;
++    }
++    if (s->polled) {
++        pcspk_poll(s);
++    }
++    while (free >= (int)sizeof(s->out[0])) {
++        int n;
++
++        if (s->out_len == 0) {
++            int frames = MIN(free / sizeof(s->out[0]), ARRAY_SIZE(s->out));
++
++            libsynth_spk_render(s->spk, now, s->out, frames);
++            s->out_len = frames * sizeof(s->out[0]);
++            s->out_pos = 0;
++        }
++        n = audio_be_write(s->audio_be, s->voice,
++                           (uint8_t *)s->out + s->out_pos, s->out_len);
++        if (n <= 0) {
++            break;          /* what is left goes with the next tick */
++        }
++        s->out_pos += n;
++        s->out_len -= n;
++        free -= n;
++    }
++    pcspk_report(s, now);
++}
++
++/* What the machine's state is now, to an engine that has not seen how it
++ * came about. */
++static void pcspk_resync(PCSpkState *s)
++{
++    PITChannelInfo ch;
++
++    libsynth_spk_reset(s->spk);
++    pit_get_channel_info(s->pit, 2, &ch);
++    s->polled_mode = ch.mode;
++    s->polled_count = ch.initial_count;
++    pcspk_pit_write(s, true, ch.mode, 0);
++    pcspk_pit_write(s, false, ch.mode, ch.initial_count);
++    pcspk_port_write(s, ch.gate, false);
++    s->report_ns = 0;
++    s->counts = 0;
++    s->moves = 0;
++}
++#else
+ static inline void generate_samples(PCSpkState *s)
+ {
+     unsigned int i;
+@@ -113,9 +287,15 @@ static void pcspk_callback(void *opaque, int free)
+     }
+ }
+ 
++#endif /* CONFIG_LIBSYNTH */
++
+ static int pcspk_audio_init(PCSpkState *s)
+ {
++#ifdef CONFIG_LIBSYNTH
++    struct audsettings as = {PCSPK_RATE, 1, AUDIO_FORMAT_S16, HOST_BIG_ENDIAN};
++#else
+     struct audsettings as = {PCSPK_SAMPLE_RATE, 1, AUDIO_FORMAT_U8, 0};
++#endif
+ 
+     if (s->voice) {
+         /* already initialized */
+@@ -127,6 +307,19 @@ static int pcspk_audio_init(PCSpkState *s)
+         error_report("pcspk: Could not open voice");
+         return -1;
+     }
++#ifdef CONFIG_LIBSYNTH
++    s->spk = libsynth_spk_new(PCSPK_RATE);
++    if (!s->spk) {
++        error_report("pcspk: libsynth_spk_new failed");
++        audio_be_close_out(s->audio_be, s->voice);
++        s->voice = NULL;
++        return -1;
++    }
++    s->polled = !object_dynamic_cast(OBJECT(s->pit), TYPE_I8254);
++    if (!s->polled) {
++        pit_watch_speaker(s->pit, pcspk_pit_write, s);
++    }
++#endif
+ 
+     return 0;
+ }
+@@ -155,18 +348,53 @@ static void pcspk_io_write(void *opaque, hwaddr addr, uint64_t val,
+ {
+     PCSpkState *s = opaque;
+     const int gate = val & 1;
++#ifdef CONFIG_LIBSYNTH
++    const bool moved = s->data_on != ((val >> 1) & 1);
++#endif
+ 
+     trace_pcspk_io_write(s->iobase, val);
+ 
+     s->data_on = (val >> 1) & 1;
+     pit_set_gate(s->pit, 2, gate);
+     if (s->voice) {
++#ifdef CONFIG_LIBSYNTH
++        pcspk_port_write(s, gate, moved);
++#else
+         if (gate) /* restart */
+             s->play_pos = 0;
+         audio_be_set_active_out(s->audio_be, s->voice, gate & s->data_on);
++#endif
+     }
+ }
+ 
++#ifdef CONFIG_LIBSYNTH
++/* A machine reset in the middle of a beep ends the beep: the PIT closes
++ * channel 2's gate, and the port's own bits clear with it. */
++static void pcspk_reset(DeviceState *dev)
++{
++    PCSpkState *s = PC_SPEAKER(dev);
++
++    s->data_on = 0;
++    s->gate = false;
++    if (s->voice) {
++        libsynth_spk_reset(s->spk);
++        s->polled_mode = -1;
++        pcspk_run_voice(s);
++    }
++}
++
++/* The PIT is loaded before this device: it is realized first. */
++static int pcspk_post_load(void *opaque, int version_id)
++{
++    PCSpkState *s = opaque;
++
++    if (s->voice) {
++        pcspk_resync(s);
++    }
++    return 0;
++}
++#endif
++
+ static const MemoryRegionOps pcspk_io_ops = {
+     .read = pcspk_io_read,
+     .write = pcspk_io_write,
+@@ -205,6 +433,9 @@ static const VMStateDescription vmstate_spk = {
+     .name = "pcspk",
+     .version_id = 1,
+     .minimum_version_id = 1,
++#ifdef CONFIG_LIBSYNTH
++    .post_load = pcspk_post_load,
++#endif
+     .fields = (const VMStateField[]) {
+         VMSTATE_UINT8(data_on, PCSpkState),
+         VMSTATE_UINT8(dummy_refresh_clock, PCSpkState),
+@@ -223,6 +454,9 @@ static void pcspk_class_initfn(ObjectClass *klass, const void *data)
+     DeviceClass *dc = DEVICE_CLASS(klass);
+ 
+     dc->realize = pcspk_realizefn;
++#ifdef CONFIG_LIBSYNTH
++    device_class_set_legacy_reset(dc, pcspk_reset);
++#endif
+     set_bit(DEVICE_CATEGORY_SOUND, dc->categories);
+     dc->vmsd = &vmstate_spk;
+     device_class_set_props(dc, pcspk_properties);
+diff --git a/hw/timer/i8254.c b/hw/timer/i8254.c
+index f63ecbf..03faafe 100644
+--- a/hw/timer/i8254.c
++++ b/hw/timer/i8254.c
+@@ -206,10 +206,16 @@ static void pit_ioport_write(void *opaque, hwaddr addr,
+                 s->mode = (val >> 1) & 7;
+                 s->bcd = val & 1;
+                 /* XXX: update irq timer ? */
++                if (channel == 2 && pit->speaker_watch) {
++                    pit->speaker_watch(pit->speaker_opaque, true, s->mode, s->count);
++                }
+             }
+         }
+     } else {
++        bool complete;
++
+         s = &pit->channels[addr];
++        complete = s->write_state != RW_STATE_WORD0;
+         switch(s->write_state) {
+         default:
+         case RW_STATE_LSB:
+@@ -227,6 +233,9 @@ static void pit_ioport_write(void *opaque, hwaddr addr,
+             s->write_state = RW_STATE_WORD0;
+             break;
+         }
++        if (addr == 2 && complete && pit->speaker_watch) {
++            pit->speaker_watch(pit->speaker_opaque, false, s->mode, s->count);
++        }
+     }
+ }
+ 
+diff --git a/hw/timer/i8254_common.c b/hw/timer/i8254_common.c
+index d0e6fc4..ed16911 100644
+--- a/hw/timer/i8254_common.c
++++ b/hw/timer/i8254_common.c
+@@ -157,6 +157,12 @@ bool pit_irq0_due(PITCommonState *pit, int64_t *due)
+     return true;
+ }
+ 
++void pit_watch_speaker(PITCommonState *pit, PITSpeakerWatch *fn, void *opaque)
++{
++    pit->speaker_watch = fn;
++    pit->speaker_opaque = opaque;
++}
++
+ void pit_reset_common(PITCommonState *pit)
+ {
+     PITChannelState *s;
+diff --git a/include/hw/timer/i8254.h b/include/hw/timer/i8254.h
+index 4a1e0ac..32c2a74 100644
+--- a/include/hw/timer/i8254.h
++++ b/include/hw/timer/i8254.h
+@@ -86,4 +86,13 @@ void pit_get_channel_info(PITCommonState *pit, int channel, PITChannelInfo *info
+  */
+ bool pit_irq0_due(PITCommonState *pit, int64_t *due);
+ 
++/*
++ * 2ksbox: told of every write to channel 2, the PC speaker's, as it
++ * happens: a control word (with the count still the old one) or a complete
++ * count. Only the device emulated here calls it; a PIT in the kernel's
++ * irqchip takes the writes out of QEMU's sight.
++ */
++typedef void PITSpeakerWatch(void *opaque, bool control, int mode, int count);
++void pit_watch_speaker(PITCommonState *pit, PITSpeakerWatch *fn, void *opaque);
++
+ #endif /* HW_I8254_H */
+diff --git a/include/hw/timer/i8254_internal.h b/include/hw/timer/i8254_internal.h
+index 272cb12..84c390a 100644
+--- a/include/hw/timer/i8254_internal.h
++++ b/include/hw/timer/i8254_internal.h
+@@ -65,6 +65,8 @@ struct PITCommonState {
+     bool overdue_irq;
+     bool reinject;
+     PITChannelState channels[3];
++    PITSpeakerWatch *speaker_watch;     /* 2ksbox: pit_watch_speaker() */
++    void *speaker_opaque;
+ };
+ 
+ /*

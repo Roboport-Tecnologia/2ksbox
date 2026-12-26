@@ -40,6 +40,8 @@ pub const SHADER_DEFAULT_LABEL: &str = "(default)";
 pub const VOODOO2_LABEL: &str = "3dfx Voodoo 2";
 /// The drive-order checkbox (`Form::host_drive_first`).
 pub const HOST_DRIVE_FIRST_LABEL: &str = "Real drive first";
+/// The PC speaker checkbox (`Form::pc_speaker`), and its details row.
+pub const PC_SPEAKER_LABEL: &str = "PC speaker";
 /// The checkbox beside it (`Form::voodoo2_undither`).
 pub const VOODOO2_UNDITHER_LABEL: &str = "Voodoo3 undither filter";
 
@@ -285,6 +287,9 @@ pub struct Form {
     /// form turns it off with the card rather than keeping a setting
     /// that reaches no device.
     voodoo2_undither: bool,
+    /// The PC speaker heard (`Machine::pc_speaker`). On for every family
+    /// that has it, so nothing follows the family.
+    pc_speaker: bool,
     /// The CPU the guest should feel like, with the same rule. It is the
     /// field that makes a DOS machine a DOS machine, so switching family
     /// to DOS must bring it along.
@@ -367,6 +372,7 @@ impl Default for Form {
             seamless_mouse_chosen: false,
             voodoo2: false,
             voodoo2_undither: false,
+            pc_speaker: true,
             extra_qemu_args: String::new(),
             cpu_speed: bundle::default_cpu_speed(Family::Win98),
             cpu_speed_chosen: false,
@@ -421,6 +427,7 @@ impl Form {
             seamless_mouse_chosen: true,
             voodoo2: machine.voodoo2,
             voodoo2_undither: machine.voodoo2_undither,
+            pc_speaker: machine.pc_speaker,
             extra_qemu_args: bundle::join_args(&machine.extra_qemu_args),
             cpu_speed: machine.effective_cpu_speed(),
             cpu_speed_chosen: true,
@@ -1544,6 +1551,32 @@ impl Form {
         self.music_chosen = false;
     }
 
+    pub fn pc_speaker(&self) -> bool {
+        self.pc_speaker
+    }
+
+    /// Whether the checkbox is a question here (`bundle::pc_speaker_offered`).
+    pub fn pc_speaker_applies(&self) -> bool {
+        bundle::pc_speaker_offered(self.family)
+    }
+
+    pub fn choose_pc_speaker(&mut self, on: bool) {
+        self.pc_speaker = on;
+    }
+
+    pub fn pc_speaker_notes(&self) -> &'static [&'static str] {
+        match (self.pc_speaker, self.family) {
+            (false, _) => &["Beeps and PC speaker sound effects are silent."],
+            (true, Family::Dos) => &[
+                "The speaker inside the case: beeps, and what a game's setup calls \"PC Speaker\", sampled speech included. Nothing to install.",
+            ],
+            (true, Family::Win98) => &[
+                "The speaker inside the case: beeps, and DOS games set to \"PC Speaker\". Windows' own sounds use the sound card.",
+            ],
+            (true, _) => &["The speaker inside the case: system beeps, and programs that use it directly."],
+        }
+    }
+
     /// The shader picker's rows: the app default first (named after the
     /// library's default profile when one is marked, or "None" on a
     /// modern machine, `shader_library::default_label_for`), then Off (no
@@ -1874,6 +1907,7 @@ impl Form {
                 seamless_mouse: self.seamless_mouse,
                 voodoo2: self.voodoo2,
                 voodoo2_undither: self.voodoo2_undither,
+                pc_speaker: self.pc_speaker,
                 extra_qemu_args: Vec::new(),
                 disk_size: (disk == edit.disk).then_some(edit.disk_size).flatten(),
                 disk,
@@ -1927,6 +1961,7 @@ impl Form {
         };
         machine.voodoo2 = self.voodoo2;
         machine.voodoo2_undither = self.voodoo2_undither;
+        machine.pc_speaker = self.pc_speaker;
         // `write` refuses a line that does not split before it gets here.
         machine.extra_qemu_args = bundle::split_args(&self.extra_qemu_args).unwrap_or_default();
         machine.cpu_speed =

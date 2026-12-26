@@ -13,7 +13,8 @@ use crate::path_field::PathField;
 use launcher_core::bundle::{Accel, Boot, CpuSpeed, Family, Optimization};
 use launcher_core::shader_library::{self, ProfileEntry};
 use launcher_core::wizard::{
-    AccelNote, DISK_FILTER, FLOPPY_FILTER, Field, Form, MEDIA_FILTER, SOUNDFONT_FILTER, Section,
+    AccelNote, DISK_FILTER, FLOPPY_FILTER, Field, Form, MEDIA_FILTER, PC_SPEAKER_LABEL,
+    SOUNDFONT_FILTER, Section,
     VOODOO2_LABEL, VOODOO2_UNDITHER_LABEL, HOST_DRIVE_FIRST_LABEL,
 };
 use mitsuami::core::{CurrentWindow, Ui};
@@ -700,6 +701,14 @@ fn AudioPage() -> impl View {
                     error=get(wiz, |f| f.field_error(Field::Mt32Roms))
                     @edit=move |p| wiz.edit(|f| f.mt32_roms = p)
                 />
+            </Show>
+            <Show when=get(wiz, Form::pc_speaker_applies)>
+                <Column gap=Spacing::Md>
+                    <Checkbox checked=get(wiz, Form::pc_speaker) @change=move |on| wiz.edit(|f| f.choose_pc_speaker(on))>
+                        {PC_SPEAKER_LABEL}
+                    </Checkbox>
+                    <Note text=get(wiz, |f| joined(f.pc_speaker_notes()))/>
+                </Column>
             </Show>
         </Column>
     }

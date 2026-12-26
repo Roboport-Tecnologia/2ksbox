@@ -4,7 +4,7 @@
  * The one header for the Rust crate (libsynth/src/capi.rs implements it),
  * QEMU's OPL3 device (libsynth/qemu/opl3.c) and its MPU-401 device
  * (libsynth/qemu/mpu401.c), both overlaid into hw/audio/ by
- * scripts/prepare-qemu.sh. Bump LIBSYNTH_API_VERSION on any change; each
+ * scripts/prepare-qemu.sh, and its PC speaker (hw/audio/pcspk.c, patch 109). Bump LIBSYNTH_API_VERSION on any change; each
  * device refuses a mismatch at realize time rather than at the first note.
  *
  * Threading: a handle is *not* internally locked. Both devices are driven
@@ -18,7 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define LIBSYNTH_API_VERSION 1
+#define LIBSYNTH_API_VERSION 2
 
 uint32_t libsynth_api_version(void);
 
@@ -90,5 +90,36 @@ void libsynth_midi_gain(libsynth_midi *m, uint32_t percent);
 
 /* Render `frames` stereo frames, interleaved L,R. */
 void libsynth_midi_render(libsynth_midi *m, int16_t *out, size_t frames);
+
+/* ---------------------------------------------------------- PC speaker */
+
+/* The cone behind channel 2 of the 8254 and port 0x61 (doc 20 §5.4).
+ * Every write carries the guest's clock (QEMU_CLOCK_VIRTUAL, ns), because
+ * a sampled effect is nothing but when each write happened. A write may be
+ * dated a little ahead of the clock render() is given; one dated before
+ * the last is taken as simultaneous with it. */
+typedef struct libsynth_spk libsynth_spk;      /* opaque */
+
+libsynth_spk *libsynth_spk_new(uint32_t rate);
+void libsynth_spk_free(libsynth_spk *s);
+
+/* A control word for channel 2 (its mode), and a complete count for it. */
+void libsynth_spk_control(libsynth_spk *s, int64_t now_ns, uint8_t mode);
+void libsynth_spk_count(libsynth_spk *s, int64_t now_ns, uint32_t count);
+
+/* Port 0x61: bit 0 (the channel's gate) and bit 1 (the speaker's data). */
+void libsynth_spk_port(libsynth_spk *s, int64_t now_ns, int gate, int data);
+
+/* Power-on, silent. */
+void libsynth_spk_reset(libsynth_spk *s);
+
+/* Non-zero while there is something to hear: from the write that starts a
+ * sound until a quarter second after its last edge. The voice need not
+ * run outside that. */
+int libsynth_spk_playing(libsynth_spk *s);
+
+/* Render `frames` mono frames, the guest's clock being at `now_ns`. */
+void libsynth_spk_render(libsynth_spk *s, int64_t now_ns, int16_t *out,
+                         size_t frames);
 
 #endif /* LIBSYNTH_H */

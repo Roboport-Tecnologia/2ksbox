@@ -9,6 +9,9 @@
 //!   synthx wavtone <file.wav> <hz>  a wav really holds that note: what the `music` check asks
 //!                                   of a wav QEMU's own audiodev recorded, with the guest's
 //!                                   ports written by the monitor rather than by us
+//!   synthx wavclean <file.wav> <hz> [db]
+//!                                   and nothing *else* below 3 kHz louder than that many dB
+//!                                   under it (30): a note can be there with a scratch over it
 //!   synthx midilog <file>           what a guest actually sent a music device, captured by
 //!   synthx opllog <file>            `LIBSYNTH_MIDI_LOG` / `LIBSYNTH_OPL_LOG`: the channels
 //!                                   second by second, what silenced each one, notes left
@@ -94,6 +97,22 @@ fn main() {
             },
             None => usage(),
         },
+        "wavclean" => match (positional.get(1), positional.get(2).and_then(|hz| hz.parse::<f32>().ok())) {
+            (Some(p), Some(hz)) => {
+                let limit = positional.get(3).and_then(|v| v.parse().ok()).unwrap_or(30.0);
+                match read_wav(Path::new(p)).and_then(|(rate, pcm)| clean_at(&pcm, rate, hz, limit)) {
+                    Ok(said) => {
+                        println!("PASS wavclean         {p}: {said}");
+                        0
+                    }
+                    Err(e) => {
+                        println!("FAIL wavclean         {p}: {e}");
+                        1
+                    }
+                }
+            }
+            _ => usage(),
+        },
         "wavtone" => match (positional.get(1), positional.get(2)) {
             (Some(p), Some(hz)) => {
                 let freq: f32 = hz.parse().unwrap_or(0.0);
@@ -145,7 +164,7 @@ fn main() {
 }
 
 fn usage() -> i32 {
-    eprintln!("usage: synthx selftest <outdir> [--sf2 <file>] [--roms <dir>] | bank <in.sf2> | opl <out.wav> [seconds] | wavtone <in.wav> <hz> | wavlevel <in.wav> | midilog <log> | opllog <log> | play <log> <out.wav> [--roms <dir>]");
+    eprintln!("usage: synthx selftest <outdir> [--sf2 <file>] [--roms <dir>] | bank <in.sf2> | opl <out.wav> [seconds] | wavtone <in.wav> <hz> | wavclean <in.wav> <hz> [db] | wavlevel <in.wav> | midilog <log> | opllog <log> | play <log> <out.wav> [--roms <dir>]");
     2
 }
 
@@ -189,6 +208,12 @@ fn selftest(dir: &Path, bank: &Path, roms: Option<&Path>) -> i32 {
     let fm = opl_tone(1.0);
     write_wav(&dir.join("opl-tone.wav"), libsynth::opl::NATIVE_RATE, &fm);
     r.case("opl-tone", tone_at(&fm, libsynth::opl::NATIVE_RATE, 440.0));
+
+    for (name, how) in [("spk-tone", Spk::Tone), ("spk-sample", Spk::Sample), ("spk-data-bit", Spk::DataBit)] {
+        let (pcm, quiet) = spk_note(how, 1.0);
+        write_wav(&dir.join(format!("{name}.wav")), SPK_RATE, &pcm);
+        r.case(name, spk_judge(&pcm, quiet));
+    }
 
     // The bank the packages ship, not a fixture written for the check:
     // a bank that stopped loading (a truncated file in the package, a
@@ -278,6 +303,115 @@ fn opl_tone(seconds: f32) -> Vec<i16> {
     capi::libsynth_opl_render(o, pcm.as_mut_ptr(), frames);
     capi::libsynth_opl_free(o);
     pcm
+}
+
+const SPK_RATE: u32 = 48_000;
+
+/// The three ways a program made a note on the PC speaker.
+#[derive(Clone, Copy, PartialEq)]
+enum Spk {
+    /// Channel 2 as a square wave, set up and left alone.
+    Tone,
+    /// A sine as pulse widths: a one-shot count for each of 16000 samples
+    /// a second, what the sample players did.
+    Sample,
+    /// The data bit turned over by hand, the timer's gate closed.
+    DataBit,
+}
+
+/// 440 Hz for `seconds` on the PC speaker, then half a second with it
+/// switched off, taken as the player's audio driver does: every 5 ms, now
+/// and then late, and a quarter more than has passed for as long as it is
+/// filling its own buffer. The guest's sampled writes come with the
+/// hiccups of a real vCPU too. Stereo (both sides the same), and whether
+/// the engine said it had gone quiet by the end.
+fn spk_note(how: Spk, seconds: f64) -> (Vec<i16>, bool) {
+    let s = capi::libsynth_spk_new(SPK_RATE);
+    let mut writes: Vec<i64> = Vec::new();
+    let end = (seconds * 1e9) as i64;
+    let step = match how {
+        Spk::Tone => end,
+        Spk::Sample => 1_000_000_000 / 16_000,
+        Spk::DataBit => 1_000_000_000 / 880,
+    };
+    let mut t = 0;
+    while t < end {
+        writes.push(t);
+        t += step;
+    }
+    match how {
+        Spk::Tone => capi::libsynth_spk_control(s, 0, 3),
+        Spk::Sample => capi::libsynth_spk_control(s, 0, 0),
+        Spk::DataBit => {}
+    }
+    if how != Spk::DataBit {
+        capi::libsynth_spk_port(s, 0, 1, 1);
+    }
+    if how == Spk::Sample {
+        // held up for 0.7 ms every 30, then caught up at three times the pace
+        let mut free = 0;
+        for (i, w) in writes.iter_mut().enumerate() {
+            if i % 480 == 100 {
+                free = *w + 700_000;
+            }
+            *w = (*w).max(free);
+            free = *w + 20_000;
+        }
+    }
+    if how == Spk::DataBit {
+        // the cursor blinks: one turn late, the next back on time
+        for w in writes.iter_mut().skip(100).step_by(150) {
+            *w += 700_000;
+        }
+    }
+    let mut pcm = Vec::new();
+    let (mut now, mut next, mut off, mut owed, mut ticks) = (0i64, 0usize, false, 0.0f64, 0u32);
+    while now < end + 500_000_000 {
+        ticks += 1;
+        let dt = if ticks % 40 == 0 { 12_000_000 } else { 5_000_000 };
+        now += dt;
+        owed += dt as f64 * 1e-9 * SPK_RATE as f64 * if now < 200_000_000 { 1.25 } else { 1.001 };
+        while next < writes.len() && writes[next] < now {
+            let at = writes[next];
+            match how {
+                Spk::Tone => capi::libsynth_spk_count(s, at, 2712),
+                Spk::Sample => {
+                    let phase = (next as i64 * step) as f64 * 1e-9 * 440.0 * std::f64::consts::TAU;
+                    capi::libsynth_spk_count(s, at, (37.0 + 30.0 * phase.sin()) as u32);
+                }
+                Spk::DataBit => capi::libsynth_spk_port(s, at, 0, (next % 2 == 0) as i32),
+            }
+            next += 1;
+        }
+        if now > end && !off {
+            capi::libsynth_spk_port(s, end, 0, 0);
+            off = true;
+        }
+        let mut block = [0i16; SPK_RATE as usize / 50];
+        let frames = owed as usize;
+        owed -= frames as f64;
+        capi::libsynth_spk_render(s, now, block.as_mut_ptr(), frames);
+        pcm.extend(block[..frames].iter().flat_map(|&v| [v, v]));
+    }
+    let quiet = capi::libsynth_spk_playing(s) == 0;
+    capi::libsynth_spk_free(s);
+    (pcm, quiet)
+}
+
+/// The note is there, it lasts a second, and nothing is left of it.
+fn spk_judge(pcm: &[i16], quiet: bool) -> Result<String, String> {
+    let said = tone_at(pcm, SPK_RATE, 440.0)?;
+    let (_, _, audible) = level(pcm, SPK_RATE);
+    if !(0.9..=1.2).contains(&audible) {
+        return Err(format!("a one-second note was audible for {audible:.1} s"));
+    }
+    if !quiet {
+        return Err("still playing half a second after the speaker was switched off".into());
+    }
+    // The start is allowed its lead-in (the driver asks for the most then);
+    // a write placed at the wrong time later is noise.
+    let clean = clean_at(&pcm[SPK_RATE as usize / 2..], SPK_RATE, 440.0, 35.0)?;
+    Ok(format!("{said}, {clean}, {audible:.1} s of it"))
 }
 
 /// A note through the SoundFont engine, byte by byte through the port,
@@ -429,6 +563,58 @@ fn tone_at(pcm: &[i16], rate: u32, freq: f32) -> Result<String, String> {
         ));
     }
     Ok(format!("{freq:.0} Hz at {want:.4}, {:.0}× its neighbours, {level:.4} RMS", want / worst.max(1e-9)))
+}
+
+/// What is in a held note besides the note: the power from 60 Hz to 3 kHz
+/// that is on none of its harmonics, in 50 ms windows, against the note's.
+/// A sample player's carrier is above that, and is the hardware's own.
+fn clean_at(pcm: &[i16], rate: u32, freq: f32, limit_db: f32) -> Result<String, String> {
+    let left: Vec<f64> = pcm.iter().step_by(2).map(|&v| v as f64 / 32768.0).collect();
+    let heard = |v: &f64| v.abs() > 0.02;
+    let (Some(from), Some(to)) = (left.iter().position(heard), left.iter().rposition(heard)) else {
+        return Err("silent".into());
+    };
+    let n = rate as usize / 20;
+    let (from, to) = (from + n, to.saturating_sub(n));
+    if to < from + 10 * n {
+        return Err("less than half a second of sound".into());
+    }
+    let (mut note, mut noise, mut worst) = (0.0f64, 0.0f64, 0.0f64);
+    let windows = left[from..to].chunks_exact(n);
+    let count = windows.len();
+    for w in windows {
+        let mut here = 0.0;
+        for bin in 3..150 {
+            let hz = bin as f64 * rate as f64 / n as f64;
+            let turn = std::f64::consts::TAU * bin as f64 / n as f64;
+            let (mut re, mut im) = (0.0, 0.0);
+            for (i, v) in w.iter().enumerate() {
+                let hann = 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / n as f64).cos();
+                let (s, c) = (turn * i as f64).sin_cos();
+                re += v * hann * c;
+                im += v * hann * s;
+            }
+            let power = re * re + im * im;
+            let harmonic = (hz / freq as f64).round().max(1.0) * freq as f64;
+            if (hz - harmonic).abs() > 45.0 {
+                here += power;
+            } else if harmonic < 1.5 * freq as f64 {
+                note += power;
+            }
+        }
+        noise += here;
+        worst = worst.max(here);
+    }
+    let db = |p: f64| 10.0 * (p.max(1e-20) / note.max(1e-20)).log10();
+    let all = db(noise);
+    let said = format!(
+        "noise at {all:.0} dB of the {freq:.0} Hz note, {:.0} dB in the worst 50 ms",
+        db(worst * count as f64)
+    );
+    if all > -limit_db as f64 {
+        return Err(said);
+    }
+    Ok(said)
 }
 
 /// A 16-bit PCM wav back in, for the checks that measure what QEMU's own

@@ -508,12 +508,12 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
             }
         }
         "--music" => {
-            // Headless equivalent of the machine form's two audio rows
-            // (doc 20 §6): the sound card, what is on the MIDI port, and
-            // the two files only the user can supply. With no arguments
+            // Headless equivalent of the machine form's Audio page
+            // (doc 20 §6): the sound card, what is on the MIDI port,
+            // the two files only the user can supply, and the PC speaker. With no arguments
             // it reports, which is also how a bundle is read back after
             // a change: the state, and whether it is the family's.
-            let usage = "usage: --music <machine.toml> [card|-] [gm|mt32|none|-] [soundfont|-] [romdir|-]";
+            let usage = "usage: --music <machine.toml> [card|-] [gm|mt32|none|-] [soundfont|-] [romdir|-] [speaker|nospeaker|-]";
             let path: PathBuf = args.next().expect(usage).into();
             let mut form = wizard::Form::default();
             form.open_edit_path(path);
@@ -561,6 +561,14 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
                     form.mt32_roms = value;
                 }
             }
+            match args.next().as_deref() {
+                None | Some("-") => {}
+                Some(word @ ("speaker" | "nospeaker")) => {
+                    changed = true;
+                    form.choose_pc_speaker(word == "speaker");
+                }
+                Some(word) => panic!("unknown word {word:?}; {usage}"),
+            }
             if changed && form.submit(&library::dir().unwrap_or_default()).is_none() {
                 eprintln!("[music] {}", form.error.unwrap_or_default());
                 return Some(1);
@@ -577,6 +585,9 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
             );
             println!("soundfont\t{}", if form.soundfont.is_empty() { "(the one we ship)" } else { &form.soundfont });
             println!("romdir\t{}", if form.mt32_roms.is_empty() { "(none)" } else { &form.mt32_roms });
+            if form.pc_speaker_applies() {
+                println!("speaker\t{}", if form.pc_speaker() { "on" } else { "off" });
+            }
         }
         "--boot-disc" => {
             // Headless equivalent of a row's "Boot" button: which disc is

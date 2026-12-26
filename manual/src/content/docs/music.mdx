@@ -32,6 +32,22 @@ emulation of Yamaha's chip, through its Rust port
 [nuked-opl3-rs](https://github.com/tgies/nuked-opl3-rs). Thank you to
 the developers of both.
 
+## The PC speaker
+
+Before sound cards, games played through the small speaker inside the
+case. **PC speaker**, on the **Audio** page, lets you hear it: system
+beeps, and games set to "PC Speaker", including the ones that squeezed
+speech out of it. It's on for Windows 98, XP, DOS and Other machines.
+Turn it off if the beeps bother you. The guest doesn't notice either way.
+
+To hear it work, run `TESTS\SPKTEST.COM` from the guest tools disc in DOS
+or a DOS window. DOS mode is the better place: Windows interrupts a DOS
+window all the time, which you hear as clicks, and one part of the test
+is skipped there.
+
+On Linux, a machine that runs with hardware acceleration (KVM) plays
+beeps and tones, but not speech.
+
 ## MIDI music
 
 **Music (MIDI)** adds a MIDI port (an MPU-401) with a synthesizer behind

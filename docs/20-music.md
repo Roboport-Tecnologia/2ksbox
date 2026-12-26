@@ -20,6 +20,7 @@ hardware is in doc 06, the track's state in `docs/tracks/m12-music.md`.
 | an MPU-401 UART at 0x330 | a SoundFont General MIDI synthesizer | a `.sf2` bank (one ships) |
 | the same MPU-401 | a Roland CM-32L (the MT-32 family) | the user's own Roland ROMs |
 | a Gravis Ultrasound at 0x240 | QEMU's own `gus` | the guest's GUS drivers |
+| the PC speaker (port 0x61, timer channel 2) | our speaker engine (§5.4) | nothing |
 
 ## 1. Shape
 
@@ -248,6 +249,68 @@ som da SB16 [220]" nul_at=28` and dxdiag stays up. DirectSound games
 run with it too (user, 2026-09-23).
 `tools/setup-guest-test.sh` requires the component's line on Win98.
 
+### 5.4 And the speaker every PC had
+
+The PC speaker is no card: its cone goes where two bits are both high,
+the output of the 8254's channel 2 and bit 1 of port 0x61 (bit 0 is the
+channel's gate). Programs made sound with that in three ways, and
+upstream's `pcspk` plays only the first:
+
+| | What the program does | Heard in |
+|---|---|---|
+| a tone | channel 2 in mode 3, a square wave it leaves running | beeps, most "PC Speaker" effects |
+| a sample | channel 2 in mode 0, a one-shot whose length is written at 8–20 kHz, so the cone follows the pulse width | RealSound speech, digitised effects |
+| the data bit by hand | bit 1 turned over in a loop, the gate closed | early games, homemade effects |
+
+Upstream asks the PIT once per audio callback (about 100 times a second)
+which square wave it is making. The other two are nothing but *when* each
+write happened. So `libsynth/src/speaker.rs` models channel 2 itself, and
+QEMU's device (patch 110) hands it every write to the channel and the
+port with the guest's clock. Each move of the cone becomes a band-limited
+step at that instant, then goes through what a two-inch cone passes:
+100 Hz to 5 kHz. A sample player's carrier (8 kHz and up) is dulled by
+that, not removed; the real one whined too.
+
+- **The two clocks.** The output runs 30 ms behind the guest's clock.
+  A host that asks for more than the guest has lived gets the same wave
+  carried on, and the output is that much further behind from then on (60
+  ms at most). The first version took the time back from the writes that
+  followed, and the player's audio driver, which asks for up to a quarter
+  more than has passed while it fills its buffer, made noise of everything
+  but the steady tone. The voice also runs from power-on, so that filling
+  is over before a sound starts. A sound card that runs fast or slow is
+  followed by bending the rate, at most 0.3 % and only past 25 ms.
+- **The vCPU's hiccups.** The guest's CPU is a thread that waits for
+  QEMU's lock: 0.2 ms at each display refresh, 0.7 ms at each blink of the
+  text cursor. A program that polls the timer writes late there and
+  catches up. One-shot counts that come as a stream are put back on their
+  average spacing, 15 ms later than written (`Stream`; Windows 98 takes the
+  processor from a DOS box for up to 10 ms), and a turn of the data bit less than a
+  millisecond late on an even pace back on the pace, 5 ms
+  later (`Beat`).
+- **Samples from the timer interrupt**, which is how games play them. At
+  8 kHz several ticks fall due for every wakeup of the host's main loop.
+  Patch 65's pace gave the guest half of them on a Windows host (two
+  seconds of sound took 4.2), and in bursts. Patch 109 delivers them all
+  above 3 kHz, and tells the speaker when the tick being served was
+  *due*; the write is dated by that, 10 ms later, so the bursts come out
+  even.
+- **With KVM the PIT is in the kernel**, where QEMU sees no writes to
+  channel 2. The device then polls it, so tones play and samples do not.
+  Windows 98 and DOS machines run under TCG (doc 06).
+- **The guest sees nothing new.** Port 0x61 and the PIT were always there;
+  what a machine turns on or off is the sound (`-machine
+  pcspk-audiodev=embed0`), so the switch is no hardware change and a live
+  snapshot loads either way.
+
+`LIBSYNTH_SPK_LOG=<file>` captures every write with the guest's clock
+(`m<mode>`, `n<count>`, `p<gate><data>`), which tells a guest that wrote
+late from an engine that played late. The device reports like the others
+(§7.1): `pcspk: 80123 timer counts, 0
+moves of the data bit in 5.0 s`. `TESTS\SPKTEST.COM` on the guest-tools
+disc plays each way in turn, for the ear: the two samples are a sine and
+should sound soft, the tone and the data bit buzz.
+
 ## 6. What a machine offers
 
 The machine form (doc 07) has two pickers, both `launcher-core`'s
@@ -280,6 +343,10 @@ drivers to; both have the port one pick away. Windows 7 and Windows 11
 are offered None only: each has its own synthesizer, and the ISA port
 is not tried there.
 
+**The PC speaker** is a checkbox under them (`Machine::pc_speaker`), on
+unless turned off, for every family but Windows 7 and Windows 11, whose
+beeps go to the sound card. A bundle from before the field has it on.
+
 **The FM chip is in neither picker.** SB16 or AdLib puts an OPL3 on the
 machine; AC'97, the ES1370 or HD Audio does not.
 
@@ -300,18 +367,19 @@ from Add New Hardware.**
 
 ## 7. Tests
 
-The checks are `libsynth` (`synthx selftest`, the three engines through
+The checks are `libsynth` (`synthx selftest`, the engines through
 the devices' C API; the CM-32L with `--roms`), `music` (the pickers to a
 real QEMU, the devices sounding into QEMU's wav, and the MPU-401 reset
 raising **no** interrupt, §5.1), `sb-mixer` (patch 61), `sb16-irq`
-(§5.2, patch 25), `midi-guest` (a DOS guest plays on both devices) and
+(§5.2, patch 25), `midi-guest` (a DOS guest plays on both devices, and
+on the PC speaker each way of §5.4) and
 `tools/duke-guest-test.py` (Duke Nukem 3D's score on our MPU-401, ~300–450
 note-ons per 5 s on 5–8 channels; local only, it needs the user's disc).
 `docs/testing.md` says what each asserts and how to run it.
 
 ### 7.1 What the devices say about themselves
 
-Both print a line every 5 s while the guest drives them, and nothing
+Each prints a line every 5 s while the guest drives it, and nothing
 when it does not:
 
     opl3: 2466 register writes, 516 key-ons in 5.0 s

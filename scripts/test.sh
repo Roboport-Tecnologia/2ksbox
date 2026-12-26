@@ -2199,6 +2199,24 @@ music_check() { # the two pickers, and then the devices actually sounding
   case "$args" in *"synth=mt32,romdir=$dir/roms"*) ;; *) echo "98: the MT-32's ROM directory did not reach the device"; echo "$args"; rc=1;; esac
   $LAUNCHERX --music "$bundle" - gm >/dev/null || { echo "--music gm failed"; rc=1; }
 
+  # The PC speaker (doc 20 §5.4): heard on every era family, and a bundle
+  # with no field for it is one of those; silent when unplugged, and never
+  # on Windows 7's machine.
+  for f in win98 dos xp other; do
+    args="$($LAUNCHERX --print-args "$dir/library/music-$f/machine.toml")"
+    case "$args" in *"-machine pcspk-audiodev=embed0"*) ;; *) echo "$f: the PC speaker is not connected"; echo "$args"; rc=1;; esac
+  done
+  bundle="$dir/library/music-dos/machine.toml"
+  $LAUNCHERX --music "$bundle" - - - - nospeaker | grep -q $'^speaker\toff$' || { echo "--music nospeaker failed"; rc=1; }
+  args="$($LAUNCHERX --print-args "$bundle")"
+  case "$args" in *pcspk*) echo "dos: the PC speaker survived being turned off"; echo "$args"; rc=1;; esac
+  grep -v '^pc_speaker' "$bundle" >"$bundle.old" && mv "$bundle.old" "$bundle"
+  args="$($LAUNCHERX --print-args "$bundle")"
+  case "$args" in *pcspk-audiodev=embed0*) ;; *) echo "dos: a bundle from before the field has no PC speaker"; echo "$args"; rc=1;; esac
+  bundle="$($LAUNCHERX --new win7 music-win7 "$dir/disk.qcow2")" || { echo "--new win7 failed"; rc=1; }
+  args="$($LAUNCHERX --print-args "$bundle")"
+  case "$args" in *pcspk*) echo "win7: has a PC speaker nothing plays on"; echo "$args"; rc=1;; esac
+
   if [ ! -x $QSYS ] || [ ! -x $QIMG ]; then
     echo "  (no build/qemu: the command lines were checked but not run)"
     return $rc
@@ -2235,6 +2253,13 @@ music_check() { # the two pickers, and then the devices actually sounding
         -audiodev "wav,id=w,path=$dir/midi.wav" \
         -device "mpu401,audiodev=w,synth=gm,soundfont=$PWD/soundfonts/TimGM6mb.sf2" >/dev/null 2>&1
   $SYNTHX wavtone "$dir/midi.wav" 440 || rc=1
+  # The PC speaker: channel 2 as a square wave of 1193182 / 2712 Hz.
+  # After the BIOS, which times its own start on the same channel.
+  rm -f "$dir/spk.wav"
+  { sleep 1; port_write 0x43 0xb6; port_write 0x42 0x98; port_write 0x42 0x0a; port_write 0x61 0x03; sleep 2; echo quit; } \
+    | timeout 60 $QSYS_PIPE -display none -monitor stdio \
+        -audiodev "wav,id=w,path=$dir/spk.wav" -machine pcspk-audiodev=w >/dev/null 2>&1
+  $SYNTHX wavtone "$dir/spk.wav" 440 || rc=1
   # And the interrupt the MIDI port must *not* raise (doc 20 §5.1). A
   # real MPU-401's line is IRQ 2/9. QEMU's PIIX4 puts the ACPI SCI on
   # IRQ 9, and an ACPI Windows 98 owns it, so the ACK a driver's reset
@@ -3541,6 +3566,8 @@ PY
 
 guest_stage() {
   log "guest stage"
+  local SPK_PLAYER=player-mitsuami/target/release/player-mitsuami
+  [ "$OS" = Windows ] && SPK_PLAYER=$SPK_PLAYER.exe
   run_check driver-version driver-version.log driver_version_check || true
   local img="${WINXP_IMG:-$HOME/vms/winxp.qcow2}"
   # Windows: a launcher machine of the user's (only read, through an overlay)
@@ -3567,6 +3594,15 @@ guest_stage() {
         run_check atapi-cueaudio atapi-cueaudio.log env ATAPI_AUDIO=ogg python3 tools/atapi-guest-test.py || true
       else skip atapi-cueaudio "needs an ffmpeg with libvorbis"; fi
       run_check midi-guest midi-guest.log python3 tools/midi-guest-test.py || true
+      # The speaker again as it is heard: through the player's own audio
+      # driver, at full speed and throttled as a DOS machine is.
+      if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "$OS" = Windows ] && [ -x "$SPK_PLAYER" ]; then
+        run_check spk-player spk-player.log env PLAYER=1 python3 tools/midi-guest-test.py spk1 spk2 spk3 spk4 spkall || true
+        run_check spk-player-dos spk-player-dos.log env PLAYER=1 ICOUNT=5 python3 tools/midi-guest-test.py spk1 spk2 spk3 spk4 spkall || true
+      else
+        skip spk-player "needs player-mitsuami and a display"
+        skip spk-player-dos "needs player-mitsuami and a display"
+      fi
       run_check pit-guest pit-guest.log python3 tools/pit-guest-test.py || true
       run_check voodoo-guest voodoo-guest.log python3 tools/voodoo-guest-test.py || true
       run_check voodoo-guest-d3dpt voodoo-guest-d3dpt.log env VGA=d3dpt python3 tools/voodoo-guest-test.py || true
@@ -3590,10 +3626,10 @@ guest_stage() {
     # the main checkout's "42 passed, 0 skipped", which reads as two
     # different suites. The missing ones include `atapi-guest`, the only
     # check that reads a disc from inside a guest at all.
-    else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio midi-guest pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
+    else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio midi-guest spk-player spk-player-dos pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
       skip "$c" "no FreeDOS floppy yet: run tools/x87-guest-test.py once to fetch it"
     done; fi
-  else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio midi-guest pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
+  else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio midi-guest spk-player spk-player-dos pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
     skip "$c" "needs nasm, mtools and build/qemu"
   done; fi
   # A new Windows 11 machine starts setup from its disc with no key

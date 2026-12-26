@@ -1338,6 +1338,13 @@ pub struct Machine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub music: Option<Music>,
 
+    /// Whether the PC speaker is heard (doc 20 §5.4). The guest has the
+    /// speaker either way, on the timer and port 0x61, so this is no
+    /// hardware change; off is the plug pulled off the board. Absent = on,
+    /// as in every PC. Read only where [`pc_speaker_offered`].
+    #[serde(default = "pc_speaker_default")]
+    pub pc_speaker: bool,
+
     /// A SoundFont bank of the user's own, for `Music::Gm`. Absent =
     /// the one the package ships, which the player names to QEMU
     /// (`LIBSYNTH_SF2`, `player-core/src/companions.rs`) rather than the
@@ -1483,6 +1490,17 @@ pub fn default_accel(family: Family) -> Accel {
 /// (`Machine::network`).
 pub fn default_network(family: Family) -> bool {
     family == Family::Win11
+}
+
+fn pc_speaker_default() -> bool {
+    true
+}
+
+/// Whether a family's guests make sound on the PC speaker. Windows 7
+/// sends its beeps to the sound card, and Windows 11's machine has no
+/// use for one.
+pub fn pc_speaker_offered(family: Family) -> bool {
+    !matches!(family, Family::Win7 | Family::Win11)
 }
 
 /// The tablet is on unless a bundle says otherwise: it is what every
@@ -1659,6 +1677,7 @@ impl Machine {
             d3d9: Some(D3d9::Auto),
             sound: Some(default_sound(family)),
             music: Some(default_music(family)),
+            pc_speaker: pc_speaker_default(),
             soundfont: None,
             mt32_roms: None,
             shared_folder: None,
@@ -2006,7 +2025,8 @@ impl Machine {
         }
     }
 
-    /// The sound card and the MIDI port, as devices (doc 20 §6).
+    /// The sound card and the MIDI port, as devices (doc 20 §6), and the
+    /// PC speaker's voice.
     ///
     /// The bank for a General MIDI port is named here **only when the
     /// user chose one**. The one we ship is a companion of the player's,
@@ -2032,6 +2052,11 @@ impl Machine {
                 Music::None => {}
             }
             args.extend(["-device".to_string(), spec]);
+        }
+        // The speaker is part of the board, so it is a property of the
+        // machine and not a device. A second `-machine` adds to the first.
+        if self.pc_speaker && pc_speaker_offered(self.family) {
+            args.extend(["-machine".to_string(), "pcspk-audiodev=embed0".to_string()]);
         }
         args
     }

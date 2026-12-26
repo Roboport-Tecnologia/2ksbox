@@ -332,6 +332,9 @@ pub fn details(machine: &Machine, shader: String) -> Vec<DetailGroup> {
     if music == Music::Gm && machine.soundfont.is_some() {
         audio.push(file("SoundFont", machine.soundfont.as_ref()));
     }
+    if bundle::pc_speaker_offered(machine.family) {
+        audio.push((wizard::PC_SPEAKER_LABEL, on_off(machine.pc_speaker)).into());
+    }
     let mut input = Vec::new();
     if bundle::pad_choices(machine.family).len() > 1 {
         input.push(("Gamepad", machine.effective_pad().label().to_owned()));

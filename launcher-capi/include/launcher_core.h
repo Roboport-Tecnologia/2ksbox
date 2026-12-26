@@ -283,6 +283,12 @@ char *lc_wizard_music_note(const LcWizard *w);
    nothing of Roland's can be shipped with this program. */
 bool lc_wizard_soundfont_applies(const LcWizard *w);
 bool lc_wizard_mt32_roms_applies(const LcWizard *w);
+/* The PC speaker (doc 20 §5.4): a checkbox, for the families that have one
+   to hear. */
+bool lc_wizard_pc_speaker_applies(const LcWizard *w);
+bool lc_wizard_pc_speaker(const LcWizard *w);
+void lc_wizard_choose_pc_speaker(LcWizard *w, bool on);
+char *lc_wizard_pc_speaker_note(const LcWizard *w);
 
 /* The plain fields, by name: one pair of accessors rather than a dozen,
  * because there is no behaviour behind them.

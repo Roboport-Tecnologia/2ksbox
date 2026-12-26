@@ -1,5 +1,5 @@
 //! The C API (`libsynth/libsynth.h`, doc 20 §3): `#[no_mangle] extern "C"`
-//! functions over the engines, for the two QEMU devices that own them.
+//! functions over the engines, for the QEMU devices that own them.
 //!
 //! Every body runs under `catch_unwind`. A panic in a synthesizer must
 //! cost the guest its music, never QEMU its process: a render that
@@ -10,9 +10,9 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 
 use crate::midi::{Event, Parser};
-use crate::{gm, midi, mt32, opl, Log, Voice};
+use crate::{gm, midi, mt32, opl, speaker, Log, Voice};
 
-pub const LIBSYNTH_API_VERSION: u32 = 1;
+pub const LIBSYNTH_API_VERSION: u32 = 2;
 
 pub const LIBSYNTH_MIDI_NONE: i32 = 0;
 pub const LIBSYNTH_MIDI_GM: i32 = 1;
@@ -94,6 +94,66 @@ pub extern "C" fn libsynth_opl_render(o: *mut opl::Opl, out: *mut i16, frames: u
     let Some(o) = (unsafe { o.as_mut() }) else { return };
     let buf = unsafe { std::slice::from_raw_parts_mut(out, frames * 2) };
     if catch_unwind(AssertUnwindSafe(|| o.render(buf))).is_err() {
+        buf.fill(0);
+    }
+}
+
+/* ---------------------------------------------------------- PC speaker */
+
+#[no_mangle]
+pub extern "C" fn libsynth_spk_new(rate: u32) -> *mut speaker::Speaker {
+    match catch_unwind(|| Box::into_raw(Box::new(speaker::Speaker::new(rate)))) {
+        Ok(p) => p,
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn libsynth_spk_free(s: *mut speaker::Speaker) {
+    if s.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(s) })));
+}
+
+#[no_mangle]
+pub extern "C" fn libsynth_spk_control(s: *mut speaker::Speaker, now_ns: i64, mode: u8) {
+    let Some(s) = (unsafe { s.as_mut() }) else { return };
+    let _ = catch_unwind(AssertUnwindSafe(|| s.control(now_ns, mode)));
+}
+
+#[no_mangle]
+pub extern "C" fn libsynth_spk_count(s: *mut speaker::Speaker, now_ns: i64, count: u32) {
+    let Some(s) = (unsafe { s.as_mut() }) else { return };
+    let _ = catch_unwind(AssertUnwindSafe(|| s.count(now_ns, count)));
+}
+
+#[no_mangle]
+pub extern "C" fn libsynth_spk_port(s: *mut speaker::Speaker, now_ns: i64, gate: i32, data: i32) {
+    let Some(s) = (unsafe { s.as_mut() }) else { return };
+    let _ = catch_unwind(AssertUnwindSafe(|| s.port(now_ns, gate != 0, data != 0)));
+}
+
+#[no_mangle]
+pub extern "C" fn libsynth_spk_reset(s: *mut speaker::Speaker) {
+    let Some(s) = (unsafe { s.as_mut() }) else { return };
+    let _ = catch_unwind(AssertUnwindSafe(|| s.reset()));
+}
+
+#[no_mangle]
+pub extern "C" fn libsynth_spk_playing(s: *mut speaker::Speaker) -> i32 {
+    let Some(s) = (unsafe { s.as_ref() }) else { return 0 };
+    s.playing() as i32
+}
+
+#[no_mangle]
+pub extern "C" fn libsynth_spk_render(s: *mut speaker::Speaker, now_ns: i64, out: *mut i16, frames: usize) {
+    if out.is_null() || frames == 0 {
+        return;
+    }
+    let Some(s) = (unsafe { s.as_mut() }) else { return };
+    let buf = unsafe { std::slice::from_raw_parts_mut(out, frames) };
+    if catch_unwind(AssertUnwindSafe(|| s.render(now_ns, buf))).is_err() {
         buf.fill(0);
     }
 }

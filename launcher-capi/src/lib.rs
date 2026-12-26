@@ -1225,6 +1225,39 @@ pub unsafe extern "C" fn lc_wizard_soundfont_applies(w: *const LcWizard) -> bool
     handle!(w, false).0.soundfont_applies()
 }
 
+/// Whether the PC speaker is a question for this family; hide its row
+/// where it is not.
+///
+/// # Safety
+/// `w` must be a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_pc_speaker_applies(w: *const LcWizard) -> bool {
+    handle!(w, false).0.pc_speaker_applies()
+}
+
+/// # Safety
+/// `w` must be a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_pc_speaker(w: *const LcWizard) -> bool {
+    handle!(w, false).0.pc_speaker()
+}
+
+/// # Safety
+/// `w` must be a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_choose_pc_speaker(w: *mut LcWizard, on: bool) {
+    handle_mut!(w, ()).0.choose_pc_speaker(on);
+}
+
+/// The lines under the PC speaker checkbox, newline-separated.
+///
+/// # Safety
+/// `w` must be a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_pc_speaker_note(w: *const LcWizard) -> *mut c_char {
+    out(handle!(w, std::ptr::null_mut()).0.pc_speaker_notes().join("\n"))
+}
+
 /// # Safety
 /// `w` must be a live handle.
 #[no_mangle]

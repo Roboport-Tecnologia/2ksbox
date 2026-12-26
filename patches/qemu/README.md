@@ -1426,6 +1426,33 @@ image still refused; the Flatpak's machines on portal paths
 (`docs/development.md` "Flatpak"). **Drop:** when the document portal
 answers lock tests.
 
+### 109-pit-fast-irq0
+**Above 3 kHz the guest gets every tick of the PIT**, and the PIT can say
+when each was due. Patch 65 pays back at most one owed tick per regular
+one, which halved an 8 kHz clock on a Windows host whose main loop wakes
+once per several ticks: sampled sound driven by the timer interrupt ran at
+half speed. At such a rate (`pit_is_fast`; Windows 9x stops at 1 kHz) each
+acknowledge raises the next owed edge at once, and the debt is capped at a
+twentieth of a second. `pit_irq0_due()` gives the due time of the tick
+being served, for patch 110. Applies on top of 65. **Switch:** 65's
+`-global isa-pit.reinject=off` turns both off. **Test:** the `midi-guest`
+check's `spk3` (without it the note is lost). **Drop:** with 65.
+
+### 110-pcspk-libsynth
+**The PC speaker plays samples and the data bit, not only tones**
+(doc 20 §5.4). With libsynth in the build, every write to PIT channel 2
+(`pit_watch_speaker`) and to port 0x61 goes to libsynth's speaker engine
+with the guest's clock; upstream's model asks once per audio callback for
+a mode 3 square wave. While channel 0 runs a sample player's rate a write
+is dated by its tick (patch 109). A PIT in KVM's irqchip is polled: tones
+only. The voice runs from power-on. The device also resets now (a reset during a beep used to leave it
+beeping). No new vmstate. Without libsynth the upstream code is compiled.
+Silent unless `-machine pcspk-audiodev=<id>`. **Test:** `music` (a tone
+from the monitor), `midi-guest` (`spk1`–`spk4`, SPKTEST.COM in a DOS
+guest), `spk-player` and `spk-player-dos` (the same in the player),
+`libsynth` (the engine alone). **Drop:** upstream models the
+speaker by its edges.
+
 ## Dropped in M21
 
 Patches the move to QEMU 11.1 (track M21) retired. The files are gone;

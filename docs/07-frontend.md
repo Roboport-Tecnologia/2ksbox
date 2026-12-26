@@ -265,7 +265,7 @@ One window with a sidebar of sections, laid out as VirtualBox and UTM
 lay theirs out (user request): General (family, name), System (memory,
 processor, acceleration, emulation optimizations, extra QEMU
 arguments), Display (adapter, Direct3D, the Voodoo 2, the shader
-profile), Audio (sound card, music, SoundFont, MT-32 ROMs), Input
+profile), Audio (sound card, music, SoundFont, MT-32 ROMs, PC speaker), Input
 (gamepad, pointer), Network, Storage (disk, CD in drive, the real
 CD/DVD drive, floppy, boot order). The sections and their order are the model's (`wizard::Section`,
 `lc_wizard_label(LC_LABEL_SECTION, …)`); which field sits on which page

@@ -22,6 +22,11 @@ work (doc 20 §8).
   `lc_wizard_music_*`) and `launcherx --music`.
 - **Packaging.** Every package carries `soundfonts/TimGM6mb.sf2`, passed as
   `LIBSYNTH_SF2` by `player-core/src/companions.rs`.
+- **The PC speaker** (doc 20 §5.4, 2026-12-26): `libsynth/src/speaker.rs`
+  behind QEMU's `pcspk` (patch 110; 109 delivers fast timer interrupts),
+  a checkbox on the Audio page, `TESTS\SPKTEST.COM`. Left: a real game's
+  speech by ear, samples under KVM's in-kernel PIT, the SB16 mixer's PC
+  speaker volume.
 - **QEMU's own SB16.** An interrupt line a driver can acknowledge (patch
   25, §5.2), mixer volumes applied (patch 61), wave-device names DirectX 9
   can take (`SETUP /I 5`, §5.3).
@@ -38,7 +43,7 @@ work (doc 20 §8).
 ## Scope and files
 
 - `libsynth/`: `src/opl.rs`, `src/gm.rs`, `src/mt32.rs`, `src/midi.rs`
-  (the byte-stream parser), `src/capi.rs`, `libsynth.h`,
+  (the byte-stream parser), `src/speaker.rs`, `src/capi.rs`, `libsynth.h`,
   `src/bin/synthx.rs`.
 - `libsynth/qemu/opl3.c` and `mpu401.c`, overlaid into `hw/audio/` by
   `scripts/prepare-qemu.sh`; `patches/qemu/060-opl3-mpu401-devices.patch`
@@ -48,7 +53,7 @@ work (doc 20 §8).
   defaults and arguments) and the form's two rows in `wizard.rs`.
 - Checks: `libsynth`, `music`, `sb-mixer`, `sb16-irq` (host) and
   `midi-guest` (guest) in `scripts/test.sh`; `tools/midi-guest-test.py`,
-  `tools/duke-guest-test.py`.
+  `tools/duke-guest-test.py`, `guest-tools/src/spktest.asm`.
 
 ## Build and test loop
 

@@ -5,7 +5,8 @@
 //! `opl` is the FM chip a Sound Blaster carries, driven register by
 //! register from the guest's own port writes; `gm` and `mt32` sit behind
 //! an MPU-401 port and are handed a MIDI byte stream instead, which
-//! `midi` turns back into messages. All three are computation over guest
+//! `midi` turns back into messages. Beside them `speaker` is the PC's own
+//! speaker, driven by the timer and port 0x61. All of them are computation over guest
 //! bytes (no host device, no system library, no thread of their own), so
 //! they link into QEMU the way libdisc does (doc 20 §2) and render into
 //! the same audiodev as the sound card, on the same clock.
@@ -20,6 +21,7 @@ pub mod gm;
 pub mod midi;
 pub mod mt32;
 pub mod opl;
+pub mod speaker;
 
 /// One MIDI engine, whatever is behind the port. The MPU-401 device holds
 /// a `Box<dyn Voice>` and never knows which.
