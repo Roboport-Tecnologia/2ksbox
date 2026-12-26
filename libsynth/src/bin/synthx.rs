@@ -215,6 +215,8 @@ fn selftest(dir: &Path, bank: &Path, roms: Option<&Path>) -> i32 {
         r.case(name, spk_judge(&pcm, quiet));
     }
 
+    r.case("spk-greedy", spk_greedy());
+
     // The bank the packages ship, not a fixture written for the check:
     // a bank that stopped loading (a truncated file in the package, a
     // parser that lost a chunk) is exactly the failure worth catching,
@@ -396,6 +398,36 @@ fn spk_note(how: Spk, seconds: f64) -> (Vec<i16>, bool) {
     let quiet = capi::libsynth_spk_playing(s) == 0;
     capi::libsynth_spk_free(s);
     (pcm, quiet)
+}
+
+/// A host that wants more than the guest has lived, for as long as it runs
+/// and in blocks of every size, on tones whose edges fall anywhere in a
+/// sample. The engine has to go on by itself in every block, past the most
+/// it will fall behind, and come back from each.
+fn spk_greedy() -> Result<String, String> {
+    let (done, waiting) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut out = [0i16; 1024];
+        // Whole milliseconds put the engine's position right on a sample,
+        // where a rounding error is a sample too few.
+        for (count, tick) in (60..4000u32).step_by(7).zip([1_000_000, 1_000_003, 5_000_000, 250_000].into_iter().cycle()) {
+            let s = capi::libsynth_spk_new(SPK_RATE);
+            capi::libsynth_spk_control(s, 0, 3);
+            capi::libsynth_spk_count(s, 0, count);
+            capi::libsynth_spk_port(s, 0, 1, 1);
+            let mut now = 0i64;
+            for block in 0..400usize {
+                now += tick;
+                capi::libsynth_spk_render(s, now, out.as_mut_ptr(), 300 + (block * 37 + count as usize) % 700);
+            }
+            capi::libsynth_spk_free(s);
+        }
+        let _ = done.send(());
+    });
+    match waiting.recv_timeout(std::time::Duration::from_secs(20)) {
+        Ok(()) => Ok("563 tones kept up with a host that always asks for too much".into()),
+        Err(_) => Err("a render never came back".into()),
+    }
 }
 
 /// The note is there, it lasts a second, and nothing is left of it.

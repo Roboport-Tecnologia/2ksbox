@@ -460,7 +460,7 @@ impl Speaker {
         }
         self.advance(now_ns);
         self.make_room();
-        let have = (self.pos - self.read) as f64;
+        let have = self.drawn();
         if !self.primed {
             // The first block is as long as the host's buffer is deep, and
             // the sound is younger than that: silence first, then the sound
@@ -474,7 +474,7 @@ impl Speaker {
         out[..lead].fill(0);
 
         let want = out.len() - lead;
-        let short = want as f64 - (self.pos - self.read) as f64;
+        let short = want as f64 - self.drawn();
         if short > 0.0 {
             // The host wants more than the guest has lived. Whatever is
             // sounding goes on (a tone keeps its pitch and its phase), and
@@ -489,6 +489,13 @@ impl Speaker {
             let more = short + (CUSHION_STEP_S * self.rate).min((room - short).max(0.0));
             self.run(more);
             self.cushion += more.min(room);
+            // `run` adds up fractions, and on a sample's boundary the last
+            // bit of one decides whether that sample is reached.
+            let need = self.read + want as u64;
+            if self.pos < need {
+                self.pos = need;
+                self.frac = 0.0;
+            }
         }
         for s in &mut out[lead..] {
             *s = self.take();
@@ -504,20 +511,25 @@ impl Speaker {
         }
     }
 
+    /// Samples drawn and not yet taken.
+    fn drawn(&self) -> f64 {
+        self.pos.saturating_sub(self.read) as f64
+    }
+
     /// Keep the output `cushion` samples behind the guest's clock. The two
     /// clocks are different crystals, so without this the distance grows
     /// or shrinks for as long as the sound lasts.
     fn steer(&mut self, now_ns: i64) {
         let early = (self.now_ns.unwrap_or(now_ns) - now_ns) as f64 * 1e-9 * self.rate;
         let cushion = self.cushion + early;
-        let err = (self.pos - self.read) as f64 + self.lead as f64 - cushion;
+        let err = self.drawn() + self.lead as f64 - cushion;
         self.err += (err - self.err) * 0.05;
         let slack = SLACK_S * self.rate;
         let excess = self.err - self.err.clamp(-slack, slack);
         self.bend = 1.0 - (excess / self.rate * FOLLOW).clamp(-MAX_BEND, MAX_BEND);
-        let have = (self.pos - self.read) as f64;
+        let have = self.drawn();
         if have > RESYNC_S * self.rate + cushion {
-            for _ in 0..(have - cushion) as u64 {
+            for _ in 0..((have - cushion) as u64).min(RING as u64) {
                 self.drop_one();
             }
             self.err = 0.0;
