@@ -249,6 +249,9 @@ player-mitsuami [--shader <preset.slangp>] [--shader-params <k=v,...>]
   1920x1440 Windows 11 screen.
 - `PLAYER_REFRESH_LOG=1` prints a frame counter every 100 guest frames:
   is the guest drawing at all.
+- `QEMU_EMBED_SAVE_MS=<ms>` is how often what the guest wrote is flushed
+  to its disk images (5000; 0 for never, doc 11 "A QEMU that does not shut
+  down").
 - `PLAYER_LATENCY=1` prints publish→present latency percentiles every
   240 guest frames.
 - `PLAYER_PERF=1` starts with the performance overlay on (View >

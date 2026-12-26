@@ -310,6 +310,29 @@ including the two earlier designs that failed. The rules:
   renders into QEMU's SDL2 window and refuses to activate without one;
   patch 30's provider replaces it, and QEMU is built `--disable-sdl`.
 
+### A QEMU that does not shut down (2026-12-26, user)
+
+The player joins the QEMU thread for 15 s and then exits without
+`qemu_cleanup` (`Session::join`). On the user's PC that lost a whole
+MS-DOS 6 install: qcow2 keeps its L2 tables in memory until the guest
+flushes its disk, and DOS never does, so the image held the data with
+nothing pointing at it. Two things since:
+
+- **The disks are saved every 5 s** while the guest runs
+  (`disk_save_tick`, a real-time timer on the main loop): a
+  `blk_aio_flush` of every writable drive, as the guest's own FLUSH CACHE
+  would be. It is a coroutine, so nothing waits for it, and a disk with
+  nothing new costs nothing. A hang, a crash or a killed player now costs
+  a few seconds of writes. `QEMU_EMBED_SAVE_MS` sets the period (0: off).
+- **The player logs every thread's stack** before it gives up
+  (`player-core/src/stacks.rs`), so the log says what QEMU was stuck on.
+  Function names come from the build's PDB on Windows; elsewhere, and in a
+  package, look `module+offset` up in the same build's symbols.
+
+What hung that day is not known: the log has the 15 s line alone, and
+closing a DOS machine again and again did not repeat it. `disk-save`
+checks both halves (`QEMU_EMBED_HANG_CLOSE=1` is its hang).
+
 ## Player side
 
 `player-core/src/qemu_vm.rs` spawns the QEMU thread, copies dirty rects into

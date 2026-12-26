@@ -193,6 +193,13 @@ live in its track doc; fixed things leave this list.
   by a d3d9.dll proxy logging the game's queries, headless on a copy of
   an Italian XP; played by hand by the user (2026-12-19).
 
+- **What hung QEMU on its way out?** Once, on the PC (2026-12-26, the
+  user closing a DOS machine after a few resets and the Power Button), the
+  player gave up after 15 s and the image lost the whole install. The disks
+  are saved every 5 s since, and the next such exit writes every thread's
+  stack to `player.log` (doc 11 "A QEMU that does not shut down"): read
+  the `qemu` thread's first.
+
 - **Vice City slow on a Windows host on 1.3.0** (the user, 2026-12-16).
   On the Mac the 1.3.0 slowdown was KosmicKrisp (Mesa patch 02), which a
   Windows host does not use; there it is not yet measured or explained.

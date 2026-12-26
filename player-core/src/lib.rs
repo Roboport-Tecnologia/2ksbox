@@ -32,6 +32,7 @@ pub mod qmp;
 pub mod screen;
 pub mod session;
 pub mod share;
+pub mod stacks;
 pub mod sweep;
 #[cfg(target_os = "linux")]
 pub mod vkring;

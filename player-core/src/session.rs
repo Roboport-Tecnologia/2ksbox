@@ -488,7 +488,8 @@ impl Session {
         let deadline = Instant::now() + std::time::Duration::from_secs(15);
         while !handle.is_finished() {
             if Instant::now() > deadline {
-                eprintln!("[player] QEMU did not shut down in 15 s; exiting without cleanup");
+                eprintln!("[player] QEMU did not shut down in 15 s; exiting without cleanup. Its threads:");
+                crate::stacks::log();
                 hard_exit(1);
             }
             std::thread::sleep(std::time::Duration::from_millis(10));

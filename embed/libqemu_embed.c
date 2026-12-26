@@ -11,6 +11,9 @@
 #include "system/system.h"
 #include "system/runstate.h"
 #include "system/replay.h"
+#include "system/block-backend.h"
+#include "qemu/error-report.h"
+#include "qemu/timer.h"
 #include "ui/console.h"
 #include "ui/surface.h"
 #include "ui/input.h"
@@ -111,6 +114,12 @@ struct qemu_embed {
     char *clip_text;        /* the host text the guest was last offered */
     size_t clip_text_len;
     const void *clip_seen;  /* the guest data last handed to clip_fn */
+
+    /* the disks' periodic save (disk_save_tick), main loop */
+    QEMUTimer *save_timer;
+    int64_t save_ms;
+    unsigned saving;        /* flushes on their way */
+    bool save_failed;       /* said once */
 };
 
 /* one VM per process: the 3D backend reports through this instance */
@@ -579,6 +588,61 @@ static int find_mouse(bool absolute)
     return index;
 }
 
+/* Every few seconds, what the guest wrote goes to the host's disk (user,
+ * 2026-12-26). A disk's data is written as the guest writes it, but where a
+ * qcow2 keeps it (its L2 tables, new clusters' counts) stays in memory until
+ * the guest flushes its disk, and DOS never does: a player that hung on its
+ * way out left a whole MS-DOS install unreachable in its image. The flush
+ * is the guest's own FLUSH CACHE, on a coroutine: neither the main loop nor
+ * the guest waits, and a disk with nothing new costs nothing. A stopped
+ * machine was flushed when it stopped. QEMU_EMBED_SAVE_MS sets the period,
+ * 0 for none. */
+static void disk_save_done(void *opaque, int ret)
+{
+    qemu_embed_t *e = opaque;
+
+    e->saving--;
+    if (ret < 0 && ret != -ENOMEDIUM && !e->save_failed) {
+        e->save_failed = true;
+        error_report("qemu-embed: saving a disk: %s", strerror(-ret));
+    }
+}
+
+static void disk_save_tick(void *opaque)
+{
+    qemu_embed_t *e = opaque;
+
+    if (!e->saving && runstate_is_running()) {
+        for (BlockBackend *blk = blk_all_next(NULL); blk; blk = blk_all_next(blk)) {
+            if (blk_get_attached_dev(blk) && blk_bs(blk) && blk_is_writable(blk)) {
+                e->saving++;
+                blk_aio_flush(blk, disk_save_done, e);
+            }
+        }
+    }
+    timer_mod(e->save_timer, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + e->save_ms);
+}
+
+static void disk_save_start(qemu_embed_t *e)
+{
+    const char *ms = getenv("QEMU_EMBED_SAVE_MS");
+
+    e->save_ms = ms ? g_ascii_strtoll(ms, NULL, 10) : 5000;
+    if (e->save_ms > 0) {
+        e->save_timer = timer_new_ms(QEMU_CLOCK_REALTIME, disk_save_tick, e);
+        timer_mod(e->save_timer, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + e->save_ms);
+    }
+}
+
+/* QEMU_EMBED_HANG_CLOSE=1: a QEMU that never shuts down, for the check of
+ * what the player does about one (tools/disk-save-test.py). */
+static void embed_hang_for_test(void)
+{
+    for (;;) {
+        g_usleep(G_USEC_PER_SEC);
+    }
+}
+
 qemu_embed_t *qemu_embed_new(int argc, char **argv,
                              const qemu_embed_display_cb *cb, void *ud)
 {
@@ -618,6 +682,7 @@ qemu_embed_t *qemu_embed_new(int argc, char **argv,
     embed_fx_register();
 #endif
     qemu_scanout_ring_register(&embed_ring_ops);
+    disk_save_start(e);
     return e;
 }
 
@@ -686,6 +751,14 @@ void qemu_embed_destroy(qemu_embed_t *e, int status)
         qemu_clipboard_peer_unregister(&e->cbpeer);
         e->cb_registered = false;
     }
+    if (e->save_timer) {
+        timer_free(e->save_timer);
+        e->save_timer = NULL;
+    }
+    if (getenv("QEMU_EMBED_HANG_CLOSE")) {
+        embed_hang_for_test();
+    }
+    /* a save on its way ends in here, before e goes */
     qemu_cleanup(status);
     /* qemu_init took the BQL and the replay lock on this thread; give them
      * back as upstream's qemu_default_main does before exit(). Since QEMU

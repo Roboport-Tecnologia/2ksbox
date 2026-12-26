@@ -3638,6 +3638,9 @@ guest_stage() {
       if ffmpeg_vorbis; then
         run_check atapi-cueaudio atapi-cueaudio.log env ATAPI_AUDIO=ogg python3 tools/atapi-guest-test.py || true
       else skip atapi-cueaudio "needs an ffmpeg with libvorbis"; fi
+      if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "$OS" != Linux ] && [ -x "$SPK_PLAYER" ]; then
+        run_check disk-save disk-save.log python3 tools/disk-save-test.py || true
+      else skip disk-save "needs player-mitsuami and a display"; fi
       run_check floppy-guest floppy-guest.log python3 tools/floppy-guest-test.py || true
       run_check midi-guest midi-guest.log python3 tools/midi-guest-test.py || true
       # The speaker again as it is heard: through the player's own audio
@@ -3672,10 +3675,10 @@ guest_stage() {
     # the main checkout's "42 passed, 0 skipped", which reads as two
     # different suites. The missing ones include `atapi-guest`, the only
     # check that reads a disc from inside a guest at all.
-    else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio floppy-guest midi-guest spk-player spk-player-dos pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
+    else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio disk-save floppy-guest midi-guest spk-player spk-player-dos pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
       skip "$c" "no FreeDOS floppy yet: run tools/x87-guest-test.py once to fetch it"
     done; fi
-  else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio floppy-guest midi-guest spk-player spk-player-dos pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
+  else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio disk-save floppy-guest midi-guest spk-player spk-player-dos pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
     skip "$c" "needs nasm, mtools and build/qemu"
   done; fi
   # A new Windows 11 machine starts setup from its disc with no key
