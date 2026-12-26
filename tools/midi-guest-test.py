@@ -513,7 +513,47 @@ def parts(wav):
     return out
 
 
+def held_up(writes):
+    """The longest the guest was kept from a write in the middle of a sound,
+    in ms, from the speaker engine's own log. QEMU's `wav` backend writes its
+    file with QEMU's lock held, and on a Windows host that took up to 20 ms a
+    few times a minute (none with `-audiodev none`, 2026-12-26)."""
+    worst = 0.0
+    with open(writes) as f:
+        events = [l.split() for l in f if l.count(" ") == 1 and l.endswith("\n")]
+    for ours in (lambda w: w[0] == "n", lambda w: w in ("p00", "p01")):
+        at = [int(t) / 1e6 for t, w in events if ours(w)]
+        gaps = [b - a for a, b in zip(at, at[1:])]
+        for i in range(8, len(gaps)):
+            before = max(gaps[i - 8:i])     # < 2: a sound, not between two
+            if before < 2 and gaps[i] < 100:
+                worst = max(worst, gaps[i] - before)
+    return worst
+
+
+# What the engine makes good is 12 ms (speaker.rs, HELD_UP_NS and Stream).
+HELD_UP_MS = 9.0
+
+
 def check(mode):
+    """One recording judged, and another made when a noisy one's guest had
+    been held up for longer than the speaker engine makes good. Noise with
+    a guest that wrote on time is the engine's, and fails at once."""
+    writes = os.path.join(OUT, "%s-writes.txt" % mode)
+    if not mode.startswith("spk"):
+        return record(mode)
+    os.environ["LIBSYNTH_SPK_LOG"] = writes
+    for again in (True, True, True, False):
+        if os.path.exists(writes):
+            os.unlink(writes)
+        ok = record(mode)
+        late = held_up(writes) if os.path.exists(writes) else 0.0
+        if ok or not again or late < HELD_UP_MS:
+            return ok
+        print("AGAIN %-4s the recorder held the guest up for %.0f ms" % (mode, late))
+
+
+def record(mode):
     img = build(mode)
     wav = os.path.join(OUT, "%s.wav" % mode)
     log = os.path.join(OUT, "%s-serial.log" % mode)

@@ -285,9 +285,12 @@ that, not removed; the real one whined too.
   text cursor. A program that polls the timer writes late there and
   catches up. One-shot counts that come as a stream are put back on their
   average spacing, 15 ms later than written (`Stream`; Windows 98 takes the
-  processor from a DOS box for up to 10 ms), and a turn of the data bit less than a
-  millisecond late on an even pace back on the pace, 5 ms
-  later (`Beat`).
+  processor from a DOS box for up to 10 ms). A turn of the data bit that is
+  late on an even pace goes back on the pace, as much later (`Beat`). What
+  tells it from the next note is the turn after it: a CPU that was held up
+  catches up, a lower note falls further behind. The first version took
+  nothing over 1 ms for a hiccup, and about one run of `midi-guest` in
+  three had one of 1.2 to 2 ms, heard as a click.
 - **Samples from the timer interrupt**, which is how games play them. At
   8 kHz several ticks fall due for every wakeup of the host's main loop.
   Patch 65's pace gave the guest half of them on a Windows host (two

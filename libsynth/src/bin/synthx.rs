@@ -321,6 +321,20 @@ enum Spk {
     DataBit,
 }
 
+/// The vCPU held up at one of every `every` writes, as long as QEMU's lock
+/// has been seen to: 0.7 ms at a blink of the text cursor, 2 to 3 now and
+/// then, and more. The writes it owes then come `pace` ns apart.
+fn hold_up(writes: &mut [i64], every: usize, pace: i64) {
+    let mut free = 0;
+    for (i, w) in writes.iter_mut().enumerate() {
+        if i % every == every / 4 {
+            free = *w + [700_000, 1_900_000, 3_300_000, 9_000_000][i / every % 4];
+        }
+        *w = (*w).max(free);
+        free = *w + pace;
+    }
+}
+
 /// 440 Hz for `seconds` on the PC speaker, then half a second with it
 /// switched off, taken as the player's audio driver does: every 5 ms, now
 /// and then late, and a quarter more than has passed for as long as it is
@@ -350,21 +364,12 @@ fn spk_note(how: Spk, seconds: f64) -> (Vec<i16>, bool) {
         capi::libsynth_spk_port(s, 0, 1, 1);
     }
     if how == Spk::Sample {
-        // held up for 0.7 ms every 30, then caught up at three times the pace
-        let mut free = 0;
-        for (i, w) in writes.iter_mut().enumerate() {
-            if i % 480 == 100 {
-                free = *w + 700_000;
-            }
-            *w = (*w).max(free);
-            free = *w + 20_000;
-        }
+        // every 30 ms, caught up at three times the pace
+        hold_up(&mut writes, 480, 20_000);
     }
     if how == Spk::DataBit {
-        // the cursor blinks: one turn late, the next back on time
-        for w in writes.iter_mut().skip(100).step_by(150) {
-            *w += 700_000;
-        }
+        // a turn or several late, the next ones at once and back on time
+        hold_up(&mut writes, 90, 2_000);
     }
     let mut pcm = Vec::new();
     let (mut now, mut next, mut off, mut owed, mut ticks) = (0i64, 0usize, false, 0.0f64, 0u32);

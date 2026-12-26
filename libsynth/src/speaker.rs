@@ -58,7 +58,7 @@ const RESYNC_S: f64 = 0.1;
 const STREAM_GAP_NS: f64 = 400_000.0;
 const STREAM_DELAY_NS: f64 = 15_000_000.0;
 /// The same for the data bit by hand (`Beat`).
-const BEAT_DELAY_NS: f64 = 5_000_000.0;
+const BEAT_DELAY_NS: f64 = 15_000_000.0;
 
 /// The distance may be off by this much before anything is done about it,
 /// and beyond it this share of the excess a second is taken back. Hosts
@@ -279,39 +279,62 @@ impl Stream {
 }
 
 /// The data bit turned over by hand, with the same hiccups taken out. There
-/// is no stream to average here, only notes; but a program that has been
-/// turning the bit over at an even pace, and does it once less than a
-/// millisecond late, was held up. If it was the next note after all, half a
-/// cycle of it has the length of the last one's.
+/// is no stream to average here, only notes, so what a late turn was shows
+/// only in what follows. A CPU that was held up catches up: the next turns
+/// come at once, each less late than the last, however long it was. One a
+/// little late may also stay late, from a program that counts from its last
+/// turn. If it was the next note after all, the turn after it is later
+/// still, and one half cycle has had the length of the last note's.
 struct Beat {
+    /// Where the last turn was put on the pace, and when it was made.
     last: f64,
+    wrote: f64,
     period: f64,
-    /// Turns on the pace so far, and ones put back on it in a row.
+    /// Turns on the pace so far, and ones put back on it in a row, the last
+    /// of them this late.
     even: u32,
     moved: u32,
+    late: f64,
 }
 
 impl Beat {
     const ON_TIME_NS: f64 = 10_000.0;
-    const LATE_NS: f64 = 1_000_000.0;
+    /// The latest a turn may be and still have been held up: less than
+    /// `BEAT_DELAY_NS`, or its place has been played already.
+    const HELD_UP_NS: f64 = 13_000_000.0;
+    /// The latest one that may stay so.
+    const STAYS_NS: f64 = 1_000_000.0;
+
+    fn new() -> Beat {
+        Beat { last: 0.0, wrote: 0.0, period: 0.0, even: 0, moved: 0, late: 0.0 }
+    }
 
     /// When the turn made at `t` is to be heard.
     fn place(&mut self, t: f64) -> f64 {
-        let gap = t - self.last;
-        let late = gap - self.period;
-        self.last = t;
+        let due = self.last + self.period;
+        let late = t - due;
+        let held_up = self.even >= 3
+            && late > 0.0
+            && late < Self::HELD_UP_NS
+            && (self.moved == 0
+                || late < self.late - Self::ON_TIME_NS
+                || (self.moved < 8 && late < Self::STAYS_NS && late <= self.late + Self::ON_TIME_NS));
         if late.abs() <= Self::ON_TIME_NS {
             self.even += 1;
             self.moved = 0;
             self.period += late / 16.0;
-        } else if self.even >= 3 && self.moved < 8 && late > 0.0 && late < Self::LATE_NS {
+            self.last = t;
+        } else if held_up {
             self.moved += 1;
-            self.last = t - late;
+            self.late = late;
+            self.last = due;
         } else {
             self.even = 0;
             self.moved = 0;
-            self.period = gap;
+            self.period = t - self.wrote;
+            self.last = t;
         }
+        self.wrote = t;
         self.last + BEAT_DELAY_NS
     }
 }
@@ -380,7 +403,7 @@ impl Speaker {
             data: false,
             now_ns: None,
             stream: Stream::new(),
-            beat: Beat { last: 0.0, period: 0.0, even: 0, moved: 0 },
+            beat: Beat::new(),
             cushion: CUSHION_S * rate,
             bend: 1.0,
             err: 0.0,
@@ -464,9 +487,12 @@ impl Speaker {
         if !self.primed {
             // The first block is as long as the host's buffer is deep, and
             // the sound is younger than that: silence first, then the sound
-            // from its beginning.
+            // from its beginning. What is drawn past the guest's clock (a
+            // write placed later than it was made) is no cushion: a held-up
+            // CPU stops it first.
             self.primed = true;
             self.cushion = (self.cushion * 0.9).max(CUSHION_S * self.rate);
+            let have = have - self.early(now_ns);
             self.lead = (out.len() as f64 + self.cushion - have).max(0.0) as usize;
         }
         let lead = self.lead.min(out.len());
@@ -516,12 +542,16 @@ impl Speaker {
         self.pos.saturating_sub(self.read) as f64
     }
 
+    /// Samples drawn past the guest's clock.
+    fn early(&self, now_ns: i64) -> f64 {
+        (self.now_ns.unwrap_or(now_ns) - now_ns) as f64 * 1e-9 * self.rate
+    }
+
     /// Keep the output `cushion` samples behind the guest's clock. The two
     /// clocks are different crystals, so without this the distance grows
     /// or shrinks for as long as the sound lasts.
     fn steer(&mut self, now_ns: i64) {
-        let early = (self.now_ns.unwrap_or(now_ns) - now_ns) as f64 * 1e-9 * self.rate;
-        let cushion = self.cushion + early;
+        let cushion = self.cushion + self.early(now_ns);
         let err = self.drawn() + self.lead as f64 - cushion;
         self.err += (err - self.err) * 0.05;
         let slack = SLACK_S * self.rate;
