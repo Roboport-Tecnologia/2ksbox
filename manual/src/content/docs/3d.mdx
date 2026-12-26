@@ -137,6 +137,33 @@ Windows 7 is here for its Aero desktop, not for games: play on Windows 98
 or XP. The 2ksbox adapter's driver gives Windows 7 its Aero glass, and
 the guest tools' SETUP installs the driver and turns Aero on.
 
+### Games that want a card they know
+
+Some games turn options on only for a graphics card maker they
+recognise. Need for Speed: Most Wanted greys out **Shadow detail** on any
+other card. For those, an XP or Windows 98 machine can show games an
+NVIDIA card: on the **System** page, put this in **Extra QEMU
+arguments**:
+
+```
+-global d3dpt-vga.nvidia-id=on
+```
+
+The machine keeps the same 2ksbox adapter, but Windows sees a new card
+and needs the driver installed for it once:
+
+- **Windows XP** starts at a low resolution and opens the Add New
+  Hardware wizard. Cancel the wizard, run `SETUP` from the guest tools
+  disc to install the display driver again, and restart. Until you do,
+  games have no 3D.
+- **Windows 98:** if you installed the guest tools with an older 2ksbox,
+  run `SETUP` from the current disc before you add the argument. Windows
+  then installs the driver by itself the next time it starts. Restart
+  once more to use it.
+
+To go back, take the argument out. Windows still has the driver for the
+usual card and uses it straight away.
+
 ## When a 3D game misbehaves
 
 - **It seems frozen.** It's often a message box hidden behind the game's

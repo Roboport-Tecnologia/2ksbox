@@ -27,6 +27,8 @@ d3dptdisp.dll=1
 
 [d3dpt.Mfg]
 %d3dpt.DeviceDesc%=d3dpt_Install, PCI\VEN_1234&DEV_3D00
+; the same card with -global d3dpt-vga.nvidia-id=on (a machine's extra QEMU arguments)
+%d3dpt.DeviceDesc%=d3dpt_Install, PCI\VEN_10DE&DEV_3D00
 
 [d3dpt_Install]
 CopyFiles=d3dpt.Miniport, d3dpt.Display

@@ -805,6 +805,17 @@ cpus_check() { # the processor count: XP and 7 under hardware virtualization, Wi
   return $rc
 }
 
+nvidiaid_check() { # -global d3dpt-vga.nvidia-id=on: PCI vendor 10de, our device 3d00 (doc 15); off by default
+  local rc=0 o
+  pci() { printf 'info pci\nquit\n' | timeout 60 $QSYS_PIPE -machine pc -nodefaults -display none -S \
+            -monitor stdio -serial none "$@" 2>&1 | grep -o 'VGA controller: PCI device [0-9a-f:]*'; }
+  o="$(pci -device d3dpt-vga)"
+  [ "$o" = "VGA controller: PCI device 1234:3d00" ] || { echo "default: '$o'"; rc=1; }
+  o="$(pci -global d3dpt-vga.nvidia-id=on -device d3dpt-vga)"
+  [ "$o" = "VGA controller: PCI device 10de:3d00" ] || { echo "-global d3dpt-vga.nvidia-id=on: '$o'"; rc=1; }
+  return $rc
+}
+
 clone_check() { # "Clone…", from the model to a disk our QEMU reads (doc 07)
   local rc=0 dir="$OUT/clone" img=$QIMG io=$QIO
   local bundle disk copy copy_disk o args outside twin sock qpid i
@@ -3029,6 +3040,7 @@ host_stage() {
     run_check drive drive.log drive_check || true
     run_check machine-details machine-details.log machinedetails_check || true
     run_check cpus cpus.log cpus_check || true
+    run_check nvidia-id nvidia-id.log nvidiaid_check || true
     run_check installer installer.log installer_check || true
     if command -v bwrap >/dev/null; then
       run_check accel-choices accel-choices.log accelchoices_check || true

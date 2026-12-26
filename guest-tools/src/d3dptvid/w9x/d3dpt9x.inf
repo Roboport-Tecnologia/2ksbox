@@ -30,6 +30,7 @@ d3dpt9hl.dll=1
 
 [Mfg.2ksbox]
 %D3dpt.DeviceDesc%=D3dpt, PCI\VEN_1234&DEV_3D00
+%D3dpt.DeviceDesc%=D3dpt, PCI\VEN_10DE&DEV_3D00
 
 [D3dpt]
 CopyFiles=D3dpt.Copy

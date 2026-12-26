@@ -162,6 +162,9 @@
  * matches PCI\VEN_1234&DEV_3D00. */
 #define D3DPT_FB_PCI_VENDOR   0x1234u
 #define D3DPT_FB_PCI_DEVICE   0x3d00u
+/* -device d3dpt-vga,nvidia-id=on: NVIDIA's vendor with our device id; the
+ * INFs match PCI\VEN_10DE&DEV_3D00 too */
+#define D3DPT_FB_PCI_VENDOR_NVIDIA 0x10deu
 
 #define D3DPT_FB_VRAM_MB      128u                 /* default BAR 0 size: 64 MiB heap + the 64 MiB window */
 #define D3DPT_FB_REGS_SIZE    0x1000u

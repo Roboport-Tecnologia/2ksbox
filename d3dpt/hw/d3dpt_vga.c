@@ -76,6 +76,7 @@ struct D3dptVgaState {
      * guest's registers, whether the last refresh showed it, and how many
      * changes the log has said */
     bool overlay;
+    bool nvidia_id;     /* "nvidia-id": PCI vendor 10de in place of 1234 (games that gate features on a known maker) */
     uint32_t ovl_enable, ovl_addr, ovl_pitch, ovl_src_w, ovl_src_h;
     int32_t ovl_dst_x, ovl_dst_y;
     uint32_t ovl_dst_w, ovl_dst_h, ovl_format, ovl_ckey, ovl_flags;
@@ -2701,6 +2702,15 @@ static void d3dpt_vga_realize(PCIDevice *dev, Error **errp)
     VGACommonState *vga = &s->vga;
 
     qemu_mutex_init(&s->exec_lock);
+    /* nvidia-id=on: the vendor games read. XP's d3d9.dll takes
+     * D3DADAPTER_IDENTIFIER9.VendorId from the PCI hardware ID, and some
+     * games enable a feature only for a maker they know (NFS Most Wanted
+     * greys out its shadows for anything but NVIDIA / ATI). The device ID
+     * stays ours (3d00, no NVIDIA board), so no NVIDIA driver ever claims
+     * it, and our INFs match both vendors. The subsystem stays 1234:3d00 */
+    if (s->nvidia_id) {
+        pci_config_set_vendor_id(dev->config, D3DPT_FB_PCI_VENDOR_NVIDIA);
+    }
     /* no-exec=on, d3d9= and exec= before the library is chosen, and the
      * library chosen here rather than at the first D3D_STATUS read: the
      * out-of-process executor (M15) wants VRAM as a region of its shared
@@ -2912,6 +2922,10 @@ static const Property d3dpt_vga_properties[] = {
      * offers DirectDraw (The Godfather's FMVs, DirectShow's Overlay Mixer);
      * off, no overlay as before, the A/B */
     DEFINE_PROP_BOOL("overlay", D3dptVgaState, overlay, true),
+    /* the PCI vendor games see: off our own 1234, on NVIDIA's 10de. No
+     * launcher switch: a machine's extra QEMU arguments carry it
+     * (-global d3dpt-vga.nvidia-id=on) */
+    DEFINE_PROP_BOOL("nvidia-id", D3dptVgaState, nvidia_id, false),
 };
 
 static void d3dpt_vga_class_init(ObjectClass *klass, const void *data)

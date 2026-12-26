@@ -187,9 +187,11 @@ live in its track doc; fixed things leave this list.
   out: the game enables it only for a PCI vendor it knows, a check in
   `speed.exe` behind its copy protection. Neither its data files nor its
   registry setting (`g_ShadowDetail`, reset to 0 at startup) reach it,
-  so GAMEFIX has no fix for it. Found by a d3d9.dll proxy logging the
-  game's queries, headless on a copy of an Italian XP; played by hand by
-  the user (2026-12-19).
+  so GAMEFIX has no fix for it. `-global d3dpt-vga.nvidia-id=on` in a
+  machine's extra QEMU arguments shows games PCI vendor 10de with our
+  device 3d00 (the INFs match both), and the option is then there. Found
+  by a d3d9.dll proxy logging the game's queries, headless on a copy of
+  an Italian XP; played by hand by the user (2026-12-19).
 
 - **Vice City slow on a Windows host on 1.3.0** (the user, 2026-12-16).
   On the Mac the 1.3.0 slowdown was KosmicKrisp (Mesa patch 02), which a
