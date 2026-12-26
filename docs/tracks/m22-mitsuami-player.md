@@ -300,6 +300,12 @@ embed library, into a target dir of its own:
    live tray only, not the bundle) moved the Disc menu's check through
    the tray event alone. `packaging/flatpak/cargo-sources.json` has
    `notify` since 2026-10-20 (regenerated with mitsuami 1.3.6).
+   **The floppy drive (2026-12-26, user):** Machine > Floppy beside Disc
+   (`player-mitsuami/src/floppy.rs` over `launcher_core::floppy`, doc 07
+   "The Floppy menu"): the image in the drive, Eject, Insert
+   Floppy Image…, no shelf. Checked: `floppy` and `floppy-guest`; on
+   Windows, the menu driven through UI Automation on a scratch DOS
+   machine. Not yet: by hand on GTK, Kirigami and macOS.
 6. **The launcher's player, packaging, the flip:** a build stage, the
    packagers' run, `player-mitsuami` shipped as `2ksbox-player` (and the
    per-target players), and `player/`'s winit front end deleted.

@@ -22,6 +22,7 @@ use crate::{control, disc_library, library, player, shader_library};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Child;
+use std::time::SystemTime;
 
 pub struct Machines {
     /// The machines folder, `None` until one is chosen (`library::dir`):
@@ -44,6 +45,9 @@ struct Running {
     child: Child,
     name: String,
     log_from: Option<u64>,
+    /// When its bundle was last written, as far as `entries` knows
+    /// (`reread_running`).
+    bundle_time: Option<SystemTime>,
 }
 
 /// A machine whose player ended badly, and what the user is told: a
@@ -220,11 +224,34 @@ impl Machines {
         match player::spawn(&machine, &dir.join(library::BUNDLE_FILE), Some(&socket), Some(&shelf)) {
             Ok(child) => {
                 let name = machine.name.clone();
-                self.running.insert(dir, Running { child, name, log_from });
+                let bundle_time = written(&dir);
+                self.running.insert(dir, Running { child, name, log_from, bundle_time });
                 Ok(format!("started {}", machine.name))
             }
             Err(e) => Err(format!("{}: {e}", dir.display())),
         }
+    }
+
+    /// Read again the bundles of the running machines that were written
+    /// since: the player's menus set a machine's disc, floppy and shader.
+    /// Whether any changed; asked beside `reap`, and before it, so a change
+    /// made just before the player closed is seen too.
+    pub fn reread_running(&mut self) -> bool {
+        let mut changed = false;
+        for (dir, run) in &mut self.running {
+            let time = written(dir);
+            if time == run.bundle_time {
+                continue;
+            }
+            let Some(entry) = self.entries.iter_mut().find(|e| &e.dir == dir) else { continue };
+            // One caught half written is read on the next turn.
+            if let Ok(machine) = Machine::load(&dir.join(library::BUNDLE_FILE)) {
+                entry.machine = machine;
+                run.bundle_time = time;
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// Reap any player that has exited, returning the rows whose running
@@ -270,6 +297,11 @@ impl Machines {
             publish_shelf(&self.disc_library_path, &control::shelf_path(dir));
         }
     }
+}
+
+/// When the bundle in `dir` was last written.
+fn written(dir: &Path) -> Option<SystemTime> {
+    std::fs::metadata(dir.join(library::BUNDLE_FILE)).and_then(|m| m.modified()).ok()
 }
 
 /// One group of a machine's details: a page of the machine form, and its

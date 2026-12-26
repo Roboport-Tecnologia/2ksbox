@@ -73,6 +73,12 @@ impl Family {
     pub fn is_modern(self) -> bool {
         matches!(self, Family::Win11)
     }
+
+    /// Whether its machine has a floppy drive: the modern one's q35 has no
+    /// floppy controller.
+    pub fn has_floppy(self) -> bool {
+        !self.is_modern()
+    }
 }
 
 /// A modern machine's processor, which is the Windows it can install:
@@ -2158,9 +2164,12 @@ impl Machine {
         }
         // The floppy: `format=raw` because a floppy image has no header
         // to probe and QEMU otherwise both warns and refuses writes to
-        // the boot sector.
+        // the boot sector. A write-protected image is said to be one, or
+        // QEMU refuses to start ("Access is denied").
         if let Some(floppy) = &self.floppy {
-            args.extend(["-drive".into(), format!("file={},if=floppy,index=0,format=raw", opt_value(&floppy.display().to_string()))]);
+            let protect = if crate::floppy::write_protected(floppy) { ",readonly=on" } else { "" };
+            let file = opt_value(&floppy.display().to_string());
+            args.extend(["-drive".into(), format!("file={file},if=floppy,index=0,format=raw{protect}")]);
         }
         if let Some(order) = self.effective_boot().order() {
             args.extend(["-boot".into(), format!("order={order}")]);

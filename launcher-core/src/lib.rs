@@ -34,7 +34,8 @@
 //!   half of the same), `preview` (the shader chain on a still image).
 //! * **The window models.** `machines`, `wizard`, `clone_machine`,
 //!   `shelf`, `snaps`, `editor` and `firstrun`, one per window, each
-//!   holding its whole state machine and the sentences it shows. `browse`
+//!   holding its whole state machine and the sentences it shows, and
+//!   `floppy`, the Floppy menu both windows have. `browse`
 //!   is the one file-dialog decision that is not the dialog. `cli` is
 //!   every debug verb that needs no toolkit, so both binaries answer the
 //!   same ones identically.
@@ -54,6 +55,8 @@ pub mod editor;
 pub mod fatal;
 // The one question a launcher with no shader presets asks on the way up.
 pub mod firstrun;
+// The Floppy menu, the player's and the launcher's: a machine's A: drive.
+pub mod floppy;
 // What a sandboxed macOS launcher may open again after a restart: a
 // security-scoped bookmark per picked file.
 pub mod grants;

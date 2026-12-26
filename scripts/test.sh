@@ -717,6 +717,50 @@ drive_check() { # the shelf's one drive: the boot disc when stopped, the tray wh
   fi
   return $rc
 }
+floppy_check() { # the player's Floppy menu: the machine's A: drive, stopped and running
+  local rc=0 dir="$OUT/floppy" bundle w11 o sock qpid i
+  [ -d "$dir" ] && chmod -R u+w "$dir"
+  rm -rf "$dir"; mkdir -p "$dir/library"
+  export LAUNCHER_LIBRARY_DIR="$dir/library"
+  : >"$dir/disk.qcow2"
+  truncate -s 1474560 "$dir/one.img" "$dir/two, b.img" "$dir/locked.img"
+  truncate -s 368640 "$dir/old360.img"
+  chmod a-w "$dir/locked.img"
+  bundle="$($LAUNCHERX --new dos Floppy "$dir/disk.qcow2")" || { echo "--new failed"; return 1; }
+  menu() { $LAUNCHERX --floppy-menu "$bundle" "$@" 2>&1; }
+  details() { $LAUNCHERX --machine-details "$bundle" | grep $'^Storage\tFloppy\t'; }
+  # Windows 11's machine has no floppy drive, so its player has no menu.
+  w11="$($LAUNCHERX --new win11 Eleven "$dir/disk.qcow2")" || { echo "--new win11 failed"; return 1; }
+  [ "$($LAUNCHERX --floppy-menu "$w11")" = "(no floppy drive)" ] || { echo "Windows 11 has a Floppy menu"; rc=1; }
+  # Stopped: the bundle's floppy.
+  o="$(menu)"; [ "$o" = $'-\tNo floppy in the drive.' ] || { echo "an empty drive: $o"; rc=1; }
+  o="$(menu insert "$dir/one.img")"; [ "$o" = $'checked\tone.img' ] || { echo "after insert: $o"; rc=1; }
+  grep -q 'one\.img$' <<<"$(details)" || { echo "the bundle has not got it: $(details)"; rc=1; }
+  # Running, started with an empty drive: a paused QEMU stands in.
+  if [ -x $QSYS ]; then
+    sock="$($LAUNCHERX --qmp-socket "$bundle")"
+    mkdir -p "$(dirname "$sock")"; rm -f "$sock"
+    $QSYS -machine pc -S -display none -qmp "unix:$sock,server=on,wait=off" >"$dir/qemu.log" 2>&1 & qpid=$!
+    for i in $(seq 100); do [ -S "$sock" ] && break; sleep 0.05; done
+    o="$(menu)"; [ "$o" = $'-\tNo floppy in the drive.' ] || { echo "the running drive is empty, the menu says: $o"; rc=1; }
+    o="$(menu insert "$dir/locked.img")"; [ "$o" = $'checked\tlocked.img' ] || { echo "a write-protected image: $o"; rc=1; }
+    o="$(menu insert "$dir/two, b.img")"; [ "$o" = $'checked\ttwo, b.img' ] || { echo "a live swap: $o"; rc=1; }
+    # the same one again: its file changed on the host
+    o="$(menu insert "$dir/two, b.img")"; [ "$o" = $'checked\ttwo, b.img' ] || { echo "the same floppy again: $o"; rc=1; }
+    grep -q 'two, b\.img$' <<<"$(details)" || { echo "a live swap did not reach the bundle: $(details)"; rc=1; }
+    # A 5.25-inch image in the 3.5-inch drive is refused, the floppy kept.
+    o="$(menu insert "$dir/old360.img")" && { echo "a 360 KB floppy went in a 3.5-inch drive: $o"; rc=1; }
+    case "$o" in *"5.25-inch floppy"*"3.5-inch drive"*) ;; *) echo "the refusal: $o"; rc=1;; esac
+    o="$(menu insert "$dir/missing.img")" && { echo "a missing image went in: $o"; rc=1; }
+    o="$(menu)"; [ "$o" = $'checked\ttwo, b.img' ] || { echo "after two refusals: $o"; rc=1; }
+    o="$(menu eject)"; [ "$o" = $'-\tNo floppy in the drive.' ] || { echo "after a live eject: $o"; rc=1; }
+    grep -q 'img$' <<<"$(details)" && { echo "a live eject left it in the bundle: $(details)"; rc=1; }
+    kill "$qpid" 2>/dev/null; wait "$qpid" 2>/dev/null
+  else
+    echo "  (no $QSYS: the running drive is not checked)"
+  fi
+  return $rc
+}
 machinedetails_check() { # what the machine window shows of a chosen machine (doc 07)
   local rc=0 dir="$OUT/machinedetails" xp dos o groups
   rm -rf "$dir"; mkdir -p "$dir/library"
@@ -3063,6 +3107,7 @@ host_stage() {
     run_check dirshelf dirshelf.log dirshelf_check || true
     run_check shelforder shelforder.log shelforder_check || true
     run_check drive drive.log drive_check || true
+    run_check floppy floppy.log floppy_check || true
     run_check machine-details machine-details.log machinedetails_check || true
     run_check cpus cpus.log cpus_check || true
     run_check nvidia-id nvidia-id.log nvidiaid_check || true
@@ -3071,7 +3116,7 @@ host_stage() {
       run_check accel-choices accel-choices.log accelchoices_check || true
     else skip accel-choices "needs bwrap, for a /dev with no /dev/kvm"; fi
   else
-    skip dirshelf "needs $LAUNCHERX"; skip shelforder "needs $LAUNCHERX"
+    skip dirshelf "needs $LAUNCHERX"; skip shelforder "needs $LAUNCHERX"; skip floppy "needs $LAUNCHERX"
     skip machine-details "needs $LAUNCHERX"; skip accel-choices "needs $LAUNCHERX"
     skip cpus "needs $LAUNCHERX"; skip installer "needs $LAUNCHERX"
   fi
@@ -3593,6 +3638,7 @@ guest_stage() {
       if ffmpeg_vorbis; then
         run_check atapi-cueaudio atapi-cueaudio.log env ATAPI_AUDIO=ogg python3 tools/atapi-guest-test.py || true
       else skip atapi-cueaudio "needs an ffmpeg with libvorbis"; fi
+      run_check floppy-guest floppy-guest.log python3 tools/floppy-guest-test.py || true
       run_check midi-guest midi-guest.log python3 tools/midi-guest-test.py || true
       # The speaker again as it is heard: through the player's own audio
       # driver, at full speed and throttled as a DOS machine is.
@@ -3626,10 +3672,10 @@ guest_stage() {
     # the main checkout's "42 passed, 0 skipped", which reads as two
     # different suites. The missing ones include `atapi-guest`, the only
     # check that reads a disc from inside a guest at all.
-    else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio midi-guest spk-player spk-player-dos pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
+    else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio floppy-guest midi-guest spk-player spk-player-dos pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
       skip "$c" "no FreeDOS floppy yet: run tools/x87-guest-test.py once to fetch it"
     done; fi
-  else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio midi-guest spk-player spk-player-dos pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
+  else for c in x87-guest rep-guest smc-guest sse-guest atapi-guest atapi-read-error atapi-cueaudio floppy-guest midi-guest spk-player spk-player-dos pit-guest voodoo-guest voodoo-guest-d3dpt voodoo-guest-mmiofifo voodoo-guest-undither vbe-palette pad-guest; do
     skip "$c" "needs nasm, mtools and build/qemu"
   done; fi
   # A new Windows 11 machine starts setup from its disc with no key

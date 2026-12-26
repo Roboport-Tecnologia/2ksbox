@@ -325,7 +325,8 @@ Ctrl (⌥⌘G, ⌥⇧⌘P, ⌥⇧⌘D for Ctrl+Alt+Del; the title's notes say th
 the platform's way). The menus: Machine (Send Ctrl+Alt+Del, Send Shortcuts to Guest, Release Mouse,
 Pause, Reset, Power Button, Close; Disc, when the launcher named the
 machine (`--machine`): the shelf with the drive's disc checked, Eject,
-Insert Disc Image…, Insert Folder as Disc…, doc 07; View: Full Screen,
+Insert Disc Image…, Insert Folder as Disc…, doc 07; Floppy beside it,
+on a machine with that drive: its image, Eject, Insert Floppy Image…; View: Full Screen,
 Scale (Largest
 That Fits, ⌥⌘0; 1x to 4x, ⌥⌘1 to ⌥⌘4), Shader (the machine's profile, a
 swap, when the launcher named it), Fit Window to Picture (⌥⇧⌘0),
@@ -575,7 +576,8 @@ The toolkit-free debug verbs (`launcher_core::cli`: `--print-args`,
 variables, made before a hand-run QEMU starts it), `--new`, `--discs`,
 `--unpack-installer [--plan] <setup.exe>` (the shelf's Game installer…),
 `--disc-menu <machine.toml> [add <disc> | installer <setup.exe>]` (the
-player's Disc menu),
+player's Disc menu), `--floppy-menu <machine.toml> [insert <image>|eject]`
+(its Floppy menu),
 `--host-check`, `--paths`, `--diagnose`, `--wizard-edit`, …) answer
 identically from `launcher-mitsuami` and from `launcherx`, a binary
 with no toolkit that `scripts/test.sh` and the guest tools drive:

@@ -23,8 +23,9 @@ use crate::shaders::{ShaderEditorWindow, ShaderProfilesWindow, Shaders};
 use crate::discs::{DiscShelfWindow, Discs};
 use crate::snaps::{Snaps, SnapshotsWindow};
 use crate::wizard::{Wizard, WizardWindow};
+use launcher_core::floppy::{self, Floppy};
 use launcher_core::machines::{DetailGroup, Machines, Stopped};
-use launcher_core::{browse, library};
+use launcher_core::{browse, library, wizard::FLOPPY_FILTER};
 use mitsuami::core::{CurrentWindow, Ui};
 use mitsuami::prelude::*;
 use std::cell::RefCell;
@@ -182,6 +183,48 @@ impl Library {
         })
     }
 
+    /// The floppy in the drive of the machine in `dir`.
+    fn floppy(&self, dir: &Path) -> Option<PathBuf> {
+        self.read(|m| row_of(m, dir).and_then(|row| m.machine(row)?.floppy.clone()))
+    }
+
+    fn has_floppy_drive(&self, dir: &Path) -> bool {
+        self.read(|m| row_of(m, dir).and_then(|row| m.machine(row)).is_some_and(|x| x.family.has_floppy()))
+    }
+
+    /// Insert or eject a floppy (`launcher_core::floppy`), off this
+    /// thread: a running machine's monitor may take a while to answer.
+    async fn change_floppy(self, dir: PathBuf, f: impl FnOnce(&mut Floppy) + Send + 'static) {
+        let Some(bundle) = self.bundle_path(&dir) else { return };
+        let error = spawn_blocking(move || {
+            let mut floppy = Floppy::open(&bundle);
+            f(&mut floppy);
+            floppy.error().map(str::to_owned)
+        })
+        .await;
+        self.refresh();
+        if let Some(error) = error {
+            self.failure.set(Some((floppy::FAILED.into(), error)));
+        }
+    }
+
+    /// A floppy image picked in the platform's dialog, which opens where
+    /// the one in the drive is, and put in the drive.
+    async fn pick_floppy(self, dir: PathBuf) {
+        let current = self.floppy(&dir).map(|p| p.display().to_string()).unwrap_or_default();
+        let mut request = OpenFile::new()
+            .title(floppy::PICK_TITLE)
+            .filter(FileFilter::new(FLOPPY_FILTER.0, browse::extensions(FLOPPY_FILTER)))
+            .filter(FileFilter::all("All files"));
+        if let Some(start) = browse::browse_start(&current, None) {
+            request = request.start_folder(start);
+        }
+        let Some(path) = open_file(request).await.and_then(|p| p.into_iter().next()) else { return };
+        let path = browse::picked(&path);
+        browse::remember(&path);
+        self.change_floppy(dir, move |f| f.insert(&path)).await;
+    }
+
     /// Reap any player that exited. A child process cannot push that news,
     /// so the window polls. One that ended badly is told as the platform's
     /// notification (`Machines::take_stopped`): its window is gone, and
@@ -189,7 +232,8 @@ impl Library {
     async fn poll(self) {
         loop {
             sleep(Duration::from_millis(500)).await;
-            self.write(|m| !m.reap().is_empty());
+            // Both, always: a player that closed may have just written its bundle.
+            self.write(|m| m.reread_running() | !m.reap().is_empty());
             let stopped = self.model.with_untracked(|m| m.borrow_mut().take_stopped());
             for stopped in stopped {
                 self.tell_stopped(stopped).await;
@@ -700,9 +744,37 @@ fn machine_actions(dir: Rc<dyn Fn() -> PathBuf>) -> impl mitsuami::core::service
     (
         Command::Settings.item(stores, dir.clone()),
         Command::Discs.item(stores, dir.clone()),
+        floppy_menu(stores.library, dir.clone()),
         Command::Snapshots.item(stores, dir.clone()),
         Command::Clone.item(stores, dir),
     )
+}
+
+/// The floppy drive of the machine `dir` names, as the player's Machine >
+/// Floppy shows it (user): the image in it, Eject and Insert, running or
+/// not. Hidden for a machine without the drive.
+fn floppy_menu(library: Library, dir: Rc<dyn Fn() -> Option<PathBuf>>) -> Menu {
+    let (d1, d2, d3, d4) = (dir.clone(), dir.clone(), dir.clone(), dir.clone());
+    let image = move || d1().and_then(|d| library.floppy(&d));
+    let full = image.clone();
+    Menu::new(floppy::MENU)
+        .visible(move || d2().is_some_and(|d| library.has_floppy_drive(&d)))
+        .children_with(move || {
+            let image = image();
+            vec![MenuItem::new(floppy::menu_label(image.as_deref())).checked(image.is_some()).enabled(image.is_some())]
+        })
+        .separator()
+        .item(MenuItem::new(floppy::EJECT_ITEM).enabled(move || full().is_some()).on_select(move || {
+            if let Some(dir) = d3() {
+                library.spawn(library.change_floppy(dir, Floppy::eject));
+            }
+        }))
+        .separator()
+        .item(MenuItem::new(floppy::INSERT_ITEM).on_select(move || {
+            if let Some(dir) = d4() {
+                library.spawn(library.pick_floppy(dir));
+            }
+        }))
 }
 
 /// The stores the commands act through, `Copy` like each of them.
@@ -851,6 +923,7 @@ fn command_menus(s: Stores) -> MenuBar {
                 .separator()
                 .item(item(Command::Settings))
                 .item(item(Command::Discs))
+                .submenu(floppy_menu(s.library, current.clone()))
                 .item(item(Command::Snapshots))
                 .item(item(Command::Clone)),
         )

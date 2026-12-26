@@ -22,7 +22,8 @@ The *Machine* menu also has **Reset** and **Power Button**. The power
 button asks Windows to shut down, as on a real PC. It's the clean way to
 turn a machine off.
 
-*Machine* > **Disc** swaps the disc in the machine's CD drive. See
+*Machine* > **Disc** swaps the disc in the machine's CD drive, and
+*Machine* > **Floppy** the floppy in its floppy drive. See
 [Discs and the disc shelf](../discs/).
 
 ## The view

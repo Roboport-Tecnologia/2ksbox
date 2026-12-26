@@ -1105,10 +1105,9 @@ impl Form {
         }
     }
 
-    /// Whether the floppy field is: Windows 11's machine (a q35) has no
-    /// floppy controller.
+    /// Whether the floppy field is (`Family::has_floppy`).
     pub fn floppy_applies(&self) -> bool {
-        !self.family.is_modern()
+        self.family.has_floppy()
     }
 
     /// Under the "Extra QEMU arguments" field: what it is for, or a

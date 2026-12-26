@@ -93,7 +93,7 @@ player line runs a machine with nothing else.
   The machines run down the leading side, each with its name and
   `Machines::subtitle` (family and state); double-click or Return starts
   one. Beside them: the chosen machine's name, Start and a More menu of
-  its windows (Settings, Discs, Snapshots, Clone), then its settings in a group
+  its windows (Settings, Discs, Snapshots, Clone) and its Floppy menu, then its settings in a group
   per page of the form, Storage second (`Machines::details`, `launcherx
   --machine-details`; user: the drives are what is most often looked
   for). The details show only what the form shows for
@@ -569,6 +569,28 @@ The fields, and why each is what it is:
   prints its rows; the `drive` check covers it. The player links
   `launcher-core` without its `download` feature, so no TLS stack
   (ADR-009, ADR-010).
+- **The Floppy menu** (2026-12-26, user: like the CD's, but
+  "floppies don't have a floppy shelf"): the player's Machine > Floppy, on every
+  machine with the drive (`Family::has_floppy`, all but Windows 11), has
+  the image in the drive, Eject and Insert Floppy Image…, whose dialog
+  opens in the current floppy's folder, where the next disk of a set is.
+  The model is `launcher-core/src/floppy.rs`: a change swaps the running
+  drive through the launcher's monitor socket and sets the bundle's
+  `floppy`, so a restart keeps it. QEMU sends no tray event for a drive
+  with no tray, and a guest cannot eject a floppy, so the menu follows
+  the bundle's file alone. QEMU fixes the drive's size when the machine
+  starts, from the image then in it (3.5-inch with none), and would read
+  an image of the other size with a wrong geometry: that one is refused
+  with the reason. A file the user cannot write is a write-protected
+  floppy, there and at the start (`readonly=on`; QEMU refused to start
+  with one before). In the App Sandbox the player has no Insert, as for discs.
+  The launcher has the same menu for any machine, running or not (user):
+  a submenu of its Machine menu, of the list's context menu and of More.
+  It shows the bundle's floppy, and to follow the player's own swaps the
+  window's half-second poll reads a running machine's bundle again when
+  its file was written (`Machines::reread_running`), which keeps the
+  details' disc, floppy and shader rows right too.
+  `launcherx --floppy-menu`; the `floppy` and `floppy-guest` checks.
 - **A game's installer, unpacked on the host** (2026-11-23, user: GOG's
   installers need a recent Windows, so a 98 / XP / DOS guest cannot run
   them). Add > Game installer… (or an `.exe` dropped on the shelf) reads

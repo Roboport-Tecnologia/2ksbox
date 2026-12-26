@@ -14,7 +14,7 @@
 //! `LAUNCHER_SHOT` and `LAUNCHER_SCREEN` (its `src/shot.rs`).
 
 use crate::bundle::{self, Family, Machine, Music, Optimization, Sound};
-use crate::{browse, clone_machine, control, disc_library, firstrun, grants, library, machines, player, preview,
+use crate::{browse, clone_machine, control, disc_library, firstrun, floppy, grants, library, machines, player, preview,
     shader_library, shader_profile, shader_source, shelf, snaps, wizard};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -773,6 +773,31 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
                 let mark = if disc.in_drive { "checked" } else { "-" };
                 println!("{mark}\t{}\t{}", disc.label, disc.path.display());
             }
+        }
+        "--floppy-menu" => {
+            // Headless equivalent of the Floppy menu (the player's, the launcher's): the floppy
+            // in the drive, checked, or an empty drive. `insert` is its
+            // Insert Floppy Image…, `eject` its Eject; both change a
+            // running machine's drive and the bundle.
+            let usage = "usage: --floppy-menu <machine.toml> [insert <image>|eject]";
+            let path: PathBuf = args.next().expect(usage).into();
+            if !floppy::Floppy::applies(&path) {
+                println!("(no floppy drive)");
+                return Some(0);
+            }
+            let mut drive = floppy::Floppy::open(&path);
+            match (args.next().as_deref(), args.next()) {
+                (Some("insert"), Some(image)) => drive.insert(Path::new(&image)),
+                (Some("eject"), None) => drive.eject(),
+                (None, _) => {}
+                _ => panic!("{usage}"),
+            }
+            if let Some(e) = drive.error() {
+                eprintln!("[floppy] {e}");
+                return Some(1);
+            }
+            let mark = if drive.drive().is_some() { "checked" } else { "-" };
+            println!("{mark}\t{}", drive.menu_label());
         }
         "--snapshots" => {
             // Headless equivalent of the "Snapshots…" window: the same

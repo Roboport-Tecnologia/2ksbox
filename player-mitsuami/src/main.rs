@@ -24,6 +24,7 @@
 //! from this directory, so the root `cargo build` never needs GTK.
 
 mod discs;
+mod floppy;
 mod render;
 mod shaders;
 mod wake;
@@ -304,12 +305,13 @@ fn content(w: Window_, guest: bool) -> impl View {
             with(|p| remember_frame(p, &ui, frame, maximized));
         });
     }
-    // the machine's drive and shader profile, when the launcher named the
+    // the machine's drives and shader profile, when the launcher named the
     // machine
     let machine = with(|p| p.args.machine.clone()).flatten();
     let (discs, tray) = machine.clone().map(discs::Discs::open).unzip();
+    let floppy = machine.clone().and_then(floppy::FloppyDrive::open);
     let shaders = machine.map(shaders::Shaders::open);
-    set_menu(menus(w, guest, discs, shaders));
+    set_menu(menus(w, guest, discs, floppy, shaders));
     // The wake: everything that follows a publish, on the UI thread.
     let wake = Arc::new(wake::Wake::default());
     {
@@ -466,7 +468,13 @@ fn remember_frame(p: &mut Player, ui: &Ui, frame: Option<WindowFrame>, maximized
 /// The menu bar. The window takes its chords first, and while the
 /// keyboard is grabbed they reach the surface, which answers the same ones
 /// (`chord`).
-fn menus(w: Window_, guest: bool, discs: Option<discs::Discs>, shaders: Option<shaders::Shaders>) -> MenuBar {
+fn menus(
+    w: Window_,
+    guest: bool,
+    discs: Option<discs::Discs>,
+    floppy: Option<floppy::FloppyDrive>,
+    shaders: Option<shaders::Shaders>,
+) -> MenuBar {
     let primary_alt = |c: char| Shortcut::primary(Key::Char(c)).alt();
     // AppKit puts its own Enter Full Screen (Ctrl+Cmd+F) in a menu named
     // View, and mitsuami keeps `w.full` in step with it, so a second item
@@ -552,10 +560,15 @@ fn menus(w: Window_, guest: bool, discs: Option<discs::Discs>, shaders: Option<s
                 .on_select(move || w.locked.set(false)),
         )
         .separator();
-    // Machine > Disc, the machine's drive (user, 2026-10-20); none for a
-    // player run with no machine.
+    // Machine > Disc and Machine > Floppy, the machine's drives (user,
+    // 2026-10-20 and 2026-12-26); none for a player run with no machine,
+    // and no Floppy for a machine without that drive.
     if let Some(discs) = discs {
-        machine = machine.submenu(discs.menu()).separator();
+        machine = machine.submenu(discs.menu());
+        if let Some(floppy) = floppy {
+            machine = machine.submenu(floppy.menu());
+        }
+        machine = machine.separator();
     }
     MenuBar::new()
         .menu(
