@@ -729,6 +729,11 @@ Implementation rules:
   its disc on a DOS boot while the same disc passes in a Windows DOS box.
   `tools/cdprobe.asm` prints what MSCDEX reports (drive count, 150Bh, the
   IOCTL INPUT subfunctions) from any DOS.
+- **A swap under a read ends the read** (patch 111): the command fails
+  with NOT READY, MEDIUM NOT PRESENT at its next chunk, and nothing of
+  the new disc goes into it. The UNIT ATTENTION that follows is reported
+  once: a driver that sends no REQUEST SENSE (UDVD2 on DOS) has it
+  cleared by its next command, as SCSI-2 7.9 says.
 
 ### 5.4 CD-DA
 

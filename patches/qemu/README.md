@@ -1453,6 +1453,19 @@ guest), `spk-player` and `spk-player-dos` (the same in the player),
 `libsynth` (the engine alone). **Drop:** upstream models the
 speaker by its edges.
 
+### 111-atapi-swap-under-read
+**A disc swapped while the guest uses the drive no longer costs it the
+drive** (doc 17 §5.3). Two faults, both until a reset. A DMA read of a
+libdisc medium is dropped at its next chunk when `atapi_disc_read` is
+clear, as after a bus reset, and patch 51's medium change cleared it too:
+the drive stayed BUSY. The change now sets `atapi_disc_gone`, and the
+read ends with NOT READY, MEDIUM NOT PRESENT (by PIO too). And upstream
+failed every command after a reported UNIT ATTENTION until REQUEST SENSE;
+by SCSI-2 7.9 another command clears it and runs. UDVD2, FreeDOS's CD
+driver, sends none, so one swap of any image lost it the drive.
+**Test:** `cd-swap`, `cd-swap-dos`. **Drop:** the first half with 51; the
+second when upstream clears the condition.
+
 ## Dropped in M21
 
 Patches the move to QEMU 11.1 (track M21) retired. The files are gone;

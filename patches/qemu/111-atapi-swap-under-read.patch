@@ -1,0 +1,158 @@
+A disc swapped while the guest uses the drive no longer costs it the
+drive (a user's report: swapping CDs from the menu gives an error and
+freezes). Two faults, each of which left it dead until a reset:
+
+1. A read of a libdisc medium (a cue sheet, CloneCD, a folder) by DMA
+   goes chunk by chunk, each entered from a bottom half that stops when
+   `atapi_disc_read` is clear, which is how a bus reset drops it. The
+   medium change of patch 51 cleared the same flag, so a swap in the
+   middle dropped the transfer too, and with no reset behind it the
+   drive stayed BUSY and the interrupt never came. The change now marks
+   the read (`atapi_disc_gone`), and its next step ends the command with
+   NOT READY, MEDIUM NOT PRESENT, as a tray opened under a read does;
+   by PIO too, where the rest came from the new disc.
+
+2. Upstream's: once a UNIT ATTENTION is reported (the "medium may have
+   changed" after every swap), QEMU failed every command until REQUEST
+   SENSE. By SCSI-2 7.9 a next command that is not REQUEST SENSE clears
+   the condition and is performed. UDVD2, FreeDOS's CD driver, never
+   sends one: after one swap, of any kind of image, the guest could not
+   read the drive again.
+
+`tools/cd-swap-test.py` (the `cd-swap` check) and
+`tools/cd-swap-dos-test.py` (`cd-swap-dos`) fail without it.
+
+diff --git a/hw/ide/atapi.c b/hw/ide/atapi.c
+index 33c1b35..2e4c5a5 100644
+--- a/hw/ide/atapi.c
++++ b/hw/ide/atapi.c
+@@ -472,7 +472,12 @@ void ide_atapi_medium_changed(IDEState *s)
+     s->atapi_last_lba = 0;
+     s->atapi_play_lba = 0;
+     s->atapi_play_end = 0;
+-    s->atapi_disc_read = false;
++    /*
++     * 2ksbox (patch 111): a read under way ends with an error at its next
++     * step (atapi_disc_read_cut). Clearing atapi_disc_read here, as a reset
++     * does, dropped the transfer and left the drive BUSY for good.
++     */
++    s->atapi_disc_gone = s->atapi_disc_read;
+ }
+ 
+ static void cd_data_to_raw(uint8_t *buf, int lba)
+@@ -551,6 +556,22 @@ static void cd_read_sector_done(IDEState *s)
+ }
+ 
+ #ifdef CONFIG_CDIMAGE
++/*
++ * 2ksbox (patch 111): the disc was swapped or taken out under the read in
++ * progress. The rest of it is not the new disc's to give, so the command
++ * ends as on a drive whose tray opened. True when it did.
++ */
++static bool atapi_disc_read_cut(IDEState *s)
++{
++    if (!s->atapi_disc_gone) {
++        return false;
++    }
++    s->atapi_disc_gone = false;
++    s->atapi_disc_read = false;
++    ide_atapi_cmd_error(s, NOT_READY, ASC_MEDIUM_NOT_PRESENT);
++    return true;
++}
++
+ /*
+  * 2ksbox (patch 104, M5h, doc 17 §9): a host drive's sectors are read off
+  * the main loop. A read there can wait out a seek, 2.7 s on a USB drive
+@@ -673,6 +694,9 @@ static int cd_read_sector(IDEState *s)
+     int nsec = DIV_ROUND_UP(skip + et, s->cd_sector_size);
+ 
+ #ifdef CONFIG_CDIMAGE
++    if (atapi_disc_read_cut(s)) {
++        return 0;
++    }
+     if (s->atapi_disc_read) {
+         libdisc *disc = atapi_disc(s);
+ 
+@@ -894,14 +918,6 @@ static void ide_atapi_cmd_read_pio(IDEState *s, int lba, int nb_sectors,
+     ide_atapi_cmd_reply_end(s);
+ }
+ 
+-static void ide_atapi_cmd_check_status(IDEState *s)
+-{
+-    trace_ide_atapi_cmd_check_status(s);
+-    s->error = MC_ERR | (UNIT_ATTENTION << 4);
+-    s->status = ERR_STAT;
+-    s->nsector = 0;
+-    ide_bus_set_irq(s->bus);
+-}
+ /* ATAPI DMA support */
+ 
+ static void ide_atapi_cmd_read_dma_cb(void *opaque, int ret)
+@@ -1026,6 +1042,10 @@ static void ide_atapi_disc_read_dma_cb(void *opaque, int ret)
+     libdisc *disc;
+     int per_chunk, n, i;
+ 
++    if (atapi_disc_read_cut(s)) {
++        ret = -ENOMEDIUM;
++        goto eot;
++    }
+     if (s->io_buffer_size > 0) {
+         s->packet_transfer_size -= s->io_buffer_size;
+         if (s->bus->dma->ops->rw_buf(s->bus->dma, 1) == 0) {
+@@ -2867,6 +2887,7 @@ void ide_atapi_cmd(IDEState *s)
+ 
+     trace_ide_atapi_cmd(s, s->io_buffer[0]);
+     s->atapi_disc_read = false;
++    s->atapi_disc_gone = false;
+ #ifdef CONFIG_CDIMAGE
+     if (atapi_trace_enabled() && atapi_disc(s)) {
+         fprintf(stderr, "atapi-disc: bcl %u %s ", s->lcyl | (s->hcyl << 8),
+@@ -2882,14 +2903,17 @@ void ide_atapi_cmd(IDEState *s)
+     }
+ 
+     /*
+-     * If there's a UNIT_ATTENTION condition pending, only command flagged with
+-     * ALLOW_UA are allowed to complete. with other commands getting a CHECK
+-     * condition response unless a higher priority status, defined by the drive
+-     * here, is pending.
++     * 2ksbox (patch 111): a UNIT ATTENTION sense here has been reported, by
++     * the command that got the CHECK CONDITION below. A host that sends
++     * something other than REQUEST SENSE next has given the sense up: the
++     * condition is cleared and the command runs (SCSI-2 7.9). QEMU failed
++     * every command until a REQUEST SENSE came, and a DOS CD driver that
++     * never sends one (UDVD2) had no drive after its first disc swap.
+      */
+     if (s->sense_key == UNIT_ATTENTION && !(cmd->flags & ALLOW_UA)) {
+-        ide_atapi_cmd_check_status(s);
+-        return;
++        s->sense_key = NO_SENSE;
++        s->asc = 0;
++        s->atapi_ascq = 0;
+     }
+     /*
+      * When a CD gets changed, we have to report an ejected state and
+diff --git a/hw/ide/core.c b/hw/ide/core.c
+index 2fdcceb..6debffd 100644
+--- a/hw/ide/core.c
++++ b/hw/ide/core.c
+@@ -1399,6 +1399,7 @@ static void ide_reset(IDEState *s)
+     s->cd_sector_size = 0;
+     s->atapi_dma = 0;
+     s->atapi_disc_read = false;
++    s->atapi_disc_gone = false;
+     s->atapi_disc_pending = NULL; /* patch 104: its completion is dropped */
+     s->tray_locked = 0;
+     s->tray_open = 0;
+diff --git a/include/hw/ide/ide-dev.h b/include/hw/ide/ide-dev.h
+index 67d20d7..82f6300 100644
+--- a/include/hw/ide/ide-dev.h
++++ b/include/hw/ide/ide-dev.h
+@@ -148,6 +148,8 @@ struct IDEState {
+      * snapshots with a cdimage medium are unsupported.
+      */
+     bool atapi_disc_read;
++    /* 2ksbox (patch 111): the medium changed under that read, which ends */
++    bool atapi_disc_gone;
+     /* 2ksbox (patch 104): the off-loop read of a host drive in flight, its
+      * completion dropped when a reset has cleared this */
+     struct AtapiDiscRead *atapi_disc_pending;
