@@ -10,7 +10,7 @@
  * screen back from the *front* buffer, because a multisampled back buffer
  * can be neither locked nor copied. With D3DRS_MULTISAMPLEANTIALIAS on,
  * pixels along the edge come out between black and white; with it off,
- * none do.
+ * none do. Then CopyRects from two targets an application cannot lock.
  *
  * Full screen because the driver offers multisampling only there. A
  * windowed Present of a multisampled back buffer is a driver blt, and the
@@ -98,6 +98,54 @@ static int edge_pixels(int *rows_with, int *rows_read, int *frame_ok)
     return total;
 }
 
+/* a target the application cannot lock (on a 512 MB board the driver keeps
+ * it past the heap a process maps): cleared, then read by CopyRects */
+static void copy_target(BOOL texture)
+{
+    IDirect3DSurface8 *rt = NULL, *old = NULL, *z = NULL, *img = NULL;
+    IDirect3DTexture8 *t = NULL;
+    D3DLOCKED_RECT lr;
+    DWORD px = 0, corner = 0, next = 0;
+    HRESULT hr;
+
+    if (texture) {
+        hr = IDirect3DDevice8_CreateTexture(dev, 64, 64, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &t);
+        if (SUCCEEDED(hr)) hr = IDirect3DTexture8_GetSurfaceLevel(t, 0, &rt);
+    } else {
+        hr = IDirect3DDevice8_CreateRenderTarget(dev, 64, 64, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, FALSE, &rt);
+    }
+    logp("  target of 64x64 0x%08lx\n", (unsigned long)hr);
+    IDirect3DDevice8_GetRenderTarget(dev, &old);
+    IDirect3DDevice8_GetDepthStencilSurface(dev, &z);
+    if (rt && SUCCEEDED(hr = IDirect3DDevice8_SetRenderTarget(dev, rt, NULL))) {
+        D3DRECT part = { 16, 32, 32, 48 };
+        RECT from = { 16, 32, 32, 48 };
+        POINT to = { 0, 0 };
+
+        IDirect3DDevice8_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0xff102030, 1.0f, 0);
+        IDirect3DDevice8_Clear(dev, 1, &part, D3DCLEAR_TARGET, 0xff3060c0, 1.0f, 0);
+        IDirect3DDevice8_SetRenderTarget(dev, old, z);
+        hr = IDirect3DDevice8_CreateImageSurface(dev, 64, 64, D3DFMT_X8R8G8B8, &img);
+        if (SUCCEEDED(hr)) hr = IDirect3DDevice8_CopyRects(dev, rt, NULL, 0, img, NULL);
+        if (SUCCEEDED(hr)) hr = IDirect3DDevice8_CopyRects(dev, rt, &from, 1, img, &to);
+        logp("  CopyRects 0x%08lx\n", (unsigned long)hr);
+        if (SUCCEEDED(hr) && SUCCEEDED(IDirect3DSurface8_LockRect(img, &lr, NULL, D3DLOCK_READONLY))) {
+            px = ((const DWORD *)((const BYTE *)lr.pBits + 40 * lr.Pitch))[20] & 0xffffff;
+            corner = ((const DWORD *)lr.pBits)[0] & 0xffffff;
+            next = ((const DWORD *)lr.pBits)[16] & 0xffffff;
+            IDirect3DSurface8_UnlockRect(img);
+        }
+    }
+    logp("  pixel (20, 40) %06lx, the copied rectangle %06lx, beside it %06lx\n", (unsigned long)px, (unsigned long)corner,
+         (unsigned long)next);
+    verdict(texture ? "CopyRects from a render-target texture" : "CopyRects from a target not lockable", px == 0x3060c0 && corner == 0x3060c0 && next == 0x102030);
+    if (img) IDirect3DSurface8_Release(img);
+    if (rt) IDirect3DSurface8_Release(rt);
+    if (t) IDirect3DTexture8_Release(t);
+    if (old) IDirect3DSurface8_Release(old);
+    if (z) IDirect3DSurface8_Release(z);
+}
+
 int main(void)
 {
     D3DFORMAT fmts[2];
@@ -168,5 +216,8 @@ int main(void)
     n = edge_pixels(&rows_with, &rows_read, &frame_ok);
     logp("  MULTISAMPLEANTIALIAS off: %d edge pixels between black and white, on %d of %d rows\n", n, rows_with, rows_read);
     verdict("MULTISAMPLEANTIALIAS off: the edge is hard", n == 0 && frame_ok);
+
+    copy_target(FALSE);
+    copy_target(TRUE);
     return probe_close(NULL);
 }

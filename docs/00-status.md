@@ -200,6 +200,33 @@ live in its track doc; fixed things leave this list.
   stack to `player.log` (doc 11 "A QEMU that does not shut down"): read
   the `qemu` thread's first.
 
+- **Crysis on XP** (2026-12-19 to 12-22; the reasons are in doc 15). It
+  needs a 512 MiB board, `-global d3dpt-vga.vgamem_mb=512` in a
+  machine's extra QEMU arguments (the manual's 3D page), plus the new
+  driver and the new executor. Not 256: that BAR lands at 0xE0000000,
+  under the OpenGL pass-through's fixed windows, which hide the command
+  window. Fixed, all in the driver and the executor:
+  - the crash at a new game: the default board's 62 MiB heap has no room
+    for its vertex buffers, and on 512 the view of the whole board did
+    not fit in its address space (`D3DPT_HEAP_MAX`);
+  - the menu's pointer, hidden while still (`GCAPS2_ALPHACURSOR`);
+  - the crash loading a save from the main menu (`DELETEQUERY`,
+    `resp_drop`);
+  - anti-aliasing that reset to off (MSAA on the DX9 formats), High
+    textures grey at 2.5 frames/s (ATI2), the quality shown as Custom
+    (`DdGetAvailDriverMemory`);
+  - 8x anti-aliasing at 23-25 frames/s, now at the 60 Hz limit
+    (StretchRect on the host), its drops while shooting (the texture
+    pool), and rainbow reflections after a texture quality change (small
+    DXT and cube levels).
+
+  Played by hand on Linux (KVM, RTX 5080 Laptop). The `guest-blits` check
+  is new; it was run by hand (`D9CTEST -blits`), not in the guest stage.
+  The small white dots between far palms at Low textures are the game's:
+  `r_TexAtlasSize` goes from 1024 to 512 in the level and the palms'
+  sprites are read at the new size from the old atlas until the device is
+  reset.
+
 - **Vice City slow on a Windows host on 1.3.0** (the user, 2026-12-16).
   On the Mac the 1.3.0 slowdown was KosmicKrisp (Mesa patch 02), which a
   Windows host does not use; there it is not yet measured or explained.

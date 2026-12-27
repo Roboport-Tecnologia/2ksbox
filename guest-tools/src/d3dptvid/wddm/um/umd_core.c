@@ -74,6 +74,7 @@ ULONG d3dpt_os_attached(void *os, void **out, ULONG max) { (void)os; (void)out; 
 ULONG d3dpt_os_attached_all(void *os, void **out, ULONG max) { (void)os; (void)out; (void)max; return 0; }
 void *d3dpt_os_next_mip(void *os) { (void)os; return NULL; }
 ULONG heap_end(d3dpt_core *c) { (void)c; return 0; }
+ULONG surf_end(d3dpt_core *c) { (void)c; return 0; }
 
 /* --- umd_core.h --- */
 

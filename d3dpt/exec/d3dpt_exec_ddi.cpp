@@ -578,8 +578,12 @@ static void use_ctx(Exec &x, Ddi &d, uint32_t h, Ctx &c) {
 
 /* --------------------------------------------------------------- formats */
 
+/* ATI1 / ATI2: BC4 / BC5 ("3Dc"), which DXVK's d3d9 creates and samples */
+static const uint32_t FMT_ATI1 = 0x31495441u, FMT_ATI2 = 0x32495441u;
+static bool fmt_ati(uint32_t f) { return f == FMT_ATI1 || f == FMT_ATI2; }
+/* every 4x4-block format: the DXTs and the two ATI ones */
 static bool fmt_dxt(uint32_t f) {
-    return f == D3DFMT_DXT1 || f == D3DFMT_DXT2 || f == D3DFMT_DXT3 || f == D3DFMT_DXT4 || f == D3DFMT_DXT5;
+    return f == D3DFMT_DXT1 || f == D3DFMT_DXT2 || f == D3DFMT_DXT3 || f == D3DFMT_DXT4 || f == D3DFMT_DXT5 || fmt_ati(f);
 }
 /* bytes of one row of w pixels (blocks for DXT); 0 = unknown format */
 static uint32_t fmt_row_bytes(uint32_t f, uint32_t w) {
@@ -605,6 +609,8 @@ static uint32_t fmt_row_bytes(uint32_t f, uint32_t w) {
     case D3DFMT_DXT2: case D3DFMT_DXT3: case D3DFMT_DXT4: case D3DFMT_DXT5:
         return ((w + 3) / 4) * 16;
     default:
+        if (f == FMT_ATI1) return ((w + 3) / 4) * 8;
+        if (f == FMT_ATI2) return ((w + 3) / 4) * 16;
         return 0;
     }
 }
@@ -884,7 +890,14 @@ static bool ensure_object(Exec &x, VramSurf &s) {
         /* an autogen texture (v15): DXVK makes the levels below the one the
          * guest has, again after each upload */
         bool gen = (s.d.caps & D3DPT_VS_AUTOGEN) != 0;
-        hr = x.dev->CreateTexture(s.d.width, s.d.height, gen ? 0 : s.d.levels, gen ? D3DUSAGE_AUTOGENMIPMAP : 0, s.host_fmt,
+        /* A block format's level 0 narrower or lower than a block: a managed
+         * texture's SetLOD leaves the levels above the LOD out of the copy
+         * in video memory, down to 1x8 or 2x2, which Direct3D 9 creates on
+         * no host. Made a whole block there instead: every level has the
+         * same blocks as the guest's */
+        uint32_t w = s.d.width, h = s.d.height;
+        if (fmt_dxt((uint32_t)s.host_fmt)) { if (w < 4) w = 4; if (h < 4) h = 4; }
+        hr = x.dev->CreateTexture(w, h, gen ? 0 : s.d.levels, gen ? D3DUSAGE_AUTOGENMIPMAP : 0, s.host_fmt,
                                   D3DPOOL_MANAGED, &s.tex, nullptr);
         if (FAILED(hr)) x.log("ddi: texture %ux%u fmt %u (host %u) levels %u: 0x%08x", s.d.width, s.d.height, s.d.format, s.host_fmt, s.d.levels, (unsigned)hr);
     }
@@ -981,6 +994,11 @@ static void upload_texture(Exec &x, Ddi &d, VramSurf &s) {
         uint32_t off = i ? s.levels[i - 1].a : s.d.offset, pitch = i ? s.levels[i - 1].b : s.d.pitch;
         uint32_t row = fmt_row_bytes(s.d.format, w), rows = fmt_rows(s.d.format, h);
         if (FAILED(s.cube ? s.cube->LockRect((D3DCUBEMAP_FACES)f, l, &lr, nullptr, 0) : s.tex->LockRect(l, &lr, nullptr, 0))) continue;
+        /* ATI1 / ATI2: DXVK answers the lock with the width as the pitch,
+         * as Windows' runtime gave the games of the era, but lays the
+         * blocks out packed; written at that pitch, block row n landed on
+         * row 4n (the level showed a quarter of itself, in bands) */
+        if (fmt_ati(s.d.format)) lr.Pitch = (INT)row;
         if (!expand || (bpp != 1 && bpp != 2 && bpp != 4)) {
             copy_rows(lr.pBits, lr.Pitch, x.vram + off, pitch, row < (uint32_t)lr.Pitch ? row : (uint32_t)lr.Pitch, rows);
         } else {
@@ -1556,6 +1574,7 @@ struct Dp2 {
         const char *dir = slash ? d.trace_flag : ".";
         snprintf(path, sizeof path, "%.*s/tex-%u-l0.ppm", dirlen, dir, handle);
         if (file_exists(path)) return;   /* one dump per handle */
+        if (fmt_ati(s.d.format)) return; /* no decoder for BC4 / BC5 */
         uint32_t bpp = fmt_row_bytes(s.d.format, 1);
         uint32_t faces = (s.d.caps & D3DPT_VS_CUBE) ? D3DPT_CUBE_FACES : 1;
         for (uint32_t e = 0; e < faces * s.d.levels; e++) {
@@ -3346,6 +3365,8 @@ struct Dp2 {
                         sev(x, *dst, "colour BLT destination (%d,%d,%d,%d) <- %u", (int)dr.left, (int)dr.top, (int)dr.right, (int)dr.bottom, u32(e));
                         if (src->dirty) upload_target(x, d, *src);
                         bool whole = dr.left == 0 && dr.top == 0 && (uint32_t)dr.right == dst->d.width && (uint32_t)dr.bottom == dst->d.height;
+                        /* a part of it: what GDI drew goes in first, as before a draw */
+                        if (!whole && !dst->dirty && !dst->checked && shadow_diff(x, *dst)) dst->dirty = true;
                         if (dst->dirty && !whole) upload_target(x, d, *dst);
                         x.scene_end();
                         HRESULT hr = x.dev->StretchRect(src->rt, &sr, dst->rt, &dr, (u32(e + 48) & 2) ? D3DTEXF_LINEAR : D3DTEXF_NONE);
@@ -3353,6 +3374,11 @@ struct Dp2 {
                             if (d.warn_once(0xf0003)) x.log("ddi: dp2: colour StretchRect %u -> %u: 0x%08x", u32(e), u32(e + 24), (unsigned)hr);
                             continue;
                         }
+                        /* The guest's pixels under a whole-surface blit are
+                         * gone, told (dirty) or not (GDI through GetDC): the
+                         * shadow is taken again, so the next readback keeps
+                         * only what the guest writes from here on */
+                        if (whole && !dst->shadow.empty()) shadow_take(x, *dst);
                         dst->dirty = false;
                         dst->rendered = true;
                         dst->checked = true;

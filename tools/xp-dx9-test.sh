@@ -2,9 +2,9 @@
 # XP's Direct3D on the display driver, for scripts/test.sh's guest stage
 # (M16 step 7): a fresh overlay on the image, the driver installed from the
 # guest-tools ISO, then DDVMTEST, D3DGAME9, D3DGAME8, D3DFEAT9 and
-# MS9TEST in one boot through XP's own ddraw.dll, d3d9.dll and d3d8.dll. Nothing is copied
+# MS9TEST and D9CTEST -blits in one boot through XP's own ddraw.dll, d3d9.dll and d3d8.dll. Nothing is copied
 # next to the programs. The caller judges what it leaves in OUT: G9.BMP,
-# G8.BMP, F9.BMP and guest-{ddvmtest,d3dgame9,d3dgame8,d3dfeat9,ms9test}.log.
+# G8.BMP, F9.BMP and guest-{ddvmtest,d3dgame9,d3dgame8,d3dfeat9,ms9test,d9ctest}.log.
 #
 #   tools/xp-dx9-test.sh <image.qcow2> <guest-tools.iso>
 #
@@ -89,12 +89,13 @@ printf '%s\n' '@echo off' 'mkdir E:\OUT' 'cd /d E:\OUT' 'set BOXLOG=E:\OUT' \
   'D:\TESTS\D3DGAME8.EXE -frames 600 -dump 300 E:\OUT\G8.BMP' \
   'D:\TESTS\D3DFEAT9.EXE -frames 600 -dump 300 E:\OUT\F9.BMP' \
   'D:\DRIVER\MS9TEST.EXE' \
+  'D:\DRIVER\D9CTEST.EXE -blits' \
   'echo XPDX9DONE > COM1' > "$OUT/xpdx9.bat"
 echo "==> the scenes"
 UNTIL=XPDX9DONE CMD_WAIT=300 xdt bat "$OUT/xpdx9.bat" > "$OUT/run.log" 2>&1
 FAT="$OUT/scratch.img@@1048576"
 for f in G9.BMP G8.BMP F9.BMP; do mcopy -n -i "$FAT" "::/OUT/$f" "$OUT/$f" 2>/dev/null; done
-for f in DDVMTEST D3DGAME9 D3DGAME8 D3DFEAT9 MS9TEST; do
+for f in DDVMTEST D3DGAME9 D3DGAME8 D3DFEAT9 MS9TEST D9CTEST; do
   mcopy -n -i "$FAT" "::/OUT/$f.LOG" "$OUT/guest-$(echo "$f" | tr A-Z a-z).log" 2>/dev/null
 done
 grep -q XPDX9DONE "$OUT/serial-bat.log" 2>/dev/null || { echo "the run did not finish (see $OUT/run.log)"; exit 1; }

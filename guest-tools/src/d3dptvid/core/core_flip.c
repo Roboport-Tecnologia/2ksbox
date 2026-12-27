@@ -53,8 +53,23 @@ ULONG heap_start(d3dpt_core *p)
     return (p->fb_base + p->pitch * p->h + 4095) & ~4095u;
 }
 
-/* the DirectDraw heap ends where the command window starts */
+/* The DirectDraw heap ends where the command window starts, and at
+ * D3DPT_HEAP_MAX at most. Every process that locks a VRAM surface maps the
+ * heap into its 2 GB of address space as one view (DdMapMemory), and a
+ * large game has no 448 MB hole left: on a 512 MB board the view failed and
+ * every Lock of a video-memory buffer with it (Crysis, D3DERR_DRIVERINTERNALERROR,
+ * doc 15). 256 MB is the aperture a GeForce of the era mapped. */
 ULONG heap_end(d3dpt_core *p)
+{
+    ULONG end = p->cmd_offset ? p->cmd_offset : p->fb_len;
+
+    return end > D3DPT_HEAP_MAX ? D3DPT_HEAP_MAX : end;
+}
+
+/* Where a surface may end: the command window, past the heap's end on a
+ * board larger than D3DPT_HEAP_MAX. The layer places there only what no
+ * process maps (the NT layer's texture pool, d3dptdisp.c). */
+ULONG surf_end(d3dpt_core *p)
 {
     return p->cmd_offset ? p->cmd_offset : p->fb_len;
 }
