@@ -5585,144 +5585,144 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/mitsuami/mitsuami-2.6.0.crate",
-        "sha256": "0e422dbe6ce5ef038d225d38e52ee5a30fb9540dce0c1cf02ef9f991a37d1344",
-        "dest": "cargo/vendor/mitsuami-2.6.0"
+        "url": "https://static.crates.io/crates/mitsuami/mitsuami-2.7.0.crate",
+        "sha256": "ca171b9231919ba9155e57bccd6ec73f65c7dde3cb2384ccf47c2b91567b49cb",
+        "dest": "cargo/vendor/mitsuami-2.7.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"0e422dbe6ce5ef038d225d38e52ee5a30fb9540dce0c1cf02ef9f991a37d1344\", \"files\": {}}",
-        "dest": "cargo/vendor/mitsuami-2.6.0",
+        "contents": "{\"package\": \"ca171b9231919ba9155e57bccd6ec73f65c7dde3cb2384ccf47c2b91567b49cb\", \"files\": {}}",
+        "dest": "cargo/vendor/mitsuami-2.7.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/mitsuami-appkit/mitsuami-appkit-2.6.0.crate",
-        "sha256": "2f756ffb4c4a47196e22109fd97b5948f6556244d13eada8e1380ce24b347468",
-        "dest": "cargo/vendor/mitsuami-appkit-2.6.0"
+        "url": "https://static.crates.io/crates/mitsuami-appkit/mitsuami-appkit-2.7.0.crate",
+        "sha256": "38e2bcd6ed85dca32b77e952566aa1ee669c495848754530b03f471d4bb45670",
+        "dest": "cargo/vendor/mitsuami-appkit-2.7.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"2f756ffb4c4a47196e22109fd97b5948f6556244d13eada8e1380ce24b347468\", \"files\": {}}",
-        "dest": "cargo/vendor/mitsuami-appkit-2.6.0",
+        "contents": "{\"package\": \"38e2bcd6ed85dca32b77e952566aa1ee669c495848754530b03f471d4bb45670\", \"files\": {}}",
+        "dest": "cargo/vendor/mitsuami-appkit-2.7.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/mitsuami-core/mitsuami-core-2.6.0.crate",
-        "sha256": "df65d883a6eee1c0678fc32f6b7c08fe4ef53cafdc4e35f3e74b7c94021d03be",
-        "dest": "cargo/vendor/mitsuami-core-2.6.0"
+        "url": "https://static.crates.io/crates/mitsuami-core/mitsuami-core-2.7.0.crate",
+        "sha256": "5a25d1aa4b0f17513e5b358207d26df502ea987959c3b831abc87a60340b0b6e",
+        "dest": "cargo/vendor/mitsuami-core-2.7.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"df65d883a6eee1c0678fc32f6b7c08fe4ef53cafdc4e35f3e74b7c94021d03be\", \"files\": {}}",
-        "dest": "cargo/vendor/mitsuami-core-2.6.0",
+        "contents": "{\"package\": \"5a25d1aa4b0f17513e5b358207d26df502ea987959c3b831abc87a60340b0b6e\", \"files\": {}}",
+        "dest": "cargo/vendor/mitsuami-core-2.7.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/mitsuami-gtk/mitsuami-gtk-2.6.0.crate",
-        "sha256": "c493d42feda4a77dd75ea480a51710f5ecd4cc209d2b7e095e0042deb1aa3683",
-        "dest": "cargo/vendor/mitsuami-gtk-2.6.0"
+        "url": "https://static.crates.io/crates/mitsuami-gtk/mitsuami-gtk-2.7.0.crate",
+        "sha256": "01dfbcdbf69fc54b8d72c7a7df0c311492ec05a6b5a03e95586c287edaa2712e",
+        "dest": "cargo/vendor/mitsuami-gtk-2.7.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"c493d42feda4a77dd75ea480a51710f5ecd4cc209d2b7e095e0042deb1aa3683\", \"files\": {}}",
-        "dest": "cargo/vendor/mitsuami-gtk-2.6.0",
+        "contents": "{\"package\": \"01dfbcdbf69fc54b8d72c7a7df0c311492ec05a6b5a03e95586c287edaa2712e\", \"files\": {}}",
+        "dest": "cargo/vendor/mitsuami-gtk-2.7.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/mitsuami-kirigami/mitsuami-kirigami-2.6.0.crate",
-        "sha256": "2a3a82cb1d5e464f01a9b833d6b5e7647d21e567629f7f46c1f0fafda988e5ea",
-        "dest": "cargo/vendor/mitsuami-kirigami-2.6.0"
+        "url": "https://static.crates.io/crates/mitsuami-kirigami/mitsuami-kirigami-2.7.0.crate",
+        "sha256": "bb55615182499e33a2fe95935a6d217a0b02a564c64325be04315f89aedb3168",
+        "dest": "cargo/vendor/mitsuami-kirigami-2.7.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"2a3a82cb1d5e464f01a9b833d6b5e7647d21e567629f7f46c1f0fafda988e5ea\", \"files\": {}}",
-        "dest": "cargo/vendor/mitsuami-kirigami-2.6.0",
+        "contents": "{\"package\": \"bb55615182499e33a2fe95935a6d217a0b02a564c64325be04315f89aedb3168\", \"files\": {}}",
+        "dest": "cargo/vendor/mitsuami-kirigami-2.7.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/mitsuami-linux/mitsuami-linux-2.6.0.crate",
-        "sha256": "a1e074284eaabb79757827dc0ebc2d8ddab9fdee68943e51a0d5aa0d976ca0b6",
-        "dest": "cargo/vendor/mitsuami-linux-2.6.0"
+        "url": "https://static.crates.io/crates/mitsuami-linux/mitsuami-linux-2.7.0.crate",
+        "sha256": "3c1ec9e4289f9480c2276dddfb55387b4b289997216f4053bb40a7588bcaff90",
+        "dest": "cargo/vendor/mitsuami-linux-2.7.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"a1e074284eaabb79757827dc0ebc2d8ddab9fdee68943e51a0d5aa0d976ca0b6\", \"files\": {}}",
-        "dest": "cargo/vendor/mitsuami-linux-2.6.0",
+        "contents": "{\"package\": \"3c1ec9e4289f9480c2276dddfb55387b4b289997216f4053bb40a7588bcaff90\", \"files\": {}}",
+        "dest": "cargo/vendor/mitsuami-linux-2.7.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/mitsuami-macros/mitsuami-macros-2.6.0.crate",
-        "sha256": "21c65973e86356a92fb58daedc1a14e06b028136562b2e4b443933b2d0d8b36c",
-        "dest": "cargo/vendor/mitsuami-macros-2.6.0"
+        "url": "https://static.crates.io/crates/mitsuami-macros/mitsuami-macros-2.7.0.crate",
+        "sha256": "3bb679fef45109eb7cfee22179b5c67834a1d99e62d7a5ffaea75763148a972d",
+        "dest": "cargo/vendor/mitsuami-macros-2.7.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"21c65973e86356a92fb58daedc1a14e06b028136562b2e4b443933b2d0d8b36c\", \"files\": {}}",
-        "dest": "cargo/vendor/mitsuami-macros-2.6.0",
+        "contents": "{\"package\": \"3bb679fef45109eb7cfee22179b5c67834a1d99e62d7a5ffaea75763148a972d\", \"files\": {}}",
+        "dest": "cargo/vendor/mitsuami-macros-2.7.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/mitsuami-reactive/mitsuami-reactive-2.6.0.crate",
-        "sha256": "188dc57707819af71f2556072c2afa77e49bc3931cd1260b28cdcd812aaa57ca",
-        "dest": "cargo/vendor/mitsuami-reactive-2.6.0"
+        "url": "https://static.crates.io/crates/mitsuami-reactive/mitsuami-reactive-2.7.0.crate",
+        "sha256": "939aaec6018f65fbeaf177f53e9ec9cc6049edcd872aba70a2a4e9e1ef01fb58",
+        "dest": "cargo/vendor/mitsuami-reactive-2.7.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"188dc57707819af71f2556072c2afa77e49bc3931cd1260b28cdcd812aaa57ca\", \"files\": {}}",
-        "dest": "cargo/vendor/mitsuami-reactive-2.6.0",
+        "contents": "{\"package\": \"939aaec6018f65fbeaf177f53e9ec9cc6049edcd872aba70a2a4e9e1ef01fb58\", \"files\": {}}",
+        "dest": "cargo/vendor/mitsuami-reactive-2.7.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/mitsuami-widgets/mitsuami-widgets-2.6.0.crate",
-        "sha256": "f74ddaf560e1b3fa418dc145fb220f439951d4f6941ecdd11c13be3ae89be89a",
-        "dest": "cargo/vendor/mitsuami-widgets-2.6.0"
+        "url": "https://static.crates.io/crates/mitsuami-widgets/mitsuami-widgets-2.7.0.crate",
+        "sha256": "b404cc14ece2156e6f2acdf5736b5755517b219420f93421cd6984775c5a68af",
+        "dest": "cargo/vendor/mitsuami-widgets-2.7.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"f74ddaf560e1b3fa418dc145fb220f439951d4f6941ecdd11c13be3ae89be89a\", \"files\": {}}",
-        "dest": "cargo/vendor/mitsuami-widgets-2.6.0",
+        "contents": "{\"package\": \"b404cc14ece2156e6f2acdf5736b5755517b219420f93421cd6984775c5a68af\", \"files\": {}}",
+        "dest": "cargo/vendor/mitsuami-widgets-2.7.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/mitsuami-win32/mitsuami-win32-2.6.0.crate",
-        "sha256": "02aca8c52a0719eed1366d0bb3911007f1d0f9f8b5baad7d36924544480caee9",
-        "dest": "cargo/vendor/mitsuami-win32-2.6.0"
+        "url": "https://static.crates.io/crates/mitsuami-win32/mitsuami-win32-2.7.0.crate",
+        "sha256": "a561f575f76e9e54ab7a20e3c4eb973d9d44bffd32a74ec5481a474530bcf6db",
+        "dest": "cargo/vendor/mitsuami-win32-2.7.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"02aca8c52a0719eed1366d0bb3911007f1d0f9f8b5baad7d36924544480caee9\", \"files\": {}}",
-        "dest": "cargo/vendor/mitsuami-win32-2.6.0",
+        "contents": "{\"package\": \"a561f575f76e9e54ab7a20e3c4eb973d9d44bffd32a74ec5481a474530bcf6db\", \"files\": {}}",
+        "dest": "cargo/vendor/mitsuami-win32-2.7.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/mitsuami-winui/mitsuami-winui-2.6.0.crate",
-        "sha256": "81fd6660350ec46f8bb655f9e16e6c8a886b845901b7c34f930e93a975e38a73",
-        "dest": "cargo/vendor/mitsuami-winui-2.6.0"
+        "url": "https://static.crates.io/crates/mitsuami-winui/mitsuami-winui-2.7.0.crate",
+        "sha256": "0ae3a78f16f60fe828db5075d5453603508db6aa75f164b9c57618fd559a0898",
+        "dest": "cargo/vendor/mitsuami-winui-2.7.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"81fd6660350ec46f8bb655f9e16e6c8a886b845901b7c34f930e93a975e38a73\", \"files\": {}}",
-        "dest": "cargo/vendor/mitsuami-winui-2.6.0",
+        "contents": "{\"package\": \"0ae3a78f16f60fe828db5075d5453603508db6aa75f164b9c57618fd559a0898\", \"files\": {}}",
+        "dest": "cargo/vendor/mitsuami-winui-2.7.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {

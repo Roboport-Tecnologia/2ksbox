@@ -2,13 +2,11 @@
 //! does not work.
 //!
 //! mitsuami takes WinUI 3 wherever the Windows App Runtime is installed
-//! and the Win32 controls where it is not. A PC whose runtime is there
-//! but crashes gets neither: WinUI ends the process with a fail-fast
-//! (`0xC0000409`), which no panic hook or handler sees, on every start.
-//!
-//! An unpackaged program on Windows 11 before 24H2 is one such case
-//! ([`too_old`]), and goes straight to Win32. For the rest there is a
-//! mark.
+//! and can join the program, and the Win32 controls elsewhere (an
+//! unpackaged start before Windows 11 24H2 among them, since its 2.7.0).
+//! A PC whose runtime is there but crashes gets neither: WinUI ends the
+//! process with a fail-fast (`0xC0000409`), which no panic hook or handler
+//! sees, on every start.
 //!
 //! So a start leaves its version in `winui-start` in the data directory
 //! ([`choose`]) and empties the file once its window has stayed up
@@ -52,11 +50,6 @@ pub fn choose() {
     if !cfg!(windows) || asked.as_deref() == Some("win32") {
         return;
     }
-    if asked.as_deref() != Some("winui") && too_old() {
-        crate::fatal::note("Windows before 11 24H2, no package: the Win32 controls");
-        use_win32();
-        return;
-    }
     let Some(path) = file() else { return };
     match begin(&path, asked.as_deref() == Some("winui")) {
         Ok(true) => {}
@@ -78,10 +71,7 @@ pub fn follow() {
     if !cfg!(windows) || std::env::var_os(BACKEND).is_some() {
         return;
     }
-    if too_old() {
-        eprintln!("[window] Windows before 11 24H2, no package: the Win32 controls");
-        use_win32();
-    } else if file().is_some_and(|p| died(&p)) {
+    if file().is_some_and(|p| died(&p)) {
         eprintln!("[window] WinUI did not come up last time: the Win32 controls");
         use_win32();
     }
@@ -97,34 +87,6 @@ pub fn up() {
             crate::fatal::note(&format!("winui-start not emptied: {e}"));
         }
     }
-}
-
-/// Whether this Windows can't add the Windows App Runtime to an unpackaged
-/// program well enough. mitsuami adds it with `TryCreatePackageDependency`,
-/// which every Windows 11 has, but on 22H2 WinUI's input thread then dies
-/// activating the runtime's `DispatcherQueueController` (issue #13).
-/// Microsoft's own bootstrapper trusts those calls only where
-/// `TryCreatePackageDependency2` exists (24H2), and so do we. A package
-/// (MSIX) has the runtime from Windows itself, on any version.
-#[cfg(windows)]
-fn too_old() -> bool {
-    use std::ffi::c_void;
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetModuleHandleA(name: *const u8) -> *mut c_void;
-        fn GetProcAddress(module: *mut c_void, name: *const u8) -> *mut c_void;
-    }
-    // SAFETY: two NUL-terminated names; kernelbase is in every process.
-    let missing = unsafe {
-        let kernelbase = GetModuleHandleA(c"kernelbase.dll".as_ptr().cast());
-        !kernelbase.is_null() && GetProcAddress(kernelbase, c"TryCreatePackageDependency2".as_ptr().cast()).is_null()
-    };
-    missing && !crate::paths::packaged()
-}
-
-#[cfg(not(windows))]
-fn too_old() -> bool {
-    false
 }
 
 /// Whether WinUI may be tried, and if so this start marked in `path`.

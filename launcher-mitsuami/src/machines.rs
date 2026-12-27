@@ -1043,10 +1043,9 @@ fn DetailBox(group: DetailGroup) -> impl View {
             }
         })
         .collect();
-    // Room inside the box, past the platform's own inset (user).
     view! {
         <Group title=group.title>
-            <Column padding_x=Spacing::Md padding_y=Spacing::Sm gap=Spacing::Sm>{rows}</Column>
+            <Column gap=Spacing::Sm>{rows}</Column>
         </Group>
     }
 }

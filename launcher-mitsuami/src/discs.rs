@@ -322,7 +322,7 @@ pub fn DiscShelfWindow() -> impl View {
                         }}
                         @drop_hover={move |over: bool| discs.drop_over.set(over)}
                     >
-                        <Row gap=Spacing::Sm align=Align::Center justify=Justify::Center padding_y=Spacing::Sm>
+                        <Row gap=Spacing::Sm align=Align::Center justify=Justify::Center>
                             <Icon name=icons::DOWNLOAD color=Color::SecondaryLabel icon_size=16.0 />
                             <Text color=Color::SecondaryLabel>
                                 {move || if discs.drop_over.get() {
@@ -350,8 +350,7 @@ fn DriveCard() -> impl View {
     let has_disc = move || card().is_some_and(|c| c.kind.is_some());
     view! {
         <Group margin_x=Spacing::Xl shrink=0.0>
-            // Room after Eject, past the box's own inset (user).
-            <Row gap=Spacing::Md padding_end=Spacing::Sm align=Align::Center>
+            <Row gap=Spacing::Md align=Align::Center>
                 <Icon
                     name=move || card().and_then(|c| c.kind).map_or(icons::DISCS, kind_icon).to_owned()
                     color=move || if has_disc() { Color::Accent } else { Color::SecondaryLabel }
