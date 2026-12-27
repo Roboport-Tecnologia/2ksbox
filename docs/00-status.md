@@ -418,6 +418,9 @@ tracks, plus the items no track owns.
     backend, which the launcher and the player build with
     `win32-fallback`, so a PC without the Windows App Runtime gets the
     classic controls; `MITSUAMI_BACKEND=winui` / `=win32` picks one;
+    since 2026-12-26 also an unpackaged start before Windows 11 24H2
+    (issue #13) and one after a start that WinUI crashed,
+    `launcher-core/src/toolkit.rs`; run on the PC, 22H2 itself not yet;
     2.5.4 from 2026-12-10: a WinUI
     check box with no label is just the box, which took the gap out of
     the shader editor's parameters; 2.5.3 from 2026-12-07, WinUI's

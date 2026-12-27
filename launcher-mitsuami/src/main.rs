@@ -56,6 +56,10 @@ fn main() {
         launcher_core::console::exit_after_verb(2);
     }
 
+    // On a PC where WinUI died last time, the Win32 controls
+    // (`launcher_core::toolkit`); then the first ask, which settles it.
+    launcher_core::toolkit::choose();
+    launcher_core::fatal::note(&format!("the toolkit: {:?}", mitsuami::toolkit()));
     launcher_core::fatal::note("the event loop");
     // The app's identity, given to the toolkit: the desktop-entry
     // name a Wayland compositor matches a window to its launcher by (and
@@ -87,6 +91,8 @@ fn main() {
         // to the details' size.
         .open(main_window)
         .run();
+    // Closed before `toolkit::SETTLE` was over.
+    launcher_core::toolkit::up();
 }
 
 /// Whether the machines window opened at its remembered frame, which an
@@ -126,6 +132,10 @@ fn main_window() -> Window {
         .bind(signal(true))
         .content(move || {
             let ui = inject::<Ui>().expect("a window's content");
+            spawn_local(async {
+                sleep(launcher_core::toolkit::SETTLE).await;
+                launcher_core::toolkit::up();
+            });
             let keeper = keeper.clone();
             effect(move || {
                 let (Some(f), maximized) = (frame.get(), maximized.get()) else { return };

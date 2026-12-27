@@ -97,6 +97,22 @@ them alone unless a program crashes in a way that the same program on a
 real PC doesn't. Then turn them all off to see whether one of them is
 the cause, and **All defaults** puts them back.
 
+## 2ksbox closes as soon as it opens (Windows)
+
+Open it again. If the Windows App Runtime crashed, the next start uses
+Windows' classic controls instead, and so do your machines' windows.
+2ksbox looks plainer that way, and works the same. It tries the modern
+look again after each update. To try it sooner, for example after
+updating your graphics driver, run this in a Command Prompt from the
+2ksbox folder:
+
+```bat
+set MITSUAMI_BACKEND=winui
+2ksbox.exe
+```
+
+If it still closes, please [report it](#reporting-a-bug).
+
 ## Reporting a bug
 
 Run 2ksbox with `--diagnose`. It prints where it found each of its parts

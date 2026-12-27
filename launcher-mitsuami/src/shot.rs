@@ -60,6 +60,7 @@ pub fn arm(screens: &[&str]) {
                 1
             }
         };
+        launcher_core::toolkit::up();
         std::process::exit(code);
     });
 }

@@ -1420,6 +1420,22 @@ mitsuami_check() ( # the launcher's window, driven through its probes (doc 07, t
   # About, with the credits.
   o="$(probe about about)"
   [ -s "$dir/about.png" ] || { echo "About drew nothing: $o"; rc=1; }
+  # Windows: a start that finds the mark of one that died in WinUI takes
+  # the Win32 controls, MITSUAMI_BACKEND=winui tries WinUI again, and one
+  # that comes up clears the mark (launcher-core/src/toolkit.rs).
+  if [ "$OS" = Windows ]; then
+    local tk="$dir/toolkit" version
+    version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+    mkdir -p "$tk"; printf '%s' "$version" >"$tk/winui-start"
+    (unset MITSUAMI_BACKEND; export LAUNCHER_DATA_DIR="$tk"; probe "" win32) >/dev/null
+    grep -q "the toolkit: Win32" "$tk/launcher.log" && [ -s "$dir/win32.png" ] \
+      || { echo "after a start that died in WinUI, no window on the Win32 controls"; rc=1; }
+    [ "$(cat "$tk/winui-start")" = "$version" ] || { echo "the Win32 start forgot that WinUI died"; rc=1; }
+    (export LAUNCHER_DATA_DIR="$tk" MITSUAMI_BACKEND=winui; probe "" winui) >/dev/null
+    grep -q "the toolkit: WinUI" "$tk/launcher.log" && [ -s "$dir/winui.png" ] \
+      || { echo "MITSUAMI_BACKEND=winui did not try WinUI again"; rc=1; }
+    [ ! -s "$tk/winui-start" ] || { echo "WinUI came up and is still marked as dead"; rc=1; }
+  fi
   # The Licences window, from About's button (a checkout lists 2ksbox's
   # own licence and the notices; a package, its licenses/ too).
   o="$(probe licenses licenses)"

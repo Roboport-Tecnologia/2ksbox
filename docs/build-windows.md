@@ -134,7 +134,11 @@ redirection on, so output comes from the program's own files) and
 writes `2ksbox-debug.log` with the exit codes and a copy of
 `launcher.log`. **A missing `launcher.log` is itself the answer**:
 nothing of ours ran, and the exit code says why (`0xC0000135` a missing
-DLL, `0xC0000142` an initialiser, `0xC0000005` a fault).
+DLL, `0xC0000142` an initialiser, `0xC0000005` a fault). A log that
+stops at `[start] the event loop` with `0xC0000409` is WinUI failing
+fast; the next start takes the Win32 controls, as every unpackaged
+start before Windows 11 24H2 does
+(`launcher-core/src/toolkit.rs`).
 
 **A verb ends the process with `TerminateProcess`, not `exit`**
 (`launcher_core::console::exit_after_verb`): it has written everything

@@ -171,7 +171,31 @@ controls, no Windows App Runtime needed) and chooses toolkits as the
 app starts. The launcher and the player turn on its `win32-fallback`
 feature by default (their own `win32-fallback`, which does nothing
 off Windows): WinUI 3 where the Windows App Runtime can be had, Win32
-where it can't, `MITSUAMI_BACKEND=winui` or `=win32` to pick one. Found
+where it can't, `MITSUAMI_BACKEND=winui` or `=win32` to pick one.
+mitsuami only asks whether the runtime is installed, so a PC where it is
+and crashes needs ours, `launcher-core/src/toolkit.rs` (2026-12-26).
+Issue #13, unpackaged on Windows 11 22H2: fail-fast `0xC0000409` right
+after `[start] the event loop`, in `Microsoft.InputStateManager.dll`
+2.7.2 at `0xf214`, which its symbols name as `OnMITRegistered` failing
+to activate `DispatcherQueueController` on the runtime's input thread.
+Microsoft's bootstrapper uses Windows' own dynamic dependency calls,
+which mitsuami always uses, only where `TryCreatePackageDependency2`
+exists (24H2); that they are the cause is inferred, not reproduced. So
+an unpackaged start without that export goes straight to Win32 (user:
+no bootstrapper in mitsuami for Windows that old). For any other crash
+it marks each start in
+`winui-start` in the data directory and clears it once the window has
+been up for 3 s; a start that finds the mark takes Win32 until the next
+version. The player inherits the launcher's choice, and only reads the
+mark when started without it. `launcher.log` names the toolkit. A
+launcher killed in its first 3 s reads as a crash too:
+`MITSUAMI_BACKEND=winui` once clears it. Run on the PC (2026-12-26, a
+Windows that has the export): the launcher killed 1.2 s after its start
+came back on Win32 and stayed there until `MITSUAMI_BACKEND=winui`; a
+window closed at 1.5 s, two launchers at once and an older version's mark
+all kept WinUI; the player followed the mark. The path before 24H2 ran in
+a throwaway build that asked for an export no Windows has, launcher and
+player. Not run: Windows 11 22H2 itself (issue #13's reporter). Found
 on the way and fixed before the release (user, 2026-12-20): a Win32
 list jumped back to its first row when clicked (the click's empty
 selection reached the launcher, which chose the first machine),

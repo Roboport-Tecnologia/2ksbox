@@ -158,6 +158,8 @@ struct Window_ {
 }
 
 fn main() {
+    // On a PC where WinUI killed the launcher, the Win32 controls.
+    launcher_core::toolkit::follow();
     let args = player_core::startup();
     let guest = !args.qemu.is_empty() && args.sweep.is_none() && args.calib.is_none();
     let frame = args.window_state.clone().map(Keeper::new);

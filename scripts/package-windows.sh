@@ -486,9 +486,10 @@ EOF
   # Runtime start only then. The launcher's own headless grab
   # (`LAUNCHER_SHOT`, launcher-mitsuami/src/shot.rs) opens the machine
   # window, draws it into a PNG and exits (it shows for a moment on this
-  # desktop).
+  # desktop). WinUI by name: the launcher would fall back to the Win32
+  # controls, and the window prove nothing about it.
   shot="$scratch/window.png"
-  T=90 runpkg LAUNCHER_SHOT="$(winpath "$shot")" 2ksbox.exe >/dev/null 2>&1 || true
+  T=90 runpkg MITSUAMI_BACKEND=winui LAUNCHER_SHOT="$(winpath "$shot")" 2ksbox.exe >/dev/null 2>&1 || true
   if [ -s "$shot" ]; then
     echo "window         drawn by the staged launcher on WinUI 3"
     rm -f "$shot"

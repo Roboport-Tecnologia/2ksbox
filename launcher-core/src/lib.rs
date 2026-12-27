@@ -77,5 +77,6 @@ pub mod shader_source;
 pub mod shelf;
 pub mod snapshots;
 pub mod snaps;
+pub mod toolkit;
 pub mod window_state;
 pub mod wizard;
