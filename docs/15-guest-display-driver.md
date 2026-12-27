@@ -145,6 +145,21 @@ Win98 (`guest-tools/version.sh`; dxdiag's "Main Driver" version is
   the linear mode is off, the device logs the VGA core's mode registers
   once per change (`d3dpt-vga: vga core cr1=… sr4=…`), which is how a
   headless run tells Mode X, mode 13h and a text-mode blue screen apart.
+- **A new mode is black for 750 ms** (2026-12-27; `fb_mode_changed`,
+  `switch-black=<ms>`), as a monitor locking onto the new timing shows
+  it. A guest's first frames in a mode are often no picture. The Godfather
+  flips to a back buffer it has not drawn (the old 1024x768 desktop's
+  bytes at 800x600's pitch), then drops to the desktop for ~620 ms between
+  two 800x600 modes, which showed it repainted around a black hole. When
+  ENABLE goes to 1 with another size or depth than the last mode's, the
+  console gets a black surface for that time. The device also zeroes the
+  three pages behind the first, where a flip chain goes: the drivers zero
+  only the first, and a slower game flips to one after the black ends. No
+  DirectDraw surface survives a mode change, so nothing is lost. The same
+  mode set again (a DOS box closed) is shown at once and keeps its VRAM.
+  Not with `irq=on`: the WDDM driver's surfaces outlive a mode set, and
+  its desktop follows the window. In the device, so installed drivers need
+  no update. Check: `switch-black`.
 - **The display driver has the DDK "framebuf" shape.** `DrvEnablePDEV`
   picks the miniport mode that matches the DEVMODE and fills
   GDIINFO/DEVINFO. `DrvEnableSurface` sets the mode, maps VRAM and gives
@@ -232,6 +247,7 @@ is checked.
 | `msaa=<mask>` | the host's multisample counts offered to the guest (register set v16), ANDed with this: bits 0-3 2x 4x 8x 16x up to 64-bit formats, 4-7 for 128-bit ones; `0` none, `0x33` 2x and 4x only (a weaker host's, the A/B); `0xff` the default |
 | `nvidia-id=on` | PCI vendor 10de in place of 1234 (device and subsystem unchanged): games read an NVIDIA card (`D3DADAPTER_IDENTIFIER9.VendorId`). A hardware change the guest re-detects; set through a machine's extra QEMU arguments (`-global d3dpt-vga.nvidia-id=on`), with no launcher switch |
 | `overlay=off` | no `CAP_OVERLAY`: the XP driver offers DirectDraw no overlay, as before (the A/B). On (the default) a YUY2 / UYVY overlay is mixed over the primary at scan-out ("The video overlay" below) |
+| `switch-black=<ms>` | how long a 98 / XP guest's new mode is shown black (750); `0` shows the switch as the guest makes it and leaves the pages behind the first as they were, the A/B ("A new mode is black" above) |
 | `ring-slots=N` | the scanout ring's images, 2 to 8 (5): a flip finding every one held by the player, or one holding another page's newest frame, is read back; with 3, Windows 11's DWM at 2560x1676 on the Mac read half its frames back (M26) |
 
 The executor properties model hosts, not devices. The adapter only hands

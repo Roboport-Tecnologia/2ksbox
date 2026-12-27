@@ -105,7 +105,15 @@ def run(name, img, pair):
 
     ok, rng = True, random.Random(1)
     try:
-        m = qmpc.connect(addr)
+        end = time.time() + 20
+        while True:
+            try:
+                m = qmpc.connect(addr)
+                break
+            except OSError:         # not listening yet (or the last run's socket file)
+                if p.poll() is not None or time.time() > end:
+                    raise
+                time.sleep(0.05)
         qmpc.cmd(m, "qmp_capabilities")
 
         def key():

@@ -1,4 +1,4 @@
-# 0. Status and how to resume (updated 2026-12-26)
+# 0. Status and how to resume (updated 2026-12-27)
 
 The handoff for a new session: the tracks and what each owns, where each
 area stands, the everyday commands, open threads, next steps and the
@@ -173,6 +173,10 @@ live in its track doc; fixed things leave this list.
   stretched to 1024x768, `UpdateOverlay` with `DDOVER_SHOW` every frame
   over two surfaces) and reaches its main menu; not yet watched by hand
   for smoothness or sound. Not on the Win98 driver.
+  The scrambled and half-painted desktops it flashed before its videos
+  were its mode switches: a new mode is now black for 750 ms (2026-12-27,
+  `switch-black`, doc 15 "Mode switches do not flash"), checked frame by
+  frame on the Air and by hand (user).
 
 - **NFS Most Wanted: anti-aliasing** (2026-12-19). Its anti-aliasing
   never stuck: the driver's D3DCAPS3 was 0, the game read the missing

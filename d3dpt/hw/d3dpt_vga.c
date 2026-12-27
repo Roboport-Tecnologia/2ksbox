@@ -155,6 +155,9 @@ struct D3dptVgaState {
     uint32_t flip_pushes;       /* flips pushed so far, for the log */
     bool resurface;             /* invalidated: put our own surface on the console again */
     int64_t vga_grace_until;    /* hold the last frame after ENABLE 1->0 until then (ms) */
+    uint32_t switch_black_ms;   /* property: a new mode is shown black this long (fb_mode_changed) */
+    int64_t switch_until;       /* and is, until then (ms) */
+    uint32_t set_w, set_h, set_bpp; /* the linear mode last enabled */
     uint8_t vga_sig[8];         /* the VGA core mode last reported */
     D3dptLinearMode lin;
     pixman_image_t *shadow;     /* x8r8g8b8 copy for 16 and 8 bpp modes */
@@ -992,10 +995,54 @@ static void fb_ring_unstale(D3dptVgaState *s, uint32_t offset)
     }
 }
 
-/* The source the driver turned off (BLANK, register set v13): the last
- * frame held for the grace, then a black surface of the mode's size, made
- * once; the linear mode is put back whole when BLANK goes to 0 */
-static void fb_show_blank(D3dptVgaState *s)
+/* A linear mode of another size or depth was enabled (98 / XP drivers).
+ *
+ * What a guest shows first is not a picture yet, and a monitor, taking a
+ * second to lock onto the new timing, never showed it: a game that flips
+ * to a back buffer it has not drawn shows the old desktop's bytes at the
+ * new pitch, and one that goes back to the desktop between two modes shows
+ * it half repainted (The Godfather does both around its videos). So the
+ * screen is black for switch-black ms, and the pages behind the first,
+ * where a flip chain goes, come up black as the first does (the drivers
+ * zero only that one). A mode change loses every DirectDraw surface, so
+ * nothing the guest still counts on is there. Not for the WDDM driver
+ * (irq=on): its surfaces outlive a mode set, and its desktop follows the
+ * window's size. */
+#define D3DPT_FB_SWITCH_PAGES 4
+
+static void fb_mode_changed(D3dptVgaState *s)
+{
+    uint64_t limit = s->cmd_offset ? s->cmd_offset : s->vga.vram_size;
+    uint64_t page, from, to;
+    D3dptLinearMode m;
+
+    if (!fb_get_mode(s, &m) ||
+        (m.w == s->set_w && m.h == s->set_h && m.bpp == s->set_bpp)) {
+        return;
+    }
+    s->set_w = m.w;
+    s->set_h = m.h;
+    s->set_bpp = m.bpp;
+    if (!s->switch_black_ms || s->irq) {
+        return;
+    }
+    s->switch_until = qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + s->switch_black_ms;
+    /* the cursor image is above the DirectDraw heap, below the window */
+    limit -= MIN(limit, D3DPT_FB_CURSOR_BYTES);
+    page = (uint64_t)m.pitch * m.h;
+    from = m.offset + page;
+    to = MIN(m.offset + page * D3DPT_FB_SWITCH_PAGES, limit);
+    if (from < to) {
+        memset(memory_region_get_ram_ptr(&s->vga.vram) + from, 0, to - from);
+        memory_region_set_dirty(&s->vga.vram, from, to - from);
+    }
+}
+
+/* A black surface of the mode's size, made once: the source the driver
+ * turned off (BLANK, register set v13; the last frame held for the grace
+ * first) or a mode just switched to (fb_mode_changed). The linear mode is
+ * put back whole after it */
+static void fb_show_blank(D3dptVgaState *s, bool grace)
 {
     DisplaySurface *ds;
     int w = s->r_w >= 64 && s->r_w <= 8192 ? s->r_w : 640;
@@ -1004,7 +1051,7 @@ static void fb_show_blank(D3dptVgaState *s)
     if (s->blank_shown && !s->resurface) {
         return;
     }
-    if (qemu_clock_get_ms(QEMU_CLOCK_REALTIME) < s->vga_grace_until) {
+    if (grace && qemu_clock_get_ms(QEMU_CLOCK_REALTIME) < s->vga_grace_until) {
         return;
     }
     s->lin_on = false;
@@ -1025,12 +1072,11 @@ static bool d3dpt_vga_gfx_update(void *opaque)
     int y, ys;
 
     if (s->r_blank && s->r_enable) {
-        fb_show_blank(s);
+        fb_show_blank(s, true);
         return true;
     }
-    s->blank_shown = false;
     if (!fb_get_mode(s, &m)) {
-        if (s->lin_on) {
+        if (s->lin_on || s->blank_shown) {
             /* A mode switch is RESET (ENABLE = 0) followed by the new mode a
              * few ms later; showing the VGA core in between flashes text
              * mode or stale VGA memory in the player. Hold the last frame
@@ -1041,6 +1087,7 @@ static bool d3dpt_vga_gfx_update(void *opaque)
             }
             /* back to the VGA core: it recreates its own surface */
             s->lin_on = false;
+            s->blank_shown = false;
             fb_drop_shadow(s);
             s->vga.hw_ops->invalidate(&s->vga);
         }
@@ -1062,6 +1109,12 @@ static bool d3dpt_vga_gfx_update(void *opaque)
         }
         return true;
     }
+
+    if (qemu_clock_get_ms(QEMU_CLOCK_REALTIME) < s->switch_until) {
+        fb_show_blank(s, false);
+        return true;
+    }
+    s->blank_shown = false;
 
     /* VRAM not current yet: this refresh shows nothing new (the flip-push
      * or the next tick will), a few in a row and then it waits */
@@ -2295,6 +2348,10 @@ static void d3dpt_vga_regs_write(void *opaque, hwaddr addr, uint64_t val,
             s->vga_grace_until = qemu_clock_get_ms(QEMU_CLOCK_REALTIME) +
                                  D3DPT_FB_VGA_GRACE_MS;
         }
+        if (val && !s->r_enable) {
+            s->r_enable = 1;
+            fb_mode_changed(s);
+        }
         s->r_enable = val != 0;
         s->vbl_ns = s->r_enable ? qemu_clock_get_ns(QEMU_CLOCK_REALTIME) : 0;
         s->cur_flip_hidden = false;     /* a mode set: the flip chain is gone */
@@ -2824,6 +2881,8 @@ static void d3dpt_vga_reset(DeviceState *dev)
     s->flips = s->flips_last = 0;
     s->flips_ns = 0;
     s->vga_grace_until = 0;
+    s->switch_until = 0;
+    s->set_w = s->set_h = s->set_bpp = 0;
     s->dbg_len = 0;
     if (s->cur_on || s->cur_defined) {
         /* a rebooted guest has no pointer until its driver defines one */
@@ -2886,6 +2945,10 @@ static const Property d3dpt_vga_properties[] = {
      * and pushes it to the display at once (fb_flip_push); off, the
      * console stands on VRAM and the display's tick polls it, the A/B */
     DEFINE_PROP_BOOL("flip-push", D3dptVgaState, flip_push, true),
+    /* a 98 / XP guest's new mode is shown black this many ms, and its flip
+     * chain's pages come up black (fb_mode_changed); 0 shows the switch as
+     * the guest makes it, the A/B */
+    DEFINE_PROP_UINT32("switch-black", D3dptVgaState, switch_black_ms, 750),
     /* with flip-push: a flipped frame the executor rendered is copied into
      * the front end's scanout ring on the GPU and shown from there instead
      * of read back into VRAM (track M26, Windows, macOS and Linux hosts); off,

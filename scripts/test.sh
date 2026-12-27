@@ -3346,6 +3346,14 @@ host_stage() {
     skip tpm-qtest "needs build/qemu/qemu-system-x86_64 or -i386"
   fi
 
+  # a mode switch on d3dpt-vga is shown black (doc 15): no guest, qtest
+  # pokes the registers as the XP miniport does, ~5 s
+  if [ -x $QSYS ]; then
+    sb_qemu=$QSYS; [ "$OS" != Windows ] || sb_qemu=$QSYS.exe
+    run_check switch-black switch-black.log env OUT="$OUT/switch-black" \
+      python3 tools/switch-black-qtest.py "$sb_qemu" || true
+  fi
+
   # nothing shipped links or loads one of the optional host libraries we
   # disabled (see the function: it is asked of the artefacts, because the
   # configure summary is not what a packager ends up carrying)
