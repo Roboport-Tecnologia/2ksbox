@@ -273,7 +273,8 @@ is the front end's. The form opens on its first page for a new or
 different machine, and where it was left when the same one is reopened.
 
 **A new machine opens on a quick page** (user, 2026-12-10): no sidebar,
-one page with the family (and its note), the name, a new disk's size,
+one page with the family (and its note), the name, the video memory on
+Windows XP (user, 2026-12-27), a new disk's size,
 networking, the CD (labelled "Install CD" there, user) and the floppy
 in their drives; everything else at the family's defaults. The footer's **Advanced** shows the whole form and
 **Quick** goes back, the values carrying across both ways (back on the
@@ -420,6 +421,17 @@ The fields, and why each is what it is:
   sees whether a game draws right; the non-Automatic entries are an A/B.
   A bundle saying `system` opened on another host shows Automatic and
   keeps its value, and so does a machine moved to another adapter.
+- **Video memory** (user, 2026-12-27) is our adapter's, 128 MB or 512
+  MB, and only on Windows XP (`bundle::video_memory_choices`), whose
+  driver uses the larger board (doc 15 "The texture pool"). No 256: that
+  board lands on the OpenGL pass-through's fixed windows. Direct3D
+  keeps a copy of a game's textures in the guest's RAM, so a new machine
+  with 512 gets 2 GB of RAM unless its memory was picked, and the note
+  says so; an existing one with less draws an orange note recommending
+  2 GB (XP's Direct3D checks pass on 512 MB of both). The picker is on
+  the quick page too. The
+  default writes nothing (`vgamem_mb=512` otherwise), so a `-global` in a
+  machine's extra arguments still counts.
 - **What this host gives the guest's Direct3D is stated, not chosen**
   (ADR-013), in the note under that picker (`d3d9_note()`, which on
   Automatic is only this host's answer, not the paths it takes

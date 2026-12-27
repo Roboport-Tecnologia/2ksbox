@@ -420,6 +420,22 @@ pub fn d3d9_choices() -> &'static [D3d9] {
     }
 }
 
+/// The device's own default (`D3DPT_FB_VRAM_MB`), which a machine that
+/// has not picked says nothing about.
+pub const DEFAULT_VIDEO_MEMORY_MB: u32 = 128;
+
+/// The video memory our adapter can have on a family, or nothing where it
+/// is no choice. Windows XP alone: its driver maps no more than 256 MB of
+/// a larger board into a game and keeps textures in the rest (doc 15 "The
+/// texture pool"). No 256: that board lands at 0xE0000000, on the OpenGL
+/// pass-through's fixed windows, and the guest has no 3D.
+pub fn video_memory_choices(family: Family) -> &'static [u32] {
+    match family {
+        Family::Xp => &[DEFAULT_VIDEO_MEMORY_MB, 512],
+        _ => &[],
+    }
+}
+
 /// What a host gamepad does for this machine (M13,
 /// `docs/tracks/m13-gamepads.md`).
 ///
@@ -1322,6 +1338,12 @@ pub struct Machine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub d3d9: Option<D3d9>,
 
+    /// The adapter's video memory in MB (`video_memory_choices`). Absent =
+    /// the device's default, and so is a value the family does not offer
+    /// (`effective_video_memory`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_memory_mb: Option<u32>,
+
     /// What a host gamepad does for this machine (`Pad`). Absent = that
     /// family's default, which is `Pad::None` everywhere, so a bundle
     /// written before this field existed still ignores a gamepad.
@@ -1681,6 +1703,7 @@ impl Machine {
             cpu_speed: Some(default_cpu_speed(family)),
             video: default_video(family),
             d3d9: Some(D3d9::Auto),
+            video_memory_mb: None,
             sound: Some(default_sound(family)),
             music: Some(default_music(family)),
             pc_speaker: pc_speaker_default(),
@@ -1902,6 +1925,16 @@ impl Machine {
         })
     }
 
+    /// The adapter's video memory in MB, or `None` where it is no choice:
+    /// another adapter, or a family that offers none.
+    pub fn effective_video_memory(&self) -> Option<u32> {
+        let choices = video_memory_choices(self.family);
+        if self.effective_video() != Some(Video::D3dpt) || choices.is_empty() {
+            return None;
+        }
+        Some(self.video_memory_mb.filter(|mb| choices.contains(mb)).unwrap_or(DEFAULT_VIDEO_MEMORY_MB))
+    }
+
     /// What this machine does with a host gamepad: its own setting, or
     /// its family's default. A `pad` naming a setting this family does
     /// not offer falls back the way `effective_video` does. That is also
@@ -1975,6 +2008,13 @@ impl Machine {
                 if let Some(which) = self.d3d9_arg() {
                     dev.push_str(",d3d9=");
                     dev.push_str(which);
+                }
+                // Said only when it is not the device's default, so an
+                // untouched machine keeps its command line and a
+                // `-global d3dpt-vga.vgamem_mb=` in its extra arguments
+                // still counts.
+                if let Some(mb) = self.effective_video_memory().filter(|&mb| mb != DEFAULT_VIDEO_MEMORY_MB) {
+                    dev.push_str(&format!(",vgamem_mb={mb}"));
                 }
                 // Windows 7's WDDM driver needs the adapter's interrupt:
                 // dxgkrnl starts no adapter without one (track M18). XP

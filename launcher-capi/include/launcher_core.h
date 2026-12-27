@@ -253,6 +253,18 @@ void lc_wizard_reset_d3d9(LcWizard *w);
    one. Newline-separated. */
 char *lc_wizard_d3d9_note(const LcWizard *w);
 
+/* Our adapter's video memory, Windows XP's choice alone: ask
+   lc_wizard_video_memory_applies before drawing the row. The note sets
+   *warning (may be NULL) when it recommends more RAM than the form has. */
+bool lc_wizard_video_memory_applies(const LcWizard *w);
+size_t lc_wizard_video_memory_count(const LcWizard *w);
+char *lc_wizard_video_memory_label(const LcWizard *w, size_t index);
+size_t lc_wizard_video_memory(const LcWizard *w);
+void lc_wizard_set_video_memory(LcWizard *w, size_t index);
+bool lc_wizard_video_memory_is_default(const LcWizard *w);
+void lc_wizard_reset_video_memory(LcWizard *w);
+char *lc_wizard_video_memory_note(const LcWizard *w, bool *warning);
+
 /* The sound card and what is on the MIDI port (doc 20 §6). Two lists,
    both per family like the adapter's (98 chooses between a Sound
    Blaster, an AC'97 and a Gravis, XP between the AC'97 and the SB16).

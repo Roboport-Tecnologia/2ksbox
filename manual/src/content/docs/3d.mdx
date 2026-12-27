@@ -142,17 +142,13 @@ the guest tools' SETUP installs the driver and turns Aero on.
 Windows XP machines have 128 MB of video memory, of which games get
 about 60 MB: enough for games up to about 2006. Newer games made for
 256 MB cards, such as Crysis, run out and close, often when a level
-loads. To give games about 440 MB, add this to the machine's **Extra QEMU
-arguments**:
+loads. To give games about 440 MB, set **Video memory** to **512 MB**
+when you create the machine. It then gets 2 GB of RAM too, which these
+games need. On a machine you already have, **Video memory** is on the
+**Display** page. Set its **Memory** to 2048 MB as well.
 
-```
--global d3dpt-vga.vgamem_mb=512
-```
-
-The machine then takes 512 MB more of your computer's memory while it
-runs. Use 512, not 256: with 256, games have no 3D. It needs the display
-driver from the current guest tools disc: after an update of 2ksbox, run
-`SETUP` again.
+The larger video memory takes 512 MB of your computer's memory while the
+machine runs.
 
 ### Games that want a card they know
 

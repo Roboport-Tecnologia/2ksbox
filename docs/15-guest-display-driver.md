@@ -335,8 +335,8 @@ This is what `ddraw.dll` → `dxg.sys` sees behind the display driver.
     miniport's `IOCTL_VIDEO_SHARE_VIDEO_MEMORY`: the heap only, not the
     command window above it. The view is one piece of the process's 2
     GB, so the heap stops at 256 MiB, the aperture a GeForce of the era
-    mapped: on a 512 MiB board (`-global d3dpt-vga.vgamem_mb=512` in the
-    extra QEMU arguments) the whole board's view failed in Crysis
+    mapped: on a 512 MiB board (**Video memory** on an XP machine's
+    Display page, `vgamem_mb=512`) the whole board's view failed in Crysis
     and every `Lock` of a video-memory buffer with it. Not 256: that BAR
     lands at 0xE0000000, under the OpenGL pass-through's fixed windows
     at 0xEA000000, which hide the command window.

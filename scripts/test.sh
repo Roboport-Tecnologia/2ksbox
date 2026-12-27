@@ -2507,6 +2507,34 @@ display_adapter_check() { # the wizard's adapter picker, from a combo box to a r
     args="$($LAUNCHERX --print-args "$bundle")"
     case "$args" in *"$(vga_args "$first")"*) ;; *) echo "$f: the $first adapter did not come back"; echo "$args"; rc=1;; esac
   done
+  # Our adapter's video memory: 512 MB on XP alone, said only when picked,
+  # gone with the adapter. No other size, and never on Windows 98
+  vmem() { local b=$1; shift; $LAUNCHERX --wizard-edit "$b" - - - - - - - "$1" - - - - - - - - - - "$2" >/dev/null \
+    || { echo "--wizard-edit video memory $2 failed"; rc=1; }; args="$($LAUNCHERX --print-args "$b")"; }
+  bundle="$dir/library/adapter-xp/machine.toml"
+  case "$($LAUNCHERX --print-args "$bundle")" in *vgamem_mb*) echo "xp: video memory nobody picked is on the command line"; rc=1;; esac
+  vmem "$bundle" - 512
+  case "$args" in *"d3dpt-vga,"*"vgamem_mb=512"*) ;; *) echo "xp: 512 MB of video memory did not arrive"; echo "$args"; rc=1;; esac
+  vmem "$bundle" - 256
+  case "$args" in *vgamem_mb=512*) ;; *) echo "xp: 256 MB was taken, or lost the 512"; echo "$args"; rc=1;; esac
+  if [ -x $QSYS ] && [ -x $QIMG ]; then
+    $QIMG create -f qcow2 "$dir/disk.qcow2" 64M >/dev/null || rc=1
+    # shellcheck disable=SC2086
+    o="$(printf '{"execute":"qmp_capabilities"}\n{"execute":"quit"}\n' \
+         | timeout 30 $QSYS_PIPE $args -audiodev none,id=embed0 -display none -S -qmp stdio -serial none 2>&1)" \
+      || { echo "our QEMU refused xp with 512 MB of video memory"; echo "$o" | tail -3; rc=1; }
+  fi
+  vmem "$bundle" cirrus -
+  case "$args" in *vgamem_mb*) echo "xp: the video memory stayed on the Cirrus"; echo "$args"; rc=1;; esac
+  vmem "$bundle" d3dpt 128
+  case "$args" in *vgamem_mb*) echo "xp: the default video memory is on the command line"; echo "$args"; rc=1;; esac
+  # A new machine with it has 2 GB of RAM, and without it the family's
+  for f in 512:2048 128:512; do
+    bundle="$(LAUNCHER_QEMU_IMG_BIN="$QIMG" $LAUNCHERX --wizard-new xp "vmem ${f%:*}" 1 "${f%:*}" 2>/dev/null | tail -1)"
+    grep -qx "ram_mb = ${f#*:}" "$bundle" || { echo "a new xp machine with ${f%:*} MB of video memory has not ${f#*:} MB of RAM"; rc=1; }
+  done
+  vmem "$dir/library/adapter-win98/machine.toml" - 512
+  case "$args" in *vgamem_mb*) echo "win98: was given 512 MB of video memory"; echo "$args"; rc=1;; esac
   # DOS has the picker too, and it is the one family where the question
   # is not "which driver". Its titles program the adapter themselves, so
   # what changes is which VESA BIOS the game finds. The same three demands

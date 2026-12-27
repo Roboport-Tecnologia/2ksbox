@@ -1054,6 +1054,91 @@ pub unsafe extern "C" fn lc_wizard_d3d9_note(w: *const LcWizard) -> *mut c_char 
     out(handle!(w, std::ptr::null_mut()).0.d3d9_note().text)
 }
 
+/// Our adapter's video memory: Windows XP's choice alone, so ask
+/// `lc_wizard_video_memory_applies` before drawing the row.
+///
+/// # Safety
+/// `w` must be a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_video_memory_applies(w: *const LcWizard) -> bool {
+    handle!(w, false).0.video_memory_applies()
+}
+
+/// How many entries the picker has.
+///
+/// # Safety
+/// `w` must be a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_video_memory_count(w: *const LcWizard) -> usize {
+    handle!(w, 0).0.video_memory_choices().len()
+}
+
+/// The label for one of them, or NULL past the end.
+///
+/// # Safety
+/// `w` must be a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_video_memory_label(w: *const LcWizard, index: usize) -> *mut c_char {
+    match handle!(w, std::ptr::null_mut()).0.video_memory_labels().get(index) {
+        Some(label) => out(label.clone()),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// The index of the one in the field.
+///
+/// # Safety
+/// `w` must be a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_video_memory(w: *const LcWizard) -> usize {
+    let form = &handle!(w, 0).0;
+    index_of(form.video_memory_choices(), form.video_memory_mb())
+}
+
+/// Pick one, by the same index. One past the end is ignored.
+///
+/// # Safety
+/// `w` must be a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_set_video_memory(w: *mut LcWizard, index: usize) {
+    let form = &mut handle_mut!(w, ()).0;
+    if let Some(mb) = form.video_memory_choices().get(index).copied() {
+        form.choose_video_memory_mb(mb);
+    }
+}
+
+/// Whether the field holds the default.
+///
+/// # Safety
+/// `w` must be a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_video_memory_is_default(w: *const LcWizard) -> bool {
+    handle!(w, false).0.video_memory_is_default()
+}
+
+/// Back to the default.
+///
+/// # Safety
+/// `w` must be a live handle.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_reset_video_memory(w: *mut LcWizard) {
+    handle_mut!(w, ()).0.reset_video_memory();
+}
+
+/// The line under the picker. `warning` (may be NULL) is set when it
+/// recommends more RAM than the form has.
+///
+/// # Safety
+/// `w` must be a live handle, `warning` NULL or a valid pointer.
+#[no_mangle]
+pub unsafe extern "C" fn lc_wizard_video_memory_note(w: *const LcWizard, warning: *mut bool) -> *mut c_char {
+    let note = handle!(w, std::ptr::null_mut()).0.video_memory_note();
+    if !warning.is_null() {
+        *warning = note.warning;
+    }
+    out(note.text)
+}
+
 /// "Changing this machine's adapter is a hardware change", or "". Set
 /// only while editing a machine whose adapter has been changed.
 ///

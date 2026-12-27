@@ -201,9 +201,9 @@ live in its track doc; fixed things leave this list.
   the `qemu` thread's first.
 
 - **Crysis on XP** (2026-12-19 to 12-22; the reasons are in doc 15). It
-  needs a 512 MiB board, `-global d3dpt-vga.vgamem_mb=512` in a
-  machine's extra QEMU arguments (the manual's 3D page), plus the new
-  driver and the new executor. Not 256: that BAR lands at 0xE0000000,
+  needs a 512 MiB board (**Video memory** on the machine form's Display
+  page, doc 07; `vgamem_mb=512`), plus the new driver and the new
+  executor. Not 256: that BAR lands at 0xE0000000,
   under the OpenGL pass-through's fixed windows, which hide the command
   window. Fixed, all in the driver and the executor:
   - the crash at a new game: the default board's 62 MiB heap has no room

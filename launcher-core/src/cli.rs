@@ -238,11 +238,14 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
         "--wizard-new" => {
             // Headless equivalent of the "New machine" window: the real
             // form's `submit`, disk creation via qemu-img included.
-            let usage = "usage: --wizard-new <win98|xp|win7|dos|other|win11> <name> <disk-size-gb>";
+            let usage = "usage: --wizard-new <win98|xp|win7|dos|other|win11> <name> <disk-size-gb> [video-memory-mb]";
             let family = parse_family(args.next().as_deref(), usage);
             let name = args.next().expect(usage);
             let size_gb: u32 = args.next().expect(usage).parse().expect("disk size must be a number");
             let mut form = wizard::Form::with_new_disk(family, name, size_gb);
+            if let Some(mb) = args.next() {
+                form.choose_video_memory_mb(mb.parse().expect("the video memory must be a number"));
+            }
             match form.submit(&library_or_exit()) {
                 Some(path) => println!("{}", path.display()),
                 None => panic!("create bundle: {}", form.error.unwrap_or_default()),
@@ -253,7 +256,7 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
             // a bundle, change the fields given, save it back in place.
             // `-` keeps a field as it is.
             let usage =
-                "usage: --wizard-edit <machine.toml> <new-name|-> [ram-mb|-] [auto|kvm|tcg|-] [net|nonet] [cpu-speed|-] [boot|-] [seamless|noseamless] [d3dpt|std|cirrus|-] [none|usb|keys|-] [voodoo|voodoo-undither|novoodoo|-] [extra-qemu-args|-] [auto|dxvk|system|-] [clipboard|noclipboard|-] [shared-folder|none|-] [cpus|-] [/dev/srN|D:|<macOS drive model>|none|-] [<n>x|max|-]";
+                "usage: --wizard-edit <machine.toml> <new-name|-> [ram-mb|-] [auto|kvm|tcg|-] [net|nonet] [cpu-speed|-] [boot|-] [seamless|noseamless] [d3dpt|std|cirrus|-] [none|usb|keys|-] [voodoo|voodoo-undither|novoodoo|-] [extra-qemu-args|-] [auto|dxvk|system|-] [clipboard|noclipboard|-] [shared-folder|none|-] [cpus|-] [/dev/srN|D:|<macOS drive model>|none|-] [<n>x|max|-] [real|shelf|-] [video-memory-mb|-]";
             let path: PathBuf = args.next().expect(usage).into();
             let new_name = args.next().expect(usage);
             let mut form = wizard::Form::default();
@@ -418,6 +421,12 @@ pub fn run(verb: &str, args: &mut impl Iterator<Item = String>) -> Option<i32> {
                 Some("real") => form.choose_host_drive_first(true),
                 Some("shelf") => form.choose_host_drive_first(false),
                 Some(x) => panic!("the first CD drive is real or shelf, not {x}"),
+            }
+            // Our adapter's video memory; one the family does not offer is
+            // a no-op, as an adapter is.
+            match args.next().as_deref() {
+                None | Some("-") => {}
+                Some(mb) => form.choose_video_memory_mb(mb.parse().expect("the video memory must be a number")),
             }
             match form.submit(&library::dir().unwrap_or_default()) {
                 Some(saved) => println!("{}", saved.display()),

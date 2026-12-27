@@ -350,6 +350,9 @@ pub fn details(machine: &Machine, shader: String) -> Vec<DetailGroup> {
     if video == Some(Video::D3dpt) {
         display.push(("Direct3D", machine.d3d9.unwrap_or(D3d9::Auto).label().to_owned()));
     }
+    if let Some(mb) = machine.effective_video_memory() {
+        display.push((wizard::VIDEO_MEMORY_LABEL, format!("{mb} MB")));
+    }
     let voodoo = match (machine.voodoo2, machine.voodoo2_undither) {
         (true, true) => "On, with the Voodoo3 undither filter".to_owned(),
         (on, _) => on_off(on),
