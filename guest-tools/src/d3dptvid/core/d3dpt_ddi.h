@@ -390,6 +390,7 @@ typedef struct _D3DCAPS9_ {
 #define D3DFORMAT_OP_DISPLAYMODE_              0x00000400
 #define D3DFORMAT_OP_3DACCELERATION_           0x00000800
 /* DX9's (ddk/ddrawint.h) */
+#define D3DFORMAT_OP_PIXELSIZE_                0x00001000   /* dwPrivateFormatBitCount is the texel's bits (a FourCC the runtime does not know) */
 #define D3DFORMAT_OP_CONVERT_TO_ARGB_          0x00002000
 #define D3DFORMAT_OP_SRGBREAD_                 0x00008000
 #define D3DFORMAT_MEMBEROFGROUP_ARGB_          0x00080000

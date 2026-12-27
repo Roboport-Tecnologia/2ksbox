@@ -17,6 +17,11 @@
  * back (messages pumped, as the test's flush_events), Reset, then new
  * full-screen devices; `-modechange -nolock` with Win98's foreground lock
  * off first.
+ * `-blits` checks pixels instead, each case read back (Crysis on XP,
+ * 2026-12-21): StretchRect from a multisampled target, of a rectangle and
+ * over a target the CPU wrote; a managed DXT1 cube and a managed DXT1
+ * texture whose LOD leaves a small top level, 300 managed 1 MiB textures
+ * drawn twice (more than the DirectDraw heap holds). It ends with "N failed".
  * Log: C:\2KSBOX\D9CTEST.LOG. Runs on XP too, where every line is the
  * answer to compare with.
  *
@@ -273,6 +278,345 @@ done:
     IDirect3DSurface9_Release(rt);
 }
 
+/* --- -blits --- */
+static unsigned bad;
+#define BT 64           /* the targets' edge */
+
+/* texel (px, py) of a BT x BT A8R8G8B8 target, through system memory */
+static DWORD texel(IDirect3DDevice9 *dev, IDirect3DSurface9 *rt, unsigned px, unsigned py)
+{
+    D3DSURFACE_DESC d;
+    IDirect3DSurface9 *sys = NULL;
+    D3DLOCKED_RECT lr;
+    DWORD v = 0xdeadbeef;
+
+    IDirect3DSurface9_GetDesc(rt, &d);
+    if (FAILED(IDirect3DDevice9_CreateOffscreenPlainSurface(dev, BT, BT, d.Format, D3DPOOL_SYSTEMMEM, &sys, NULL)))
+        return v;
+    if (SUCCEEDED(IDirect3DDevice9_GetRenderTargetData(dev, rt, sys)) &&
+        SUCCEEDED(IDirect3DSurface9_LockRect(sys, &lr, NULL, D3DLOCK_READONLY))) {
+        v = ((const DWORD *)((const BYTE *)lr.pBits + py * lr.Pitch))[px];
+        IDirect3DSurface9_UnlockRect(sys);
+    }
+    IDirect3DSurface9_Release(sys);
+    return v;
+}
+
+/* within 8 of 255 on each colour channel (a DXT1 endpoint is 5:6:5) */
+static void expect(const char *what, DWORD got, DWORD want)
+{
+    int i, ok = 1;
+
+    for (i = 0; i < 24; i += 8) {
+        int d = (int)((got >> i) & 255) - (int)((want >> i) & 255);
+        if (d < -8 || d > 8) ok = 0;
+    }
+    if (!ok) bad++;
+    say("%s %s: 0x%08lx, want 0x%08lx\n", ok ? "ok  " : "FAIL", what, got, want);
+}
+
+/* every block of a locked DXT1 level one colour */
+static void dxt1_fill(const D3DLOCKED_RECT *lr, unsigned w, unsigned h, DWORD c)
+{
+    WORD k = (WORD)((((c >> 19) & 0x1f) << 11) | (((c >> 10) & 0x3f) << 5) | ((c >> 3) & 0x1f));
+    unsigned bx, by;
+
+    for (by = 0; by < (h + 3) / 4; by++)
+        for (bx = 0; bx < (w + 3) / 4; bx++) {
+            WORD *b = (WORD *)((BYTE *)lr->pBits + by * lr->Pitch) + bx * 4;
+            b[0] = b[1] = k;
+            b[2] = b[3] = 0;
+        }
+}
+
+/* the whole target drawn with t sampled at (u, v, w) */
+static void draw_with(IDirect3DDevice9 *dev, IDirect3DSurface9 *rt, IDirect3DBaseTexture9 *t, float u, float v, float w)
+{
+    struct { float x, y, z, rhw, u, v, w; } q[4];
+    IDirect3DSurface9 *old = NULL;
+    unsigned i;
+
+    for (i = 0; i < 4; i++) {
+        q[i].x = (i & 1) ? (float)BT : 0.0f;
+        q[i].y = (i & 2) ? (float)BT : 0.0f;
+        q[i].z = 0.5f;
+        q[i].rhw = 1.0f;
+        q[i].u = u;
+        q[i].v = v;
+        q[i].w = w;
+    }
+    IDirect3DDevice9_GetRenderTarget(dev, 0, &old);
+    IDirect3DDevice9_SetRenderTarget(dev, 0, rt);
+    IDirect3DDevice9_SetDepthStencilSurface(dev, NULL);
+    IDirect3DDevice9_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0xff000000, 1.0f, 0);
+    IDirect3DDevice9_BeginScene(dev);
+    IDirect3DDevice9_SetRenderState(dev, D3DRS_LIGHTING, FALSE);
+    IDirect3DDevice9_SetRenderState(dev, D3DRS_CULLMODE, D3DCULL_NONE);
+    IDirect3DDevice9_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+    IDirect3DDevice9_SetTextureStageState(dev, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+    IDirect3DDevice9_SetTexture(dev, 0, t);
+    IDirect3DDevice9_SetFVF(dev, D3DFVF_XYZRHW | D3DFVF_TEX1 | D3DFVF_TEXCOORDSIZE3(0));
+    IDirect3DDevice9_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, q, sizeof q[0]);
+    IDirect3DDevice9_SetTexture(dev, 0, NULL);
+    IDirect3DDevice9_EndScene(dev);
+    IDirect3DDevice9_SetRenderTarget(dev, 0, old);
+    if (old) IDirect3DSurface9_Release(old);
+}
+
+static void clear_rt(IDirect3DDevice9 *dev, IDirect3DSurface9 *rt, DWORD c)
+{
+    IDirect3DSurface9 *old = NULL;
+
+    IDirect3DDevice9_GetRenderTarget(dev, 0, &old);
+    IDirect3DDevice9_SetDepthStencilSurface(dev, NULL);
+    IDirect3DDevice9_SetRenderTarget(dev, 0, rt);
+    IDirect3DDevice9_Clear(dev, 0, NULL, D3DCLEAR_TARGET, c, 1.0f, 0);
+    IDirect3DDevice9_SetRenderTarget(dev, 0, old);
+    if (old) IDirect3DSurface9_Release(old);
+}
+
+/* GDI on a target's DC, which the driver hears nothing of */
+static void dc_fill(IDirect3DSurface9 *s, int x1, COLORREF c)
+{
+    RECT r = { 0, 0, x1, BT };
+    HDC dc = NULL;
+    HRESULT hr = IDirect3DSurface9_GetDC(s, &dc);
+
+    if (SUCCEEDED(hr)) {
+        HBRUSH br = CreateSolidBrush(c);
+        FillRect(dc, &r, br);
+        DeleteObject(br);
+        GdiFlush();
+        IDirect3DSurface9_ReleaseDC(s, dc);
+    } else {
+        bad++;
+        say("FAIL GetDC: 0x%08lx\n", hr);
+    }
+}
+
+/* what GDI drew before a blit is under it, what it drew after stays */
+static void blit_and_gdi(IDirect3DDevice9 *dev)
+{
+    IDirect3DSurface9 *src = NULL, *dst = NULL;
+    RECT half = { 0, 0, BT / 2, BT };
+
+    IDirect3DDevice9_CreateRenderTarget(dev, BT, BT, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &src, NULL);
+    IDirect3DDevice9_CreateRenderTarget(dev, BT, BT, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, TRUE, &dst, NULL);
+    if (!src || !dst) {
+        bad++;
+        say("FAIL no X8R8G8B8 targets\n");
+    } else {
+        clear_rt(dev, dst, 0xff0000ff);
+        expect("before GDI", texel(dev, dst, 17, 33), 0xff0000ff);
+        dc_fill(dst, BT, RGB(255, 0, 0));
+        clear_rt(dev, src, 0xff20c020);
+        IDirect3DDevice9_StretchRect(dev, src, NULL, dst, NULL, D3DTEXF_NONE);
+        expect("a whole blit over GDI's pixels", texel(dev, dst, 17, 33), 0xff20c020);
+        dc_fill(dst, BT, RGB(255, 0, 0));
+        IDirect3DDevice9_StretchRect(dev, src, &half, dst, &half, D3DTEXF_NONE);
+        expect("a half blit over GDI's pixels, inside", texel(dev, dst, 10, 33), 0xff20c020);
+        expect("a half blit over GDI's pixels, outside", texel(dev, dst, 50, 33), 0xffff0000);
+        IDirect3DDevice9_StretchRect(dev, src, NULL, dst, NULL, D3DTEXF_NONE);
+        dc_fill(dst, BT / 2, RGB(255, 255, 0));
+        expect("GDI over a blit, inside", texel(dev, dst, 10, 33), 0xffffff00);
+        expect("GDI over a blit, outside", texel(dev, dst, 50, 33), 0xff20c020);
+    }
+    if (src) IDirect3DSurface9_Release(src);
+    if (dst) IDirect3DSurface9_Release(dst);
+}
+
+static void blits(IDirect3DDevice9 *dev)
+{
+    static const DWORD col[6] = { 0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffff00, 0xff00ffff, 0xffff00ff };
+    static const float dir[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+    IDirect3DSurface9 *ms = NULL, *a = NULL, *b = NULL, *xrt = NULL;
+    IDirect3DCubeTexture9 *cube = NULL;
+    IDirect3DTexture9 *tex = NULL;
+    D3DLOCKED_RECT lr;
+    RECT half = { 0, 0, BT / 2, BT };
+    HRESULT hr;
+    unsigned f, l, e;
+    char what[64];
+
+    hr = IDirect3DDevice9_CreateRenderTarget(dev, BT, BT, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_4_SAMPLES, 0, FALSE, &ms, NULL);
+    say("CreateRenderTarget 4 samples: 0x%08lx\n", hr);
+    hr = IDirect3DDevice9_CreateRenderTarget(dev, BT, BT, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, TRUE, &a, NULL);
+    say("CreateRenderTarget lockable: 0x%08lx\n", hr);
+    hr = IDirect3DDevice9_CreateRenderTarget(dev, BT, BT, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &b, NULL);
+    if (!a || !b) {
+        bad++;
+        say("FAIL no render targets\n");
+        goto done;
+    }
+    if (ms) {
+        clear_rt(dev, a, 0xff102030);
+        clear_rt(dev, ms, 0xff4080c0);
+        hr = IDirect3DDevice9_StretchRect(dev, ms, NULL, a, NULL, D3DTEXF_NONE);
+        if (FAILED(hr)) bad++;
+        say("StretchRect 4 samples -> plain: 0x%08lx\n", hr);
+        expect("multisampled target resolved", texel(dev, a, 17, 33), 0xff4080c0);
+        /* the CPU writes the target, then a blit covers all of it */
+        hr = IDirect3DSurface9_LockRect(a, &lr, NULL, 0);
+        if (SUCCEEDED(hr)) {
+            for (l = 0; l < BT; l++) memset((BYTE *)lr.pBits + l * lr.Pitch, 0xff, BT * 4);
+            IDirect3DSurface9_UnlockRect(a);
+        }
+        clear_rt(dev, ms, 0xffc08040);
+        IDirect3DDevice9_StretchRect(dev, ms, NULL, a, NULL, D3DTEXF_NONE);
+        expect("resolved over a target the CPU wrote", texel(dev, a, 17, 33), 0xffc08040);
+    }
+    /* the back buffer (X8R8G8B8) into an A8R8G8B8 target */
+    hr = IDirect3DDevice9_CreateRenderTarget(dev, BT, BT, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &xrt, NULL);
+    if (SUCCEEDED(hr)) {
+        clear_rt(dev, xrt, 0xff30a060);
+        clear_rt(dev, a, 0xff000000);
+        hr = IDirect3DDevice9_StretchRect(dev, xrt, NULL, a, NULL, D3DTEXF_NONE);
+        IDirect3DSurface9_Release(xrt);
+    }
+    say("StretchRect X8R8G8B8 -> A8R8G8B8: 0x%08lx\n", hr);
+    expect("X8R8G8B8 into A8R8G8B8", texel(dev, a, 17, 33), 0xff30a060);
+    clear_rt(dev, a, 0xff20c020);
+    clear_rt(dev, b, 0xffc02020);
+    hr = IDirect3DDevice9_StretchRect(dev, a, &half, b, &half, D3DTEXF_NONE);
+    say("StretchRect of a half: 0x%08lx\n", hr);
+    expect("rectangle, inside", texel(dev, b, 10, 33), 0xff20c020);
+    expect("rectangle, outside", texel(dev, b, 50, 33), 0xffc02020);
+
+    blit_and_gdi(dev);
+
+    /* a managed DXT1 cube: whole, then its LOD at the 8-texel level (what
+     * d3d9.dll copies comes from system-memory faces with no pixel format).
+     * A colour per level: a copy refused leaves the memory of the cube
+     * before, which must not look right */
+    hr = IDirect3DDevice9_CreateCubeTexture(dev, 128, 0, 0, D3DFMT_DXT1, D3DPOOL_MANAGED, &cube, NULL);
+    say("CreateCubeTexture 128 DXT1 MANAGED: 0x%08lx\n", hr);
+    if (SUCCEEDED(hr)) {
+        for (f = 0; f < 6; f++)
+            for (l = 0, e = 128; l < IDirect3DCubeTexture9_GetLevelCount(cube); l++, e = e > 1 ? e / 2 : 1)
+                if (SUCCEEDED(IDirect3DCubeTexture9_LockRect(cube, (D3DCUBEMAP_FACES)f, l, &lr, NULL, 0))) {
+                    dxt1_fill(&lr, e, e, col[(f + l) % 6]);
+                    IDirect3DCubeTexture9_UnlockRect(cube, (D3DCUBEMAP_FACES)f, l);
+                }
+        for (l = 0; l <= 4; l += 4) {
+            IDirect3DCubeTexture9_SetLOD(cube, l);
+            for (f = 0; f < 6; f++) {
+                draw_with(dev, b, (IDirect3DBaseTexture9 *)cube, dir[f][0], dir[f][1], dir[f][2]);
+                sprintf(what, "DXT1 cube, LOD %u, face %u", l, f);
+                expect(what, texel(dev, b, 17, 33), col[(f + l) % 6]);
+            }
+        }
+        IDirect3DCubeTexture9_Release(cube);
+    } else
+        bad++;
+
+    /* a managed DXT1 texture down to a level smaller than a block */
+    hr = IDirect3DDevice9_CreateTexture(dev, 16, 128, 0, 0, D3DFMT_DXT1, D3DPOOL_MANAGED, &tex, NULL);
+    say("CreateTexture 16x128 DXT1 MANAGED: 0x%08lx\n", hr);
+    if (SUCCEEDED(hr)) {
+        for (l = 0; l < IDirect3DTexture9_GetLevelCount(tex); l++)
+            if (SUCCEEDED(IDirect3DTexture9_LockRect(tex, l, &lr, NULL, 0))) {
+                dxt1_fill(&lr, 16 >> l ? 16 >> l : 1, 128 >> l, col[l % 6]);
+                IDirect3DTexture9_UnlockRect(tex, l);
+            }
+        for (l = 0; l <= 6; l++) {
+            IDirect3DTexture9_SetLOD(tex, l);
+            draw_with(dev, b, (IDirect3DBaseTexture9 *)tex, 0.5f, 0.5f, 0.0f);
+            sprintf(what, "DXT1 texture, LOD %u (%ux%u)", l, 16 >> l ? 16 >> l : 1, 128 >> l);
+            expect(what, texel(dev, b, 17, 33), col[l % 6]);
+        }
+        IDirect3DTexture9_Release(tex);
+        tex = NULL;
+    } else
+        bad++;
+
+    /* a managed ATI2 texture (3Dc normal maps): its levels under 4x4 have no
+     * room for a block in system memory and must still not be random: they
+     * show the 4x4 level's, whose channels are the other way round. The
+     * small ones first, before the memory could hold the right bytes */
+    hr = IDirect3DDevice9_CreateTexture(dev, 64, 64, 0, 0, (D3DFORMAT)MAKEFOURCC('A', 'T', 'I', '2'), D3DPOOL_MANAGED, &tex, NULL);
+    say("CreateTexture 64x64 ATI2 MANAGED: 0x%08lx\n", hr);
+    if (SUCCEEDED(hr)) {
+        DWORD top = 0;
+
+        for (l = 0; l < IDirect3DTexture9_GetLevelCount(tex) && (64 >> l) >= 4; l++)
+            if (SUCCEEDED(IDirect3DTexture9_LockRect(tex, l, &lr, NULL, 0))) {
+                BYTE *p = (BYTE *)lr.pBits;
+                for (e = 0; e < (64u >> l) * (64u >> l); e += 16) {
+                    memset(p + e, 0, 16);
+                    p[e] = p[e + 1] = (64 >> l) == 4 ? 0xc0 : 0x40;
+                    p[e + 8] = p[e + 9] = (64 >> l) == 4 ? 0x40 : 0xc0;
+                }
+                IDirect3DTexture9_UnlockRect(tex, l);
+            }
+        for (f = 0; f <= 6; f++) {
+            l = f ? 7 - f : 0;
+            IDirect3DTexture9_SetLOD(tex, l);
+            draw_with(dev, b, (IDirect3DBaseTexture9 *)tex, 0.5f, 0.5f, 0.0f);
+            if (!l) {   /* which channel is where is the host's affair: level 0 says */
+                top = texel(dev, b, 17, 33);
+                if (((top >> 8) & 255) == ((top >> 16) & 255)) bad++;
+                say("ATI2 texture, level 0: 0x%08lx\n", top);
+                continue;
+            }
+            sprintf(what, "ATI2 texture, LOD %u (%ux%u)", l, 64 >> l, 64 >> l);
+            expect(what, texel(dev, b, 17, 33),
+                   l < 4 ? top : (top & 0xff0000ff) | ((top >> 8) & 0xff00) | ((top & 0xff00) << 8));
+        }
+        IDirect3DTexture9_Release(tex);
+    }
+
+    /* 300 managed textures of 1 MiB, more than the DirectDraw heap holds,
+     * drawn twice over: each its own colour. What the video memory freed
+     * between two rounds of d3d9.dll's resource manager is in the log */
+    {
+        static IDirect3DTexture9 *many[300];
+        unsigned n, wrong = 0, round;
+
+        for (n = 0; n < 300; n++) {
+            if (FAILED(IDirect3DDevice9_CreateTexture(dev, 1024, 1024, 0, 0, D3DFMT_DXT5, D3DPOOL_MANAGED, &many[n], NULL)))
+                break;
+            for (l = 0; l < IDirect3DTexture9_GetLevelCount(many[n]); l++)
+                if (SUCCEEDED(IDirect3DTexture9_LockRect(many[n], l, &lr, NULL, 0))) {
+                    DWORD c = 0xff000000 | ((n * 40503u) & 0xf8f8f8);
+                    WORD k = (WORD)((((c >> 19) & 0x1f) << 11) | (((c >> 10) & 0x3f) << 5) | ((c >> 3) & 0x1f));
+                    unsigned i, blocks = 256u >> l ? 256u >> l : 1;
+
+                    for (i = 0; i < blocks * blocks; i++) {
+                        WORD *w = (WORD *)lr.pBits + i * 8;
+                        w[0] = 0xffff;
+                        w[1] = w[2] = w[3] = 0;
+                        w[4] = w[5] = k;
+                        w[6] = w[7] = 0;
+                    }
+                    IDirect3DTexture9_UnlockRect(many[n], l);
+                }
+        }
+        say("%u managed textures, %lu MiB free before drawing\n", n, (unsigned long)(IDirect3DDevice9_GetAvailableTextureMem(dev) >> 20));
+        for (round = 0; round < 2; round++) {
+            DWORD t0 = GetTickCount();
+            for (f = 0; f < n; f++) {
+                draw_with(dev, b, (IDirect3DBaseTexture9 *)many[f], 0.5f, 0.5f, 0.0f);
+                {
+                    DWORD g = texel(dev, b, 17, 33), c = (f * 40503u) & 0xf8f8f8;
+                    int i;
+                    for (i = 0; i < 24; i += 8) {
+                        int d = (int)((g >> i) & 255) - (int)((c >> i) & 255);
+                        if (d < -8 || d > 8) { wrong++; break; }
+                    }
+                }
+            }
+            say("round %u: %lu ms, %lu MiB free\n", round + 1, GetTickCount() - t0, (unsigned long)(IDirect3DDevice9_GetAvailableTextureMem(dev) >> 20));
+        }
+        if (n != 300 || wrong) bad++;
+        say("%s 300 managed textures of their own colour: %u made, %u wrong\n", n != 300 || wrong ? "FAIL" : "ok  ", n, wrong);
+        while (n) IDirect3DTexture9_Release(many[--n]);
+    }
+done:
+    if (ms) IDirect3DSurface9_Release(ms);
+    if (a) IDirect3DSurface9_Release(a);
+    if (b) IDirect3DSurface9_Release(b);
+}
+
 int main(int argc, char **argv)
 {
     IDirect3D9 *(WINAPI *create)(UINT);
@@ -323,8 +667,21 @@ int main(int argc, char **argv)
     pp.Windowed = TRUE;
     pp.EnableAutoDepthStencil = TRUE;
     pp.AutoDepthStencilFormat = D3DFMT_D24S8;
+    if (argc >= 2 && !strcmp(argv[1], "-blits"))    /* multisampling is offered full screen only */
+        pp.Windowed = FALSE;
     hr = IDirect3D9_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, wnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev);
-    say("CreateDevice windowed: 0x%08lx\n", hr);
+    say("CreateDevice %s: 0x%08lx\n", pp.Windowed ? "windowed" : "full screen", hr);
+    if (argc >= 2 && !strcmp(argv[1], "-blits")) {
+        if (SUCCEEDED(hr)) {
+            blits(dev);
+            IDirect3DDevice9_Release(dev);
+        } else
+            bad++;
+        IDirect3D9_Release(d3d);
+        DestroyWindow(wnd);
+        say("D9CTEST: blits, %u failed\n", bad);
+        return bad != 0;
+    }
     if (SUCCEEDED(hr)) {
         if (argc < 2 || strcmp(argv[1], "-readback"))
             textures(dev);

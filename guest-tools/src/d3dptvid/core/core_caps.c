@@ -42,7 +42,7 @@ ULONG pf_format(const DDPIXELFORMAT *f)
             return cc;                      /* a D3DFORMAT in the FOURCC slot */
         }
         if (cc == FOURCC_('D', 'X', 'T', '1') || cc == FOURCC_('D', 'X', 'T', '2') || cc == FOURCC_('D', 'X', 'T', '3') ||
-            cc == FOURCC_('D', 'X', 'T', '4') || cc == FOURCC_('D', 'X', 'T', '5')) {
+            cc == FOURCC_('D', 'X', 'T', '4') || cc == FOURCC_('D', 'X', 'T', '5') || cc == D3DFMT_ATI1_ || cc == D3DFMT_ATI2_) {
             return cc;
         }
         return 0;
@@ -346,6 +346,14 @@ void d3d_caps_init(d3dpt_core *p)
      * d3d9.dll refuses (multisampling wants DISCARD), and drops it */
     c8->Caps3 = D3DCAPS3_ALPHA_FULLSCREEN_FLIP_OR_DISCARD_;
     c8->PresentationIntervals = D3DPRESENT_INTERVAL_ONE | D3DPRESENT_INTERVAL_IMMEDIATE;
+    /* a colour hardware cursor at every resolution, as a GeForce says,
+     * when the adapter has the CURSOR registers (v4). d3d9.dll then shows
+     * a SetCursorProperties image of the system pointer's size through
+     * GDI's pointer, which is the driver's sprite; any other size, or no
+     * caps, it draws itself into the frame (doc 15 "The hardware cursor") */
+    if (p->regs && (p->regs[D3DPT_FB_REG_CAPS / 4] & D3DPT_FB_CAP_CURSOR)) {
+        c8->CursorCaps = D3DCURSORCAPS_COLOR_ | D3DCURSORCAPS_LOWRES_;
+    }
     c8->DevCaps = c->dwDevCaps | D3DDEVCAPS_PUREDEVICE;
     /* vertex / index buffers in video memory (v9): the runtime creates
      * D3DPOOL_DEFAULT buffers through the buffer callbacks with
@@ -586,6 +594,49 @@ void d3d_caps_init(d3dpt_core *p)
         fmt8_add(D3DFMT_R32F_, rt | vtx);
         fmt8_add(D3DFMT_G32R32F_, rt | vtx);
         fmt8_add(D3DFMT_A32B32G32R32F_, rt | vtx);
+        /* ATI2 (BC5, "3Dc"), as a GeForce 8 and every Radeon since the
+         * X800 have it; DXVK samples it. Crysis keeps its normal maps (the
+         * _ddn textures) in ATI2 and makes them in the managed pool even
+         * on a card without the format; each failed CreateTexture (76,000
+         * D3DERR_INVALIDCALL under ntsd in a minute) sent the texture back
+         * to its streamer, which re-read it from the paks every frame
+         * (r_LogTexStreaming: "Sync Load ..._ddn.dds", never "Uploading
+         * mips"): at the High texture quality the level stayed grey and
+         * ran at 2.5 frames/s. d3d9.dll does not know the FourCC, so its
+         * system-memory and managed surfaces need PIXELSIZE and
+         * dwPrivateFormatBitCount (the dwRGBBitCount slot): BC5 is a byte
+         * a texel, and the runtime's pitch is then the width in bytes, a
+         * block row being four of them. Without the two only DEFAULT
+         * worked. The runtime then registers the system-memory copy texels
+         * wide (core_dp2.c pixelsize_levels reads it as packed block rows)
+         * and DXVK locks it with the width as the pitch (the executor's
+         * upload_texture writes it packed): either one read as given
+         * striped Crysis's ground. ATI1 (BC4, half a byte a texel) is not
+         * offered: the
+         * runtime refuses a 4-bit private format in those pools. 2D
+         * textures, as a GeForce 8's. The layer lists the FourCC (bc45:
+         * NT's does) */
+        if (p->bc45) {
+            fmt8_add(D3DFMT_ATI2_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_PIXELSIZE_);
+            d3d_fmt8[d3d_fmt8_n - 1].dwRGBBitCount = 8;
+        }
+        /* Multisampling on the DX9 render-target formats of up to 64 bits,
+         * the counts the 8-bit ones have (the host's are for such formats,
+         * register set v16). Crysis's HDR scene is an A16B16G16R16F target
+         * and its anti-aliasing a CreateRenderTarget in that format: with
+         * none claimed there it logged "Cannot create MSAA render-target
+         * (MSAA switched off)" and saved anti-aliasing as off. A GeForce 8
+         * has them all; the executor checks each with its own d3d9 */
+        if (!(ddflags(p) & DDF_NO_MSAA)) {
+            for (i = n8; i < d3d_fmt8_n; i++) {
+                ULONG f = d3d_fmt8[i].dwFourCC;
+                if (f == D3DFMT_A2B10G10R10_ || f == D3DFMT_A2R10G10B10_ || f == D3DFMT_G16R16_ ||
+                    f == D3DFMT_A16B16G16R16_ || f == D3DFMT_R16F_ || f == D3DFMT_G16R16F_ ||
+                    f == D3DFMT_A16B16G16R16F_ || f == D3DFMT_R32F_ || f == D3DFMT_G32R32F_) {
+                    d3d_fmt8[i].dwGBitMask = d3d_ms_counts | 1u;
+                }
+            }
+        }
         d3d_fmt9_n = d3d_fmt8_n;
         d3d_fmt8_n = n8;
     }
@@ -663,9 +714,10 @@ void d3d_caps_init(d3dpt_core *p)
     d3d_caps9.c8.GuardBandTop = -8192.0f;
     d3d_caps9.c8.GuardBandRight = 8192.0f;
     d3d_caps9.c8.GuardBandBottom = 8192.0f;
-    /* StretchRect's filters: point and linear, both done as the nearest
-     * texel for now (walk_blt9); without them the runtime refuses every
-     * scaled StretchRect */
+    /* StretchRect's filters: point and linear. The driver's own copy takes
+     * the nearest texel for both (walk_blt9); a blit between two colour
+     * targets is the host's, which filters (blt_colour). Without them the
+     * runtime refuses every scaled StretchRect */
     d3d_caps9.StretchRectFilterCaps = D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MAGFPOINT |
                                       D3DPTFILTERCAPS_MINFLINEAR | D3DPTFILTERCAPS_MAGFLINEAR;
     if (d3d_caps9.MaxVertexShader30InstructionSlots) {
@@ -746,7 +798,7 @@ HRESULT core_gdi2_answer(d3dpt_core *c, void *data, ULONG *actual)
             /* sRGB where DXVK has it: reads on the 8-bit RGB formats and the
              * DXTs, writes to the 8-bit RGB targets (D3DSAMP_SRGBTEXTURE and
              * D3DRS_SRGBWRITEENABLE reach the host as they are) */
-            if (fcc == D3DFMT_X8R8G8B8_ || fcc == D3DFMT_A8R8G8B8_ || fmt_is_dxt(fcc)) {
+            if (fcc == D3DFMT_X8R8G8B8_ || fcc == D3DFMT_A8R8G8B8_ || (fmt_is_dxt(fcc) && fcc != D3DFMT_ATI1_ && fcc != D3DFMT_ATI2_)) {
                 f->format.dwRBitMask |= D3DFORMAT_OP_SRGBREAD_;
             }
             if (fcc == D3DFMT_X8R8G8B8_ || fcc == D3DFMT_A8R8G8B8_) {

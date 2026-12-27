@@ -312,12 +312,42 @@ This is what `ddraw.dll` → `dxg.sys` sees behind the display driver.
   fallback.
 - **VRAM behind the primary is one linear heap.** `DrvGetDirectDrawInfo`
   reports it as `VIDMEM_ISLINEAR`, from the primary size rounded to 4 KiB
-  up to 16 KiB below the command window, where the cursor image lives.
-  dxg's heap manager places every DirectDraw surface; the driver never
-  allocates.
+  up to 16 KiB below the command window, where the cursor image lives,
+  and never past 256 MiB (`D3DPT_HEAP_MAX`). dxg's heap manager places
+  every DirectDraw surface but the texture pool's.
+- **The texture pool** (2026-12-22): the 192 MB of a 512 MiB board
+  between that heap and the command window, which no process maps. The
+  driver allocates in it itself (`tex_alloc` in `d3dptdisp.c`, first fit,
+  `DDHAL_DRIVER_HANDLED` from `DdCreateSurface` and `DdDestroySurface`)
+  and falls back to the heap when it is full. In it go d3d9.dll's
+  lightweight mipmaps without `HINTDYNAMIC`, and the single render
+  targets and depth buffers marked `DDSCAPS2_NOTUSERLOCKABLE`. The
+  runtime does lock the latter itself, for `CopyRects` and
+  `GetRenderTargetData`: `DdLock` then maps that one surface into the
+  calling process (`tex_map`) and `DdUnlock` takes the view away. A
+  refused lock there failed every such copy. Why: with all of it in the
+  heap Crysis at High textures and 8x left d3d9.dll's resource manager
+  evicting and sending again (`buffer writes` in the executor's
+  frames/s line rise from about 100 MB in 5 s to 1 GB). The smaller
+  boards have no pool.
 - **The callbacks.**
   - `DdMapMemory` maps VRAM into the game's process through the
-    miniport's `IOCTL_VIDEO_SHARE_VIDEO_MEMORY`.
+    miniport's `IOCTL_VIDEO_SHARE_VIDEO_MEMORY`: the heap only, not the
+    command window above it. The view is one piece of the process's 2
+    GB, so the heap stops at 256 MiB, the aperture a GeForce of the era
+    mapped: on a 512 MiB board (`-global d3dpt-vga.vgamem_mb=512` in the
+    extra QEMU arguments) the whole board's view failed in Crysis
+    and every `Lock` of a video-memory buffer with it. Not 256: that BAR
+    lands at 0xE0000000, under the OpenGL pass-through's fixed windows
+    at 0xEA000000, which hide the command window.
+  - `DdGetAvailDriverMemory` (the Miscellaneous callbacks, 2026-12-19)
+    counts the board past the heap as the driver's own memory, free
+    where the texture pool is. DirectDraw adds that to its heap's
+    figures, so `GetAvailableVidMem`'s total is the board's (510 MB on
+    512) and `GetAvailableTextureMem` starts at about 444.
+    Crysis reads that total and keeps its High texture quality's cloud
+    atlas (`r_DynTexAtlasCloudsMaxSize` 32) only above 256 MB; at 252 it
+    set 24, and its menu showed the texture quality as Custom.
   - `DdCanCreateSurface` accepts the formats the host mirrors.
   - `DdFlip` writes the target's VRAM offset into OFFSET once: a real
     page flip that copies nothing.
@@ -545,6 +575,19 @@ adds the sprite every card of the era had.
   GDI keeps those. `DrvMovePointer` writes CURSOR_X / Y and
   CURSOR_ENABLE (x = −1 hides). The driver sets `GCAPS_ASYNCMOVE`, and
   `DrvAssertMode(FALSE)` hides the sprite before the VGA text.
+- **Alpha pointers.** The driver claims `GCAPS2_ALPHACURSOR`, so a
+  pointer with per-pixel alpha reaches `DrvSetPointerShape` (`SPS_ALPHA`,
+  a 32 bpp colour surface and no mask) and becomes the sprite. Without
+  it win32k draws such a pointer itself into the primary in guest VRAM,
+  and over a Direct3D game the host's frames cover it except where it
+  has just moved: Crysis's 41x39 menu pointer was hidden while still and
+  flickered while moving.
+- **Direct3D's cursor.** Where the adapter has these registers the
+  driver's D3D caps claim `D3DCURSORCAPS_COLOR | D3DCURSORCAPS_LOWRES`,
+  as a GeForce's do (`core_caps.c`). `d3d9.dll` then shows a
+  `SetCursorProperties` image as a GDI pointer (`CreateIconIndirect`),
+  which reaches this sprite, but only an image of the system pointer's
+  size (`SM_CXCURSOR` x `SM_CYCURSOR`); any other it draws itself.
 - **Device.** CURSOR_DEFINE reads the image into a `QEMUCursor` for
   `dpy_cursor_define`; X / Y / ENABLE writes become `dpy_mouse_set`.
   Nothing is composited, so a QMP screendump shows no cursor, as with a
@@ -1653,13 +1696,22 @@ layer since M16 step 5, doc 19).
   chain into it, the rectangle in the source's level 0. UpdateTexture
   from a bigger chain looks the same. So a TEXBLT whose source is larger
   than its target leaves out the source's top levels until the widths
-  match and scales the rectangle down with them.
+  and heights match and scales the rectangle down with them. An ATI2
+  texture's levels under 4x4 have no room for a block in system memory;
+  the target's get the first block of the last level that has one.
 - **Blits.** BLT (StretchRect, and `GetRenderTargetData` into system
   memory), SURFACEBLT (UpdateSurface) and COLORFILL run in the driver on
   the surfaces' memory, like TEXBLT: the record ends before one that
   follows other tokens, a video-memory surface is read back first
   (nothing happens when the host has not drawn into it), and the one
-  written gets `VRAM_DIRTY`.
+  written gets `VRAM_DIRTY`. The exception is a StretchRect between two
+  different **colour targets** of one format (or X8R8G8B8 and
+  A8R8G8B8): the walker sends that BLT on as the runtime's token with
+  the levels' handles, and the host runs it on the GPU (`blt_colour`,
+  2026-12-21; the executor's side is v22's, first used by the WDDM
+  driver). Crysis resolves its multisampled HDR targets this way several
+  times a frame, and in the driver each one was two readbacks and an
+  upload.
 - **Queries.** Event and occlusion. A result goes back in the **command
   buffer**: on a successful call a DX9 runtime reads `dwErrorOffset` as
   the bytes of responses at the buffer's start (`RESPONSEQUERY`: the DP2
@@ -1667,11 +1719,24 @@ layer since M16 step 5, doc 19).
   per query; `d3d9.dll` 0x4fd75950). The occlusion count is the host's;
   an `ISSUEQUERY` starts a record, so the draws before it have run when
   its end asks for the count. Responses are written after the whole call
-  is walked, because they overwrite the commands.
+  is walked, because they overwrite the commands. A `DELETEQUERY` drops
+  its query's response still waiting in the call (`resp_drop`): the
+  runtime has freed the query by then, and its parser copies each
+  response into whatever its id looks up, so one for a deleted query was
+  a write through NULL in `d3d9.dll` (Crysis ends a query and deletes it
+  in one batch when a saved game loads from the main menu).
 - **Surfaces.** `d3d9.dll` registers a texture's system-memory copy
   with no pixel format (`DDRAWISURF_HASPIXELFORMAT` clear; a DXT1 one is
   its block rows' bytes wide), so the core marks it (`SURF.nopf`) and a
-  `TEXBLT` from it takes the target's format and size. An offscreen plain
+  `TEXBLT` from it takes the target's format and size. A cube's
+  system-memory faces are the same (a 128x128 DXT1 face is 256x32), so
+  `d3d_register_cube` asks for square faces only when there is a pixel
+  format (2026-12-21: such cubes were not registered, their TEXBLTs were
+  refused, and the smaller copy `SetLOD` makes kept whatever its video
+  memory held: rainbow reflections in Crysis after a texture quality
+  change). That smaller copy can be under a block wide (2x2, 1x8), which
+  D3D9 refuses as a texture's top level: the executor rounds a DXT
+  texture's size up to 4. An offscreen plain
   surface (`CreateOffscreenPlainSurface`, `GetRenderTargetData`'s target)
   needs `D3DFORMAT_OP_OFFSCREENPLAIN` on its format; the RGB formats carry
   it when the last runtime to send `DXVERSION` was DX9, never to
@@ -1704,12 +1769,42 @@ layer since M16 step 5, doc 19).
   two formats. The BLT converts inside the group through a D3DCOLOR;
   COLORFILL packs every listed format, the float ones by integer long
   division (the kernel-mode driver keeps off the FPU).
-  `StretchRectFilterCaps` claims point and linear; both take the nearest
-  texel for now. `D3DDEVCAPS2_CAN_STRETCHRECT_FROM_TEXTURES` is claimed.
+  `StretchRectFilterCaps` claims point and linear; the driver's copy
+  takes the nearest texel for both, the host's filters. `D3DDEVCAPS2_CAN_STRETCHRECT_FROM_TEXTURES` is claimed.
   A StretchRect between two video-memory depth buffers is the host's
   (v18): depth never comes back to VRAM, so the walker sends that BLT on
   as the runtime's token and the host runs DXVK's StretchRect on the two
   buffers.
+- **Multisampled DX9 targets** (2026-12-19). The render-capable DX9
+  formats (A2B10G10R10, A2R10G10B10, G16R16, A16B16G16R16 and the float
+  ones from R16F to G32R32F, not the 128-bit one) carry the sample counts
+  of `d3d_ms_counts` with NONMASKABLE, as a GeForce 8's. Crysis renders
+  HDR into an A16B16G16R16F target and makes its anti-aliased copy in the
+  same format; refused, it logged "Cannot create MSAA render-target (MSAA
+  switched off)" and saved its anti-aliasing as off whatever the menu
+  said. `DDF_NO_MSAA` drops these too.
+- **ATI2** (BC5, "3Dc", 2026-12-19). The NT layer lists it among its
+  FourCC codes (`bc45`; the 9x layer does not yet) and the DX9 list
+  offers it as a 2D texture, as a GeForce 8 and every Radeon since the
+  X800 did; DXVK samples it. `d3d9.dll` knows no such format, so the
+  entry carries `D3DFORMAT_OP_PIXELSIZE` and 8 bits a texel in
+  `dwPrivateFormatBitCount` (the `dwRGBBitCount` slot): without them it
+  made only DEFAULT-pool textures and refused the managed and system
+  ones (`D3DERR_INVALIDCALL`). Crysis makes its normal maps (`_ddn`) in
+  the managed pool; at the High texture quality each refusal sent the
+  texture back to its streamer, which read it from the paks again every
+  frame (76,000 failed `CreateTexture` a minute under `ntsd`): the level
+  stayed grey at 2.5 frames/s. Two pitches lie about the data. The
+  runtime registers the system-memory copy with no pixel format, texels
+  wide and high at a byte a texel, but the app writes the block rows
+  packed, each four times that long (`core_dp2.c` `pixelsize_levels`
+  and `walk_blt9` read it so, and leave out a level too small to hold
+  its blocks). DXVK locks an ATI texture with the width as its pitch,
+  as Windows gave the games, and lays it out packed (the executor's
+  `upload_texture` writes it packed). Either one read as given turned
+  block row n into row 4n: bands across Crysis's ground. ATI1 (BC4) is
+  not offered: the runtime refuses a 4-bit private format in those
+  pools. Neither has an sRGB read.
 - **Samplers.** A DX9 stage past the fixed function's eight is a sampler
   only: 8..15 for ps 2.0's sixteen, and **257..260 for the vertex
   samplers** (D3DVERTEXTEXTURESAMPLER0..3, seen in a trace; D3DFEAT9's
