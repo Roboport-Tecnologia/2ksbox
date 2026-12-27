@@ -44,7 +44,11 @@ none.
 
 1. **Land everything on `main`** and push it. Bump the version in the
    files above, write the release notes in the manual (short and
-   plain; the stores' *What's New* is taken from them), copy them into
+   plain; the stores' *What's New* is taken from them). An item that
+   came from a contributor's pull request ends with its credit, the
+   pull request and the author's GitHub name, both linked (user,
+   2026-12-27): `([#15](…/pull/15) by [@name](https://github.com/name))`;
+   the metainfo keeps the text without the links. Copy the notes into
    the metainfo with `scripts/metainfo-notes.py write`, and set the
    metainfo release's date to the day you tag.
 2. **Run the gate on Linux** from that commit: `scripts/build.sh`,

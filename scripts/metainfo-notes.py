@@ -8,8 +8,8 @@ The manual's release notes (manual/src/content/docs/release-notes.mdx) are
 the one copy written by hand. Each `## A.B.C` section becomes the
 <description> of the metainfo's <release version="A.B.C">, which GNOME
 Software, KDE Discover and Flathub show. AppStream takes paragraphs and
-lists with <em> and <code> inside, so `**bold**` loses its marks, `*text*`
-is <em>, a `### Heading` is a paragraph of its own. A release the manual
+lists with <em> and <code> inside, so `**bold**` loses its marks, a
+`[link](url)` keeps its text alone, `*text*` is <em>, a `### Heading` is a paragraph of its own. A release the manual
 has no section for keeps no description. scripts/release.sh runs `check`.
 """
 import html
@@ -24,6 +24,7 @@ METAINFO = ROOT / "packaging/linux/com._2ksbox._2ksbox.metainfo.xml"
 
 def inline(text):
     text = html.escape(text, quote=False)
+    text = re.sub(r"\[([^\]]+)\]\([^)\s]+\)", r"\1", text)
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
     text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", text)
     text = re.sub(r"`(.+?)`", r"<code>\1</code>", text)

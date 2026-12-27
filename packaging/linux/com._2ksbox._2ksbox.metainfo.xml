@@ -92,8 +92,11 @@
           <li>The PC speaker can be heard: beeps, sound effects and digitized speech. It is on for Windows 98, Windows XP, DOS and Other machines, the ones you already have too. PC speaker on the machine's Audio page turns it off.</li>
           <li>What a machine writes to its disk is saved every few seconds. Before, if the player crashed or was killed, a DOS machine could lose everything since it started, even a whole installation.</li>
           <li>View &gt; Performance (Ctrl+Alt+P) shows the guest's frame rate, a graph of its frame times and, except on a Mac, how busy its processor is.</li>
-          <li>Need for Speed: Most Wanted keeps its anti-aliasing setting, up to 16x if your graphics card has it.</li>
-          <li>Windows XP games that play their videos through a DirectDraw overlay work, such as The Godfather.</li>
+          <li>Crysis runs on Windows XP: new games start, saves load, and High textures and 8x anti-aliasing work (#15 by @AITUS95).</li>
+          <li>A Windows XP machine can have 512 MB of video memory, for games like Crysis: pick it under Video memory when you create the machine, or on its Display page.</li>
+          <li>Need for Speed: Most Wanted keeps its anti-aliasing setting, up to 16x if your graphics card has it (#8 by @AITUS95).</li>
+          <li>Windows XP games that play their videos through a DirectDraw overlay work, such as The Godfather (#6 by @AITUS95).</li>
+          <li>The 2ksbox adapter can show games an NVIDIA card, for the ones that turn options on only for a maker they know. The manual's 3D page says how (#9 by @AITUS95).</li>
           <li>Windows 11 on the 2ksbox adapter no longer uses more and more graphics memory as you open and close windows.</li>
           <li>On a Mac, Windows 11 no longer crashes in windows that draw a lot, such as Settings' Add account dialog, as it did in 1.3.1.</li>
           <li>On a Mac, Windows 11 uses far less memory: the player no longer keeps memory it is done with, which grew by gigabytes in a session.</li>
