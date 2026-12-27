@@ -39,6 +39,11 @@
 
 #define D3DPT_FB_CAP_OVERLAY     0x8000u /* the OVL registers below (CAPS bit 15) */
 
+/* Not the overlay's: here, and not in d3dpt_fb.h, for the source hashes'
+ * sake too. -device d3dpt-vga,log-surfaces=on: the XP driver logs every
+ * surface, buffer and colour key (d3dptdisp.c map_regs), up to 4096 lines */
+#define D3DPT_FB_CAP_LOG_SURF    0x1000000u /* CAPS bit 24 */
+
 /* register page (byte offsets, 32-bit accesses); all 0 at reset */
 #define D3DPT_FB_REG_OVL_ENABLE  0x140u  /* RW: 1 = the overlay below is shown over the primary */
 #define D3DPT_FB_REG_OVL_ADDR    0x144u  /* RW: byte offset in VRAM of the source rectangle's first pixel */

@@ -177,6 +177,10 @@ live in its track doc; fixed things leave this list.
   were its mode switches: a new mode is now black for 750 ms (2026-12-27,
   `switch-black`, doc 15 "Mode switches do not flash"), checked frame by
   frame on the Air and by hand (user).
+  The XP driver's line per surface and buffer is off by default since the
+  same day (`log-surfaces=on`, doc 15); the 9x driver still logs its own:
+  the switch is in the NT layer, as `core/` is in the prebuilt WDDM and
+  Win98 drivers' source hashes.
 
 - **NFS Most Wanted: anti-aliasing** (2026-12-19). Its anti-aliasing
   never stuck: the driver's D3DCAPS3 was 0, the game read the missing

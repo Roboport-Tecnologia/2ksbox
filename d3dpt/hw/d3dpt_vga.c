@@ -155,6 +155,7 @@ struct D3dptVgaState {
     uint32_t flip_pushes;       /* flips pushed so far, for the log */
     bool resurface;             /* invalidated: put our own surface on the console again */
     int64_t vga_grace_until;    /* hold the last frame after ENABLE 1->0 until then (ms) */
+    bool log_surfaces;          /* property: CAP_LOG_SURF, the XP driver's per-surface lines */
     uint32_t switch_black_ms;   /* property: a new mode is shown black this long (fb_mode_changed) */
     int64_t switch_until;       /* and is, until then (ms) */
     uint32_t set_w, set_h, set_bpp; /* the linear mode last enabled */
@@ -2175,7 +2176,8 @@ static uint64_t d3dpt_vga_regs_read(void *opaque, hwaddr addr, unsigned size)
                (s->cmd_offset && s->async && s->irq && s->fb_version >= 15u ? D3DPT_FB_CAP_ASYNC : 0) |
                (s->d3d11 && s->fb_version >= 16u ? (s->msaa << D3DPT_FB_CAP_MSAA_SHIFT) & D3DPT_FB_CAP_MSAA_MASK : 0) |
                (s->fb_version >= 17u ? D3DPT_FB_CAP_SCAN_RGB : 0) |
-               (s->overlay ? D3DPT_FB_CAP_OVERLAY : 0);
+               (s->overlay ? D3DPT_FB_CAP_OVERLAY : 0) |
+               (s->log_surfaces ? D3DPT_FB_CAP_LOG_SURF : 0);
     case D3DPT_FB_REG_IRQ_ENABLE:
         return s->irq_enable;
     case D3DPT_FB_REG_IRQ_STATUS:
@@ -2985,6 +2987,9 @@ static const Property d3dpt_vga_properties[] = {
      * offers DirectDraw (The Godfather's FMVs, DirectShow's Overlay Mixer);
      * off, no overlay as before, the A/B */
     DEFINE_PROP_BOOL("overlay", D3dptVgaState, overlay, true),
+    /* the XP driver's line per surface, buffer lock and colour key in the
+     * log, to look up a handle the executor names; a game makes thousands */
+    DEFINE_PROP_BOOL("log-surfaces", D3dptVgaState, log_surfaces, false),
     /* the PCI vendor games see: off our own 1234, on NVIDIA's 10de. No
      * launcher switch: a machine's extra QEMU arguments carry it
      * (-global d3dpt-vga.nvidia-id=on) */

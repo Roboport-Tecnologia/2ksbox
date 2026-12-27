@@ -505,6 +505,13 @@ static void map_regs(PPDEV p)
     if (EngDeviceIoControl(p->hDriver, IOCTL_VIDEO_QUERY_PUBLIC_ACCESS_RANGES, NULL, 0,
                            &r, sizeof(r), &ret) == 0 && r.VirtualAddress) {
         p->core.regs = r.VirtualAddress;
+        /* The lines per surface, buffer and colour key share a budget of
+         * 4096 (core.reg_lines): spent from the start unless the device
+         * asks for them (log-surfaces=on), as a game makes thousands and
+         * each character is a VM exit */
+        if (!(p->core.regs[D3DPT_FB_REG_CAPS / 4] & D3DPT_FB_CAP_LOG_SURF)) {
+            p->core.reg_lines = 4096;
+        }
     }
 }
 

@@ -247,6 +247,7 @@ is checked.
 | `msaa=<mask>` | the host's multisample counts offered to the guest (register set v16), ANDed with this: bits 0-3 2x 4x 8x 16x up to 64-bit formats, 4-7 for 128-bit ones; `0` none, `0x33` 2x and 4x only (a weaker host's, the A/B); `0xff` the default |
 | `nvidia-id=on` | PCI vendor 10de in place of 1234 (device and subsystem unchanged): games read an NVIDIA card (`D3DADAPTER_IDENTIFIER9.VendorId`). A hardware change the guest re-detects; set through a machine's extra QEMU arguments (`-global d3dpt-vga.nvidia-id=on`), with no launcher switch |
 | `overlay=off` | no `CAP_OVERLAY`: the XP driver offers DirectDraw no overlay, as before (the A/B). On (the default) a YUY2 / UYVY overlay is mixed over the primary at scan-out ("The video overlay" below) |
+| `log-surfaces=on` | `CAP_LOG_SURF`: the XP driver logs a line per surface, buffer create / lock and colour key, 4096 at most, to look up a handle the executor's log names. Off (the default, 2026-12-27) none of them; a driver from before then logs them always, and so does the 9x one. A machine's extra QEMU arguments: `-global d3dpt-vga.log-surfaces=on` |
 | `switch-black=<ms>` | how long a 98 / XP guest's new mode is shown black (750); `0` shows the switch as the guest makes it and leaves the pages behind the first as they were, the A/B ("A new mode is black" above) |
 | `ring-slots=N` | the scanout ring's images, 2 to 8 (5): a flip finding every one held by the player, or one holding another page's newest frame, is read back; with 3, Windows 11's DWM at 2560x1676 on the Mac read half its frames back (M26) |
 
@@ -867,7 +868,8 @@ guest (XP)                                      host
   pointer, a render target, or a depth surface (D16/D24X8/D24S8, with
   fallbacks). `DdUnlock` of a texture or target sends `VRAM_DIRTY`.
   `DdDestroySurface` returns `NOTHANDLED` so dxg frees the block, and
-  sends `VRAM_RELEASE`. The driver logs every surface it registers
+  sends `VRAM_RELEASE`. With `log-surfaces=on` the driver logs every
+  surface it registers
   (`d3dptdisp: surface <handle> caps … w h fmt at …`), so an unknown
   handle in the executor's log can be looked up.
 - **Rendering goes to a host render target, and READBACK brings it
