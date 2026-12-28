@@ -32,7 +32,7 @@ export default defineConfig({
 				},
 				{
 					label: 'Reference',
-					items: ['keys', 'troubleshooting', 'privacy', 'acknowledgements', 'release-notes'],
+					items: ['keys', 'troubleshooting', 'known-issues', 'privacy', 'acknowledgements', 'release-notes'],
 				},
 			],
 		}),

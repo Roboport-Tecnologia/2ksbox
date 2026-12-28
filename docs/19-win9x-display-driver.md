@@ -1344,3 +1344,29 @@ back with `GetPixel`); the old driver fails the address case at all
 three. The intro now plays through to the menu headless
 (`tools/win98-game-test.sh`, `GUEST_CMD` running `EMPIRESX.EXE` from
 its folder, the disc in `CDS=`).
+
+### 47. Diablo II's Direct3D quit after its videos: 55 MB of texture memory was too much
+
+Diablo II (1.00, `base98-br`) in Direct3D played its videos and was back
+at the desktop, with no message (user, 2026-12-28). Its own log
+(`D2Debug.txt`, in its folder) stopped inside "Opening Direct3D window at
+800x600", after the texture memory line.
+
+**The game overflows a 32-bit multiply.** `D2Direct3D.dll` splits the free
+texture memory into caches. At 800x600 the second one ends at
+`free * 80 / 100`, and `free * 80` passes 2^32 above 53,687,091 bytes
+(51.2 MB); the driver's heap left 55.0. The end then lies below the
+start, the entry count is about -1,130, and the `memset` of the entries
+runs off the game's heap. Its exception handler exits without a word. At
+640x480 the game sets about 8 MB aside for other caches first and the
+factor is 75, so the first window opened.
+
+**Left alone** (user, 2026-12-28): the bug is the game's, and the driver
+reports its memory rightly. The game's DirectDraw mode works (user), and
+so does Glide; the manual's Known issues page says so. Capping the DirectDraw heap at 51 MB was tried and
+works (the game reached its menu headless), at the cost of 5 MB for every
+program and a driver update in every machine; it was not kept.
+
+Found with QEMU's exception log (HMP `logfile`, `log int`) switched on
+from the videos' mode set: the last page fault in the game's code before
+its DLLs unloaded was the `rep stosd`, `ECX` 0x3FFFBCFC.

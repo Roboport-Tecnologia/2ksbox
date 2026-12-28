@@ -653,7 +653,9 @@ which stays the policy's only copy, and Acknowledgements reads
 `launcher_core::about`'s list, the About window's. Window and setting names in the
 manual are the launcher's own strings (`launcher-core/src`); a change
 to one of them, or to anything a user sees, updates the manual in the
-same commit. Versions are pinned exactly in `package.json`, with the
+same commit. A game's own bug that we leave alone goes on the Known
+issues page (`known-issues.mdx`): what happens, why, and the way around
+it; the technical account stays in the design doc. Versions are pinned exactly in `package.json`, with the
 lock file committed.
 
 ## Packaging

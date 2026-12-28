@@ -198,6 +198,12 @@ live in its track doc; fixed things leave this list.
   lets go"), and the log says how long each gap was: 466 to 532 ms in
   the game. Checked with no guest, by `voodoo-guest` and by hand (user).
 
+- **Diablo II 1.00 in Direct3D quits after its videos: known issue, not
+  fixed** (2026-12-28, user's decision). The game overflows 32 bits above
+  51.2 MB of free texture memory at 800x600 (doc 19 §47); its
+  DirectDraw and Glide modes work, and the manual's Known issues page
+  says so.
+
 - **NFS Most Wanted: anti-aliasing** (2026-12-19). Its anti-aliasing
   never stuck: the driver's D3DCAPS3 was 0, the game read the missing
   `ALPHA_FULLSCREEN_FLIP_OR_DISCARD` as a card that needs

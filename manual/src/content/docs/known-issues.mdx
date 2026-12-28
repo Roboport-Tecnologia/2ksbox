@@ -1,0 +1,26 @@
+---
+title: Known issues
+description: Games and programs known to misbehave in 2ksbox, why, and what to do instead.
+---
+
+Some old games have bugs of their own that a 2ksbox machine brings out.
+This page lists the ones we know, with a way around each. If a game
+misbehaves and isn't here, start with
+[Troubleshooting](../troubleshooting/).
+
+## Diablo II closes after its opening videos in Direct3D
+
+**Seen with:** Diablo II 1.00, the version on the original CD, on Windows
+98. Later versions of the game haven't been tested.
+
+**What happens:** with Direct3D chosen, the game plays its videos and
+then you're back at the desktop, with no message.
+
+**Why:** the game miscounts when the graphics card has more than about
+51 MB of free video memory, and crashes. Most cards of its time had less.
+The 2ksbox adapter has about 55 MB free.
+
+**What to do:** play it in DirectDraw, which works and needs no setup. In
+the game's folder, run `D2VidTst.exe`, the game's video test, and pick
+DirectDraw. Only Direct3D has the problem, so Glide works too, on a
+machine with the [Voodoo 2](../3d/#glide-and-the-voodoo-2).
