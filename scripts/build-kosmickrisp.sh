@@ -53,10 +53,10 @@ case "${1:-}" in
   *) echo "build-kosmickrisp.sh: unknown argument: $1" >&2; exit 2 ;;
 esac
 
-MESA_VERSION=26.3.1
+MESA_VERSION=26.3.3
 MESA_TAR=mesa-$MESA_VERSION.tar.xz
-# docs/relnotes/26.3.1.rst on Mesa's main
-MESA_SHA512=9d56fe98a0b3199f671363c1e3c195eaf5a7465cff6b4fddf6663ca2272537f950b666c466468f5e94318d660f6ef503c4e523feda42c0d1ef89b31392a26272
+# docs/relnotes/26.3.3.rst on Mesa's main
+MESA_SHA512=cdf57f90f9bec7e9d6480cbce6f449652916c48ff5279cea79ebda1c0e373f5e83044c73fe54555ef36e4a5bfa37ba8864b91726e10d3005a30003c7b6b7760d
 MESA_URL=https://archive.mesa3d.org/$MESA_TAR
 PY_PKGS=(mako==1.4.3 pyyaml==6.0.4 packaging==26.4)
 

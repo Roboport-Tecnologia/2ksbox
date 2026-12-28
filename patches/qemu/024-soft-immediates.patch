@@ -38,7 +38,7 @@ Moto Racer's race, on the driver's own frame counter: 41 -> 58 fps, the worst
 5 s window 32 -> 45, invalidations 36,500/s -> 1/s.
 
 diff --git a/accel/tcg/meson.build b/accel/tcg/meson.build
-index 002aa8f458..12bfcc69fd 100644
+index 002aa8f..12bfcc6 100644
 --- a/accel/tcg/meson.build
 +++ b/accel/tcg/meson.build
 @@ -29,6 +29,7 @@ user_ss.add(files(
@@ -50,7 +50,7 @@ index 002aa8f458..12bfcc69fd 100644
    'monitor.c',
    'tcg-accel-ops.c',
 diff --git a/accel/tcg/tb-maint.c b/accel/tcg/tb-maint.c
-index 22d1d4792d..6b15c9614c 100644
+index 22d1d47..6b15c96 100644
 --- a/accel/tcg/tb-maint.c
 +++ b/accel/tcg/tb-maint.c
 @@ -34,6 +34,7 @@
@@ -215,7 +215,7 @@ index 22d1d4792d..6b15c9614c 100644
           * The common case, nothing the write can hit reaches into another
 diff --git a/accel/tcg/tb-softimm.c b/accel/tcg/tb-softimm.c
 new file mode 100644
-index 0000000000..201251991f
+index 0000000..2012519
 --- /dev/null
 +++ b/accel/tcg/tb-softimm.c
 @@ -0,0 +1,258 @@
@@ -478,7 +478,7 @@ index 0000000000..201251991f
 +    qemu_mutex_init(&soft_imm_arena_lock);
 +}
 diff --git a/accel/tcg/tcg-all.c b/accel/tcg/tcg-all.c
-index a8217ad05e..b80ebdac62 100644
+index a8217ad..b80ebda 100644
 --- a/accel/tcg/tcg-all.c
 +++ b/accel/tcg/tcg-all.c
 @@ -85,6 +85,7 @@ static void tcg_accel_instance_init(Object *obj)
@@ -519,7 +519,7 @@ index a8217ad05e..b80ebdac62 100644
                                     tcg_get_one_insn_per_tb,
                                     tcg_set_one_insn_per_tb);
 diff --git a/accel/tcg/trace-events b/accel/tcg/trace-events
-index 0816cafd33..c38083d81e 100644
+index 0816caf..c38083d 100644
 --- a/accel/tcg/trace-events
 +++ b/accel/tcg/trace-events
 @@ -28,3 +28,7 @@ store_atom16_fallback(uint32_t memop, uintptr_t ra) "mop:0x%"PRIx32", ra:0x%"PRI
@@ -531,7 +531,7 @@ index 0816cafd33..c38083d81e 100644
 +soft_imm_block(uint64_t pc, unsigned fields) "pc:0x%" PRIx64 ", fields:%u"
 +soft_imm_absorb(uint64_t addr, unsigned size) "addr:0x%" PRIx64 ", size:%u"
 diff --git a/accel/tcg/translate-all.c b/accel/tcg/translate-all.c
-index 328d96aba3..a3a1419abd 100644
+index ea82579..8c67f9b 100644
 --- a/accel/tcg/translate-all.c
 +++ b/accel/tcg/translate-all.c
 @@ -35,6 +35,7 @@
@@ -542,7 +542,7 @@ index 328d96aba3..a3a1419abd 100644
  #include "tcg/perf.h"
  #include "tcg/insn-start-words.h"
  
-@@ -319,6 +320,14 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
+@@ -318,6 +319,14 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
      tcg_ctx->guest_mo = cpu->cc->tcg_ops->guest_default_memory_order;
  
   restart_translate:
@@ -557,7 +557,7 @@ index 328d96aba3..a3a1419abd 100644
      trace_translate_block(tb, s.pc, tb->tc.ptr);
  
      gen_code_size = setjmp_gen_code(env, tb, s.pc, host_pc, &max_insns, &ti);
-@@ -395,6 +404,7 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
+@@ -394,6 +403,7 @@ TranslationBlock *tb_gen_code(CPUState *cpu, TCGTBCPUState s)
          goto buffer_overflow;
      }
      tb->tc.size = gen_code_size;
@@ -567,7 +567,7 @@ index 328d96aba3..a3a1419abd 100644
       * For CF_PCREL, attribute all executions of the generated code
 diff --git a/include/exec/tb-softimm.h b/include/exec/tb-softimm.h
 new file mode 100644
-index 0000000000..fb7d480525
+index 0000000..fb7d480
 --- /dev/null
 +++ b/include/exec/tb-softimm.h
 @@ -0,0 +1,75 @@
@@ -647,7 +647,7 @@ index 0000000000..fb7d480525
 +
 +#endif
 diff --git a/include/exec/translation-block.h b/include/exec/translation-block.h
-index 7c42c57cca..535685597a 100644
+index 7c42c57..5356855 100644
 --- a/include/exec/translation-block.h
 +++ b/include/exec/translation-block.h
 @@ -116,6 +116,14 @@ struct TranslationBlock {
@@ -666,10 +666,10 @@ index 7c42c57cca..535685597a 100644
       * the code of this one. This can be done either by emitting direct or
       * indirect native jump instructions. These jumps are reset so that the TB
 diff --git a/target/i386/tcg/decode-new.c.inc b/target/i386/tcg/decode-new.c.inc
-index 8f854d20e4..3be415620e 100644
+index 24022f7..a54f2ae 100644
 --- a/target/i386/tcg/decode-new.c.inc
 +++ b/target/i386/tcg/decode-new.c.inc
-@@ -2032,6 +2032,10 @@ static void decode_modrm(DisasContext *s, CPUX86State *env,
+@@ -2033,6 +2033,10 @@ static void decode_modrm(DisasContext *s, CPUX86State *env,
      int index = -1;
      int scale = 0;
      target_ulong disp = 0;
@@ -680,7 +680,7 @@ index 8f854d20e4..3be415620e 100644
  
      switch (s->aflag) {
      case MO_64:
-@@ -2050,18 +2054,25 @@ static void decode_modrm(DisasContext *s, CPUX86State *env,
+@@ -2051,18 +2055,25 @@ static void decode_modrm(DisasContext *s, CPUX86State *env,
          case 0:
              if ((base & 7) == 5) {
                  base = -1;
@@ -706,7 +706,7 @@ index 8f854d20e4..3be415620e 100644
              disp = (int32_t)x86_ldl_code(env, s);
              break;
          }
-@@ -2069,6 +2080,7 @@ static void decode_modrm(DisasContext *s, CPUX86State *env,
+@@ -2070,6 +2081,7 @@ static void decode_modrm(DisasContext *s, CPUX86State *env,
          /* For correct popl handling with esp.  */
          if (base == R_ESP && s->popl_esp_hack) {
              disp += s->popl_esp_hack;
@@ -714,7 +714,7 @@ index 8f854d20e4..3be415620e 100644
          }
          if (base == R_EBP || base == R_ESP) {
              def_seg = R_SS;
-@@ -2079,12 +2091,19 @@ static void decode_modrm(DisasContext *s, CPUX86State *env,
+@@ -2080,12 +2092,19 @@ static void decode_modrm(DisasContext *s, CPUX86State *env,
          if (mod == 0) {
              if (rm == 6) {
                  base = -1;
@@ -734,7 +734,7 @@ index 8f854d20e4..3be415620e 100644
              disp = (int16_t)x86_lduw_code(env, s);
          }
  
-@@ -2130,7 +2149,8 @@ static void decode_modrm(DisasContext *s, CPUX86State *env,
+@@ -2131,7 +2150,8 @@ static void decode_modrm(DisasContext *s, CPUX86State *env,
  
      op->has_ea = true;
      op->n = -1;
@@ -743,8 +743,8 @@ index 8f854d20e4..3be415620e 100644
 +                                  disp_addr, disp_bytes, disp_sign };
  }
  
- static bool decode_op_size(DisasContext *s, X86OpEntry *e, X86OpSize size, MemOp *ot)
-@@ -2390,13 +2410,27 @@ static bool decode_op(DisasContext *s, CPUX86State *env, X86DecodedInsn *decode,
+ static bool is_mmx(const DisasContext *s, const X86OpEntry *e)
+@@ -2392,13 +2412,27 @@ static bool decode_op(DisasContext *s, CPUX86State *env, X86DecodedInsn *decode,
          }
  
      case X86_TYPE_I:  /* Immediate */
@@ -773,10 +773,10 @@ index 8f854d20e4..3be415620e 100644
          break;
  
 diff --git a/target/i386/tcg/decode-new.h b/target/i386/tcg/decode-new.h
-index 9282296900..91945ff8d5 100644
+index 25f7d22..09b67eb 100644
 --- a/target/i386/tcg/decode-new.h
 +++ b/target/i386/tcg/decode-new.h
-@@ -311,6 +311,16 @@ typedef struct X86DecodedOp {
+@@ -317,6 +317,16 @@ typedef struct X86DecodedOp {
      bool has_ea;
      int offset;   /* For MMX and SSE */
  
@@ -793,7 +793,7 @@ index 9282296900..91945ff8d5 100644
      union {
  	target_ulong imm;
          /*
-@@ -327,6 +337,10 @@ typedef struct AddressParts {
+@@ -333,6 +343,10 @@ typedef struct AddressParts {
      int index;
      int scale;
      target_long disp;
@@ -805,7 +805,7 @@ index 9282296900..91945ff8d5 100644
  
  struct X86DecodedInsn {
 diff --git a/target/i386/tcg/emit.c.inc b/target/i386/tcg/emit.c.inc
-index 236ced8fca..0d58593e2a 100644
+index e962f8b..17932e9 100644
 --- a/target/i386/tcg/emit.c.inc
 +++ b/target/i386/tcg/emit.c.inc
 @@ -239,6 +239,22 @@ static bool sse_needs_alignment(DisasContext *s, X86DecodedInsn *decode, MemOp o
@@ -915,7 +915,7 @@ index 236ced8fca..0d58593e2a 100644
 +           gen == gen_XOR || gen == gen_MOV || gen == gen_IMUL3;
 +}
 diff --git a/target/i386/tcg/translate.c b/target/i386/tcg/translate.c
-index abda72163f..a1bbb30346 100644
+index f6d0c85..8942a95 100644
 --- a/target/i386/tcg/translate.c
 +++ b/target/i386/tcg/translate.c
 @@ -25,6 +25,7 @@
@@ -940,7 +940,7 @@ index abda72163f..a1bbb30346 100644
      target_ulong pc;       /* pc = eip + cs_base */
      target_ulong cs_base;  /* base of CS segment */
      target_ulong pc_save;
-@@ -1752,9 +1760,90 @@ static TCGv gen_shiftd_rm_T1(DisasContext *s, MemOp ot,
+@@ -1770,9 +1778,90 @@ static TCGv gen_shiftd_rm_T1(DisasContext *s, MemOp ot,
  }
  
  /* Compute the address, with a minimum number of TCG ops.  */
@@ -1031,7 +1031,7 @@ index abda72163f..a1bbb30346 100644
  
      if (a.index >= 0 && !is_vsib) {
          if (a.scale == 0) {
-@@ -1774,10 +1863,16 @@ static TCGv gen_lea_modrm_1(DisasContext *s, AddressParts a, bool is_vsib)
+@@ -1792,10 +1881,16 @@ static TCGv gen_lea_modrm_1(DisasContext *s, AddressParts a, bool is_vsib)
          if (tb_cflags(s->base.tb) & CF_PCREL && a.base == -2) {
              /* With cpu_eip ~= pc_save, the expression is pc-relative. */
              tcg_gen_addi_tl(s->A0, cpu_eip, a.disp - s->pc_save);
@@ -1048,7 +1048,7 @@ index abda72163f..a1bbb30346 100644
      } else if (a.disp != 0) {
          tcg_gen_addi_tl(s->A0, ea, a.disp);
          ea = s->A0;
-@@ -3706,6 +3801,8 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
+@@ -3724,6 +3819,8 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
      dc->cs_base = dc->base.tb->cs_base;
      dc->pc_save = dc->base.pc_next;
      dc->flags = flags;

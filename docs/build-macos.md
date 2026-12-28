@@ -180,7 +180,7 @@ embed library brings the 3D provider (patch 30) and the audiodev (patch
 is refused and keeps running.
 
 ```sh
-build/qemu/qemu-system-i386 --version        # 11.1.2
+build/qemu/qemu-system-i386 --version        # 11.1.4
 printf 'info mtree\nquit\n' | build/qemu/qemu-system-i386 -machine pc -display none \
     -monitor stdio -net none 2>/dev/null | grep -E 'mesapt|glidept'
 # expect the Mesa pass-through region and no glidept one (the qemu-3dfx port builds no hw/3dfx)
@@ -654,7 +654,7 @@ architecture named (`--arch x86_64` for the Intel build) and
 stamped by name, version and floor, so a floor change rebuilds all and
 a recipe change for the same version wants `--clean`.
 
-- **QEMU's side**: glib 2.90 with pcre2 10.49 and the libffi and stub
+- **QEMU's side**: glib 2.90 with pcre2 10.50 and the libffi and stub
   libintl that glib's own tarball carries as subprojects, pixman 0.46,
   libslirp 4.9 and zstd 1.6, as **static archives** whose `.pc` files
   carry their private link lines publicly. `configure-qemu.sh` sets

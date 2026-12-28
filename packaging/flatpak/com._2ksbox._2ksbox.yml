@@ -37,12 +37,12 @@ modules:
   - name: python3-distlib
     buildsystem: simple
     build-commands:
-      - pip3 install --no-index --no-deps --prefix=/app distlib-0.4.4-py2.py3-none-any.whl
+      - pip3 install --no-index --no-deps --prefix=/app distlib-0.4.5-py2.py3-none-any.whl
     cleanup: ['*']
     sources:
       - type: file
-        url: https://files.pythonhosted.org/packages/c1/2b/238f02a4927fa2e27aa995371d240a468b52e42eae44a678434aff736b38/distlib-0.4.4-py2.py3-none-any.whl
-        sha256: cf09d55b1e85a89576b036aeb71550bfd68320f3f21761ca329eadadad918638
+        url: https://files.pythonhosted.org/packages/1d/d5/c1a09b870fda9602ec8fd697dbf9db64c326221326739df18e40dc3c8e25/distlib-0.4.5-py2.py3-none-any.whl
+        sha256: 5ecb9de421959c555a9c322614685c4584c5875030047663ae54042ffca80a61
 
   # rsync makes it much more convenient to sync trees to apply the patch queue.
   # it's removed from the final app
@@ -129,7 +129,7 @@ modules:
         # @2KSBOX-COMMIT@
       - type: git
         url: https://gitlab.com/qemu-project/qemu.git
-        commit: 4fc49f46dc95d4a27de2509e7fceb2931e91faeb
+        commit: d82d183997549b1c62836a19621dad1cb48fbaf5
         dest: qemu
         # we'll add specific qemu submodules manually
         disable-submodules: true
@@ -190,17 +190,17 @@ modules:
       # we need to build a static glib for qemu to avoid conflicts with the
       # player's glib, and it needs pcre2 and libslirp
       - type: file
-        url: https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.bz2
-        sha256: 53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384
+        url: https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.50/pcre2-10.50.tar.bz2
+        sha256: 7fab184d17d8f24f52deb4eb3782af7484541913cbc75295c5d292b1cf9e1a1d
         dest: build/deps/src
       - type: file
-        url: https://download.gnome.org/sources/glib/2.90/glib-2.90.2.tar.xz
-        sha256: edf473b4f5ee70a31d2410622ee605dc4a2c8c46dbc0ec53c9abbaf3960232fd
+        url: https://download.gnome.org/sources/glib/2.90/glib-2.90.3.tar.xz
+        sha256: 03210c169b2e5f122fd7e12070c7423f4fbf9139cecdeb9c6a11ef4d46773574
         dest: build/deps/src
       # libslirp is linked to qemu, so it needs the same glib and is built together
       - type: file
-        url: https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.8/libslirp-v4.9.8.tar.gz
-        sha256: 8e6419aba575d9b35a188ae3c1f2c4ba5140469100823561122bd890e5b94bae
+        url: https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.9/libslirp-v4.9.9.tar.gz
+        sha256: 687025a9920bbb2ac22359b7fba0a29f445d2707d40e3177b1c4609f5cadf2e3
         dest: build/deps/src
       # openssl is needed for for libtpms
       - type: file

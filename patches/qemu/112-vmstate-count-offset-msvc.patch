@@ -1,0 +1,33 @@
+The element-count offsets of migrated arrays, under Microsoft's ABI.
+
+QEMU 11.1.4's vmstate_field_offset() adds type_check_int64() to an
+offsetof(), meant to be zero: ~((t)0) times the size of a struct that
+holds nothing but a _Static_assert. That size is 0 in GNU C and 4 in
+Microsoft's ABI, so in the MSVC build every num_indirect and
+size_indirect offset was 4 bytes short, and saving or loading a snapshot
+took an array's length from the field before the right one. clang warns
+only for unsigned fields ("changes value from 17179869492 to 308").
+QEMU_BUILD_BUG_ON_ZERO is zero in both ABIs.
+
+diff --git a/include/migration/vmstate.h b/include/migration/vmstate.h
+index b88500b..8902156 100644
+--- a/include/migration/vmstate.h
++++ b/include/migration/vmstate.h
+@@ -390,10 +390,14 @@ extern const VMStateInfo vmstate_info_g_byte_array;
+     (type_check(t1, typeof_elt_of_field(t2, f))                      \
+      + QEMU_BUILD_BUG_ON_ZERO(!QEMU_IS_ARRAY(((t2 *)0)->f)))
+ 
++/*
++ * Zero, or a build error if @t is no integer of 64 bits or fewer. Not
++ * through the size of an empty struct: that is 0 in GNU C but 4 in
++ * Microsoft's ABI, where every offset below came out 4 bytes short.
++ */
+ #define type_check_int64(t)                                     \
+-    (~((t)0) * sizeof(struct {                                  \
+-            QEMU_BUILD_BUG_ON(sizeof(t) > sizeof(uint64_t));    \
+-    }))
++    (0 * sizeof(~((t)0)) +                                      \
++     QEMU_BUILD_BUG_ON_ZERO(sizeof(t) > sizeof(uint64_t)))
+ 
+ #define vmstate_field_offset(_state, _field) {                  \
+     .offset = (offsetof(_state, _field) +                       \

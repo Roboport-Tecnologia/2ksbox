@@ -20,7 +20,7 @@ IDEState fields are not migrated (snapshots with a cdimage medium are
 unsupported). CDIMAGE_TRACE=1 prints every packet, reply and sense.
 
 diff --git a/hw/ide/atapi.c b/hw/ide/atapi.c
-index 0ea149ad8c..2f39dfbdee 100644
+index aec20f9..e33201d 100644
 --- a/hw/ide/atapi.c
 +++ b/hw/ide/atapi.c
 @@ -30,11 +30,19 @@
@@ -380,10 +380,10 @@ index 0ea149ad8c..2f39dfbdee 100644
 +    s->atapi_disc_read = false;
 +}
 +
- static void cd_data_to_raw(uint8_t *buf, int lba)
+ static void cd_data_to_raw(uint8_t *buf, int64_t lba)
  {
      /* sync bytes */
-@@ -88,13 +429,14 @@ static void cd_data_to_raw(uint8_t *buf, int lba)
+@@ -88,13 +429,14 @@ static void cd_data_to_raw(uint8_t *buf, int64_t lba)
      memset(buf, 0, 288);
  }
  
@@ -428,7 +428,7 @@ index 0ea149ad8c..2f39dfbdee 100644
 +         * advances s->lba per sector; cd_read_sector_done advances it for
 +         * the whole burst, re-reading a boundary sector next time.
 +         */
-+        int lba = s->lba;
++        int64_t lba = s->lba;
 +        int i;
 +
 +        assert(nsec * s->cd_sector_size <= s->io_buffer_total_len);
@@ -544,10 +544,10 @@ index 0ea149ad8c..2f39dfbdee 100644
 +    ide_set_inactive(s, false);
 +}
 +
-+static void ide_atapi_disc_read_dma(IDEState *s, int lba, int nb_sectors,
++static void ide_atapi_disc_read_dma(IDEState *s, uint32_t lba, int nb_sectors,
 +                                    int sector_size)
 +{
-+    assert(0 <= lba && lba < (s->nb_sectors >> 2));
++    assert(lba < (s->nb_sectors >> 2));
 +
 +    s->lba = lba;
 +    s->packet_transfer_size = nb_sectors * sector_size;
@@ -564,8 +564,8 @@ index 0ea149ad8c..2f39dfbdee 100644
 +
  /* start a CD-ROM read command with DMA */
  /* XXX: test if DMA is available */
- static void ide_atapi_cmd_read_dma(IDEState *s, int lba, int nb_sectors,
-@@ -433,6 +906,12 @@ static void ide_atapi_cmd_read(IDEState *s, int lba, int nb_sectors,
+ static void ide_atapi_cmd_read_dma(IDEState *s, uint32_t lba,
+@@ -433,6 +906,12 @@ static void ide_atapi_cmd_read(IDEState *s, uint32_t lba, int nb_sectors,
      trace_ide_atapi_cmd_read(s, s->atapi_dma ? "dma" : "pio",
                               lba, nb_sectors);
      if (s->atapi_dma) {
@@ -754,7 +754,7 @@ index 0ea149ad8c..2f39dfbdee 100644
 +        int len = libdisc_mmc_read_cd_length((buf[1] >> 2) & 7, buf[9], buf[10]);
  
 -    lba = ldl_be_p(buf + 2);
--    if (lba >= total_sectors || lba + nb_sectors - 1 >= total_sectors) {
+-    if (lba >= total_sectors || nb_sectors > total_sectors - lba) {
 -        ide_atapi_cmd_error(s, ILLEGAL_REQUEST, ASC_LOGICAL_BLOCK_OOR);
 +        if (len < 0) {
 +            atapi_disc_error(s, len);
@@ -797,7 +797,7 @@ index 0ea149ad8c..2f39dfbdee 100644
 +    }
 +
 +    lba = ldl_be_p(buf + 2);
-+    if (lba >= total_sectors || lba + nb_sectors - 1 >= total_sectors) {
++    if (lba >= total_sectors || nb_sectors > total_sectors - lba) {
 +        ide_atapi_cmd_error(s, ILLEGAL_REQUEST, ASC_LOGICAL_BLOCK_OOR);
 +        return;
 +    }
@@ -1157,7 +1157,7 @@ index 0ea149ad8c..2f39dfbdee 100644
      if (trace_event_get_state_backends(TRACE_IDE_ATAPI_CMD_PACKET)) {
          g_autoptr(GString) str =
 diff --git a/hw/ide/core.c b/hw/ide/core.c
-index befbab9486..de6b0259f5 100644
+index befbab9..de6b025 100644
 --- a/hw/ide/core.c
 +++ b/hw/ide/core.c
 @@ -1211,6 +1211,8 @@ static void ide_cd_change_cb(void *opaque, bool load, Error **errp)
@@ -1226,7 +1226,7 @@ index befbab9486..de6b0259f5 100644
  
  static int transfer_end_table_idx(EndTransferFunc *fn)
 diff --git a/hw/ide/ide-dev.c b/hw/ide/ide-dev.c
-index 5d478588c6..7e40eb6511 100644
+index 5d47858..7e40eb6 100644
 --- a/hw/ide/ide-dev.c
 +++ b/hw/ide/ide-dev.c
 @@ -187,7 +187,23 @@ static void ide_hd_realize(IDEDevice *dev, Error **errp)
@@ -1264,7 +1264,7 @@ index 5d478588c6..7e40eb6511 100644
  
  static void ide_cd_class_init(ObjectClass *klass, const void *data)
 diff --git a/hw/ide/ide-internal.h b/hw/ide/ide-internal.h
-index 281d07c9d5..cb7c17909e 100644
+index 281d07c..cb7c179 100644
 --- a/hw/ide/ide-internal.h
 +++ b/hw/ide/ide-internal.h
 @@ -296,6 +296,10 @@
@@ -1290,7 +1290,7 @@ index 281d07c9d5..cb7c17909e 100644
  void ide_atapi_io_error(IDEState *s, int ret);
  
 diff --git a/include/hw/ide/ide-dev.h b/include/hw/ide/ide-dev.h
-index f5eaaf68e6..3f9c67c1db 100644
+index c6fd8d7..1a00b30 100644
 --- a/include/hw/ide/ide-dev.h
 +++ b/include/hw/ide/ide-dev.h
 @@ -23,6 +23,7 @@

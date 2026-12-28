@@ -792,15 +792,22 @@ static void walk_bufferblt(DP2WALK *w, const ULONG *b)
  * into it. walk splits the record before any of them that follows other
  * tokens, so the host has run those by then. */
 
-/* level lv of a surface: its memory, pitch and size; FALSE for a cube,
- * a volume, a buffer or a level it lacks */
+/* level lv of a surface: its memory, pitch and size; FALSE for a volume, a
+ * buffer or a level it lacks. A cube's root handle is its +X face, as in
+ * walk_texblt: refused here, an UpdateSurface into that face was dropped
+ * and it showed what its video memory held before (Wine's test_cube_wrap) */
 static BOOL blt_level(const SURF *t, ULONG lv, ULONG_PTR *mem, ULONG *pitch, ULONG *w, ULONG *h)
 {
-    if (!t || !t->mem || t->buffer || t->cube || t->depth || !t->fmt || lv >= t->levels || lv > 15) {
+    if (!t || !t->mem || t->buffer || t->depth || !t->fmt || lv >= t->levels || lv > 15) {
         return FALSE;
     }
-    *mem = lv ? t->lv[lv - 1].mem : t->mem;
-    *pitch = lv ? t->lv[lv - 1].pitch : t->pitch;
+    if (t->cube) {
+        *mem = t->cube->f[0][lv].mem;
+        *pitch = t->cube->f[0][lv].pitch;
+    } else {
+        *mem = lv ? t->lv[lv - 1].mem : t->mem;
+        *pitch = lv ? t->lv[lv - 1].pitch : t->pitch;
+    }
     *w = t->w >> lv ? t->w >> lv : 1;
     *h = t->h >> lv ? t->h >> lv : 1;
     return *mem != 0;

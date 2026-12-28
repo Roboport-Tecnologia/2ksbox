@@ -168,7 +168,7 @@ cdshelf/         the in-guest disc shelf protocol
 guest-tools/     the guest-tools ISO: drivers (XP, 9x, WDDM), guest DLLs, SETUP.EXE, tests
 patches/         our patch queues: qemu, qemu-3dfx, dxvk, mesa, seabios, edk2,
                  viogpudo, deps, winetest
-qemu/            submodule: QEMU v11.1.2, prepared by scripts/prepare-qemu.sh
+qemu/            submodule: QEMU v11.1.4, prepared by scripts/prepare-qemu.sh
 third_party/     qemu-3dfx, dxvk, slang-shaders, inno; khronos headers, uide
 firmware/        our VGA BIOS builds (VBE 4F09h)
 soundfonts/      the shipped General MIDI bank
@@ -186,7 +186,7 @@ docs/            design documents and tracks
   zero-copy on Linux and macOS (doc 12 §4); on Windows it still takes
   the CPU-copied frame. Direct3D frames have their own shared-texture
   ring since track M26.
-- **QEMU cadence:** pinned to v11.1.2 plus a patch queue (track M21
+- **QEMU cadence:** pinned to v11.1.4 plus a patch queue (track M21
   moved it from v9.2.4), built with only what is used (the
   `no-optionals` check). No further rebase is scheduled.
 

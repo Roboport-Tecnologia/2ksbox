@@ -55,7 +55,7 @@ days behind a green `host`.
 Environment: `WINXP_IMG` (`~/vms/winxp.qcow2`; on Windows `WINXP_MACHINE`,
 below), `GUEST_ISO` (newest `guest-tools/out/guest-tools-3dfx-*.iso`),
 `D3D_GOLDEN_BUDGET` (1200), `WIN98_PAD_MACHINE` (`claude98`),
-`WIN98_DX9_MACHINE` (`base98-br`: the launcher machine the Win98 checks
+`WIN98_DX9_MACHINE` (`base98-br`, on a Mac `base98-us`: the launcher machine the Win98 checks
 copy), `MACHINES_DIR` (where those two machines are looked up; the
 launcher's default machines folder unset, e.g. `D:/vms` for a library
 moved there), `WIN7_ISO` (the `win7-aero` check's install disc; unset, it
@@ -165,6 +165,18 @@ What differs from Linux, so a failure there reads right:
   QEMU there (`build/win/qemu-msvc/qemu-system-i386.exe`): only it has the
   TPM (patch 88).
 
+### On a Mac
+
+The XP checks, `win98-dx9` and `win98-winetest` run on macOS too, under
+TCG. `tools/guestwait.sh` gives every tool the Vulkan loader, KosmicKrisp
+and the executor, which SIP would strip from the environment on the way.
+The machines are looked up in the launcher's data dir, or in the folder
+`library.txt` there names when the user moved the library. The native
+reference scenes are built with `-ffp-contract=off`: clang fuses
+multiply-adds on Arm, and `guest-G9=native` then differed from the
+guest's x86 frame by one level in 100 pixels. SKIPs that stay:
+`win98-cursors` (sway) and `pad-guest-xp` / `pad-guest-98`.
+
 ### Host-stage checks
 
 | Check | What it proves |
@@ -244,7 +256,7 @@ In the order they run:
    fetch it) and skip without them, one SKIP per battery.
 3. `win11-boot-prompt` and `win11-frames`, the Mac's: each skips itself
    elsewhere.
-4. XP, on Linux and Windows only (KVM when `/dev/kvm` exists):
+4. XP (KVM when `/dev/kvm` exists, else TCG; on a Mac since 2026-12-27):
    `guest-cdimage` and `guest-dirdisc`, `xp-clock` (own boot), the
    Direct3D boot below, then `pad-guest-xp` and `pad-guest-98` (own
    boots, last because they are the newest).
@@ -278,7 +290,7 @@ scene that left no frame on the scratch disk fails as `guest-G9`,
 | `pad-guest` | the gameport under the player (needs a display) |
 | `guest-ms9` | MS9TEST on XP: D3D9's `NONMASKABLE` quality levels are the sample counts they stand for, told by the shades on a slanted edge, and `D3DCAPS3` claims what games look for before they multisample |
 | `guest-ddvm` | Windows' own `ddraw.dll` on the driver reports enough video memory for Vice City's launcher check (DDVMTEST) |
-| `guest-blits` | `D9CTEST -blits`: a StretchRect from a multisampled target, of a rectangle, over a target the CPU wrote and from X8R8G8B8 into A8R8G8B8; a whole and a half StretchRect over what GDI drew through `GetDC`, and GDI over a StretchRect; a managed DXT1 cube and a managed DXT1 texture at LODs down to a level smaller than a block; a managed ATI2 texture's levels under 4x4; 300 managed textures of 1 MiB drawn twice, each its own colour (more than the DirectDraw heap holds; on a 512 MB board the driver's texture pool takes them, doc 15). Every result is read back in the guest |
+| `guest-blits` | `D9CTEST -blits`: a StretchRect from a multisampled target, of a rectangle, over a target the CPU wrote and from X8R8G8B8 into A8R8G8B8; a whole and a half StretchRect over what GDI drew through `GetDC`, and GDI over a StretchRect; a managed DXT1 cube and a managed DXT1 texture at LODs down to a level smaller than a block; a managed ATI2 texture's levels under 4x4; 300 managed textures of 1 MiB drawn twice, each its own colour (more than the DirectDraw heap holds; on a 512 MB board the driver's texture pool takes them, doc 15). `UpdateSurface` into every face of a default-pool cube (the first has the cube's own handle). Every result is read back in the guest |
 | `guest-G9=native`, `guest-G8=native` | D3DGAME9/8 pixel-identical to the native frame outside the HUD |
 | `guest-G9~rig`, `guest-G8~rig` | the same frame within budget of the rig golden |
 | `guest-F9=native`, `guest-F9-log=native` | D3DFEAT9 byte-identical to native, same query/getter lines |
@@ -288,7 +300,7 @@ scene that left no frame on the scratch disk fails as `guest-G9`,
 | `win11-boot-prompt` | `tools/win11-boot-prompt-test.sh` (own machine; skips without the Arm64 ISO or off Apple Silicon) |
 | `win11-frames` | `tools/win11-frames-test.py` (a copy of an installed Windows 11 on Arm machine; skips without one, without `W11_PASSWORD` or off Apple Silicon) |
 | `win98-dx9` | Win98 on the display driver through Microsoft's runtimes (M16 step 5), one boot under TCG of `tools/win98-dx9-test.sh`: D3DGAME9/8 pixel-identical to the native frame outside the HUD, D3DFEAT9 byte-identical with its lines (the A16B16G16R16F readback expected to fail, finding 35), the DX8 probes, MS9TEST, SHTEST, CKTEST, EBTEST, DDTEST's sysmem blits; one line each in the log |
-| `win98-winetest` | Wine's suites on Win98 (`tools/win98-winetest.sh`) against `reference/winetest/w98-driver.txt`, without `test_fog` and `test_texture_transform_flags` (`WT_SKIP`, as the rig's Win98 batch) |
+| `win98-winetest` | Wine's suites on Win98 (`tools/win98-winetest.sh`) against `reference/winetest/w98-driver.txt`, without `test_fog` and `test_texture_transform_flags` (`WT_SKIP`, as the rig's Win98 batch); on a Mac also `w98-driver-mac.txt`, what Apple's GPU rounds differently |
 | `win98-cursors` | Win98's standard cursors recognised by their pixels, so the player shows the host's own (`tools/win98-cursor-test.sh`, in the player in a private headless sway, about 5 minutes) |
 | `win7-aero` | Windows 7 from its install disc to Aero (M18 finding 14), `tools/win7-aero-test.sh $WIN7_ISO`: a machine of the launcher's Windows 7 family, Windows setup unattended once (the base, kept in `build/win7-aero-test`), then on an overlay SETUP, one restart, and five verdicts: SETUP chose the WDDM driver, the kernel driver started, `dwm.exe` has `d3dptumd.dll` (through d3d10level9) or `d3dpt11.dll` (Direct3D 10.1, M25) loaded, saying which (`d3dptumd.dll` while Windows 7 rates the kernel driver WDDM 1.0), the pointer was never hidden by a page flip (DWM's flips, finding 16), D3DGAME9's frame under composition within budget of the native one. Skipped without `WIN7_ISO` (a 32-bit Windows 7 disc of the user's) or without `WDDM\` on the guest-tools ISO. The `dwm` verdict is flaky: on 2026-10-09 it failed 2 runs of 9 (the first runs after a rebuild, DWM dropping its device after a display re-initialisation a minute into the session, before the check's `tasklist`), with the kernel driver of before and after that day's changes alike; a rerun passes |
 

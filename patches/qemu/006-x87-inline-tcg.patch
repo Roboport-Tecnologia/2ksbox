@@ -39,7 +39,7 @@ rounded through a binary32 conversion (correct for 24-bit operands, since
 an fild m32 wider than 24 bits takes the helper. Same guest test, all
 seven control words identical on/off.
 diff --git a/host/include/x86_64/host/cpuinfo.h b/host/include/x86_64/host/cpuinfo.h
-index 93d029d499..b6f6df2e26 100644
+index 93d029d..b6f6df2 100644
 --- a/host/include/x86_64/host/cpuinfo.h
 +++ b/host/include/x86_64/host/cpuinfo.h
 @@ -16,6 +16,7 @@
@@ -51,7 +51,7 @@ index 93d029d499..b6f6df2e26 100644
  #define CPUINFO_AVX2            (1u << 10)
  #define CPUINFO_AVX512F         (1u << 11)
 diff --git a/include/tcg/tcg-op-common.h b/include/tcg/tcg-op-common.h
-index c7d1529c4f..ae4a6940d2 100644
+index c7d1529..ae4a694 100644
 --- a/include/tcg/tcg-op-common.h
 +++ b/include/tcg/tcg-op-common.h
 @@ -257,6 +257,19 @@ void tcg_gen_addcio_i64(TCGv_i64 r, TCGv_i64 co,
@@ -75,7 +75,7 @@ index c7d1529c4f..ae4a6940d2 100644
  void tcg_gen_not_i64(TCGv_i64 ret, TCGv_i64 arg);
  void tcg_gen_ext8s_i64(TCGv_i64 ret, TCGv_i64 arg);
 diff --git a/include/tcg/tcg-opc.h b/include/tcg/tcg-opc.h
-index 61f1c28858..490233bdde 100644
+index 61f1c28..490233b 100644
 --- a/include/tcg/tcg-opc.h
 +++ b/include/tcg/tcg-opc.h
 @@ -103,6 +103,21 @@ DEF(subb1o, 1, 2, 0, TCG_OPF_INT | TCG_OPF_CARRY_OUT)
@@ -101,7 +101,7 @@ index 61f1c28858..490233bdde 100644
  DEF(ext_i32_i64, 1, 1, 0, 0)
  DEF(extu_i32_i64, 1, 1, 0, 0)
 diff --git a/target/i386/cpu.h b/target/i386/cpu.h
-index 1571920c0f..eb5b59460c 100644
+index be14ec6..6172f9d 100644
 --- a/target/i386/cpu.h
 +++ b/target/i386/cpu.h
 @@ -2041,6 +2041,14 @@ typedef struct CPUArchState {
@@ -119,7 +119,7 @@ index 1571920c0f..eb5b59460c 100644
  
      float_status mmx_status; /* for 3DNow! float ops */
      float_status sse_status;
-@@ -2844,6 +2852,10 @@ static inline bool is_mmu_index_32(int mmu_index)
+@@ -2843,6 +2851,10 @@ static inline bool is_mmu_index_32(int mmu_index)
  #include "hw/i386/apic.h"
  #endif
  
@@ -131,19 +131,19 @@ index 1571920c0f..eb5b59460c 100644
  
  #define MCE_INJECT_BROADCAST    1
 diff --git a/target/i386/tcg/decode-new.c.inc b/target/i386/tcg/decode-new.c.inc
-index da41c97e57..ff6db02d59 100644
+index 687ed62..4e116fa 100644
 --- a/target/i386/tcg/decode-new.c.inc
 +++ b/target/i386/tcg/decode-new.c.inc
-@@ -3097,6 +3097,7 @@ static void disas_insn(DisasContext *s, CPUState *cpu)
+@@ -3105,6 +3105,7 @@ static void disas_insn(DisasContext *s, CPUState *cpu)
+     }
  
-     if (decode.e.special == X86_SPECIAL_MMX &&
-         !(s->prefix & (PREFIX_REPZ | PREFIX_REPNZ | PREFIX_DATA))) {
+     if (is_mmx(s, &decode.e)) {
 +        x87s_boundary(s);
          gen_helper_enter_mmx(tcg_env);
      }
  
 diff --git a/target/i386/tcg/emit.c.inc b/target/i386/tcg/emit.c.inc
-index 473f415766..a097e517d7 100644
+index 0c35403..f753ce5 100644
 --- a/target/i386/tcg/emit.c.inc
 +++ b/target/i386/tcg/emit.c.inc
 @@ -519,6 +519,7 @@ static void gen_3dnow(DisasContext *s, X86DecodedInsn *decode)
@@ -266,7 +266,7 @@ index 473f415766..a097e517d7 100644
      gen_helper_xsave(tcg_env, s->A0, features);
  }
 diff --git a/target/i386/tcg/fpu_helper.c b/target/i386/tcg/fpu_helper.c
-index 4b75384963..7da73602af 100644
+index 0e7f01c..ebbf42d 100644
 --- a/target/i386/tcg/fpu_helper.c
 +++ b/target/i386/tcg/fpu_helper.c
 @@ -148,7 +148,7 @@ static inline int x87_fast_rnd(CPUX86State *env)
@@ -278,7 +278,7 @@ index 4b75384963..7da73602af 100644
                                   floatx80 a, floatx80 b)
  {
      int prec = x87_fast_prec(env);
-@@ -1004,6 +1004,17 @@ void update_fp_status(CPUX86State *env)
+@@ -1006,6 +1006,17 @@ void update_fp_status(CPUX86State *env)
          break;
      }
      set_floatx80_rounding_precision(rnd_prec, &env->fp_status);
@@ -297,7 +297,7 @@ index 4b75384963..7da73602af 100644
  
  void helper_fldcw(CPUX86State *env, uint32_t val)
 diff --git a/target/i386/tcg/tcg-cpu.c b/target/i386/tcg/tcg-cpu.c
-index 6f5dc06b3b..18ad6d235b 100644
+index 6f5dc06..18ad6d2 100644
 --- a/target/i386/tcg/tcg-cpu.c
 +++ b/target/i386/tcg/tcg-cpu.c
 @@ -26,6 +26,8 @@
@@ -346,7 +346,7 @@ index 6f5dc06b3b..18ad6d235b 100644
  
  int x86_mmu_index_pl(CPUX86State *env, unsigned pl)
 diff --git a/target/i386/tcg/translate.c b/target/i386/tcg/translate.c
-index 1cd4affc75..1eac0ab072 100644
+index 87c7658..087afa2 100644
 --- a/target/i386/tcg/translate.c
 +++ b/target/i386/tcg/translate.c
 @@ -81,6 +81,29 @@ static TCGv cpu_regs[CPU_NB_REGS];
@@ -414,7 +414,7 @@ index 1cd4affc75..1eac0ab072 100644
  static void gen_jmp_rel_csize(DisasContext *s, int diff, int tb_num);
  static void gen_exception_gpf(DisasContext *s);
  
-@@ -1513,6 +1557,7 @@ static void gen_helper_fp_arith_STN_ST0(int op, int opreg)
+@@ -1531,6 +1575,7 @@ static void gen_helper_fp_arith_STN_ST0(int op, int opreg)
  
  static void gen_exception(DisasContext *s, int trapno)
  {
@@ -422,7 +422,7 @@ index 1cd4affc75..1eac0ab072 100644
      gen_update_cc_op(s);
      gen_update_eip_cur(s);
      gen_helper_raise_exception(tcg_env, tcg_constant_i32(trapno));
-@@ -1953,6 +1998,7 @@ static void gen_leave(DisasContext *s)
+@@ -1971,6 +2016,7 @@ static void gen_leave(DisasContext *s)
     privilege checks */
  static void gen_interrupt(DisasContext *s, uint8_t intno)
  {
@@ -430,7 +430,7 @@ index 1cd4affc75..1eac0ab072 100644
      gen_update_cc_op(s);
      gen_update_eip_cur(s);
      gen_helper_raise_interrupt(tcg_env, tcg_constant_i32(intno),
-@@ -1983,6 +2029,7 @@ gen_eob(DisasContext *s, int mode)
+@@ -2001,6 +2047,7 @@ gen_eob(DisasContext *s, int mode)
  {
      bool inhibit_reset;
  
@@ -438,7 +438,7 @@ index 1cd4affc75..1eac0ab072 100644
      gen_update_cc_op(s);
  
      /* If several instructions disable interrupts, only the first does it.  */
-@@ -2022,6 +2069,7 @@ static void gen_jmp_rel(DisasContext *s, MemOp ot, int diff, int tb_num)
+@@ -2040,6 +2087,7 @@ static void gen_jmp_rel(DisasContext *s, MemOp ot, int diff, int tb_num)
      target_ulong new_eip = new_pc - s->cs_base;
  
      assert(!s->cc_op_dirty);
@@ -446,7 +446,7 @@ index 1cd4affc75..1eac0ab072 100644
  
      /* In 64-bit mode, operand size is fixed at 64 bits. */
      if (!CODE64(s)) {
-@@ -2149,6 +2197,7 @@ static void gen_sty_env_A0(DisasContext *s, int offset, bool align)
+@@ -2167,6 +2215,7 @@ static void gen_sty_env_A0(DisasContext *s, int offset, bool align)
  }
  
  #include "emit.c.inc"
@@ -454,7 +454,7 @@ index 1cd4affc75..1eac0ab072 100644
  
  static void gen_x87(DisasContext *s, X86DecodedInsn *decode)
  {
-@@ -2166,16 +2215,39 @@ static void gen_x87(DisasContext *s, X86DecodedInsn *decode)
+@@ -2184,16 +2233,39 @@ static void gen_x87(DisasContext *s, X86DecodedInsn *decode)
      mod = (modrm >> 6) & 3;
      rm = modrm & 7;
      op = ((b & 7) << 3) | ((modrm >> 3) & 7);
@@ -497,7 +497,7 @@ index 1cd4affc75..1eac0ab072 100644
  
          switch (op) {
          case 0x00 ... 0x07: /* fxxxs */
-@@ -2366,17 +2438,8 @@ static void gen_x87(DisasContext *s, X86DecodedInsn *decode)
+@@ -2384,17 +2456,8 @@ static void gen_x87(DisasContext *s, X86DecodedInsn *decode)
              goto illegal_op;
          }
  
@@ -517,7 +517,7 @@ index 1cd4affc75..1eac0ab072 100644
          }
      } else {
          /* register float ops */
-@@ -2679,13 +2742,7 @@ static void gen_x87(DisasContext *s, X86DecodedInsn *decode)
+@@ -2697,13 +2760,7 @@ static void gen_x87(DisasContext *s, X86DecodedInsn *decode)
      }
  
      if (update_fip) {
@@ -532,7 +532,7 @@ index 1cd4affc75..1eac0ab072 100644
      }
      return;
  
-@@ -2693,6 +2750,27 @@ static void gen_x87(DisasContext *s, X86DecodedInsn *decode)
+@@ -2711,6 +2768,27 @@ static void gen_x87(DisasContext *s, X86DecodedInsn *decode)
      gen_illegal_opcode(s);
  }
  
@@ -560,7 +560,7 @@ index 1cd4affc75..1eac0ab072 100644
  static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
  {
      int prefixes = s->prefix;
-@@ -2850,6 +2928,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
+@@ -2868,6 +2946,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
              if (!(s->cpuid_ext_features & CPUID_EXT_MONITOR) || CPL(s) != 0) {
                  goto illegal_op;
              }
@@ -568,7 +568,7 @@ index 1cd4affc75..1eac0ab072 100644
              gen_update_cc_op(s);
              gen_update_eip_cur(s);
              gen_helper_mwait(tcg_env, cur_insn_len_i32(s));
-@@ -2929,6 +3008,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
+@@ -2947,6 +3026,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
              if (!check_cpl0(s)) {
                  break;
              }
@@ -576,7 +576,7 @@ index 1cd4affc75..1eac0ab072 100644
              gen_update_cc_op(s);
              gen_update_eip_cur(s);
              /*
-@@ -2946,6 +3026,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
+@@ -2964,6 +3044,7 @@ static void gen_multi0F(DisasContext *s, X86DecodedInsn *decode)
              if (!SVME(s)) {
                  goto illegal_op;
              }
@@ -584,7 +584,7 @@ index 1cd4affc75..1eac0ab072 100644
              gen_update_cc_op(s);
              gen_update_eip_cur(s);
              gen_helper_vmmcall(tcg_env);
-@@ -3423,6 +3504,15 @@ void tcg_x86_init(void)
+@@ -3441,6 +3522,15 @@ void tcg_x86_init(void)
                                   seg_base_names[i]);
      }
  
@@ -600,7 +600,7 @@ index 1cd4affc75..1eac0ab072 100644
      for (i = 0; i < 4; ++i) {
          cpu_bndl[i]
              = tcg_global_mem_new_i64(tcg_env,
-@@ -3467,6 +3557,19 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
+@@ -3485,6 +3575,19 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
  
      dc->cc_op = CC_OP_DYNAMIC;
      dc->cc_op_dirty = false;
@@ -620,7 +620,7 @@ index 1cd4affc75..1eac0ab072 100644
      /* select memory access functions */
      dc->mem_index = cpu_mmu_index(cpu, false);
      dc->cpuid_features = env->features[FEAT_1_EDX];
-@@ -3501,7 +3604,7 @@ static void i386_tr_insn_start(DisasContextBase *dcbase, CPUState *cpu)
+@@ -3519,7 +3622,7 @@ static void i386_tr_insn_start(DisasContextBase *dcbase, CPUState *cpu)
      if (tb_cflags(dcbase->tb) & CF_PCREL) {
          pc_arg &= ~TARGET_PAGE_MASK;
      }
@@ -629,7 +629,7 @@ index 1cd4affc75..1eac0ab072 100644
  }
  
  static void i386_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
-@@ -3600,6 +3703,7 @@ static void i386_tr_tb_stop(DisasContextBase *dcbase, CPUState *cpu)
+@@ -3618,6 +3721,7 @@ static void i386_tr_tb_stop(DisasContextBase *dcbase, CPUState *cpu)
      default:
          g_assert_not_reached();
      }
@@ -639,7 +639,7 @@ index 1cd4affc75..1eac0ab072 100644
  static const TranslatorOps i386_tr_ops = {
 diff --git a/target/i386/tcg/x87-shadow.c.inc b/target/i386/tcg/x87-shadow.c.inc
 new file mode 100644
-index 0000000000..9b923990d8
+index 0000000..f0ee8b0
 --- /dev/null
 +++ b/target/i386/tcg/x87-shadow.c.inc
 @@ -0,0 +1,1670 @@
@@ -1586,7 +1586,7 @@ index 0000000000..9b923990d8
 +    TCGv_i32 fpus = x87s_tmp_i32(s);
 +
 +    tcg_gen_ld16u_i32(fpus, tcg_env, offsetof(CPUX86State, fpus));
-+    tcg_gen_andi_i32(fpus, fpus, ~0x4500);
++    tcg_gen_andi_i32(fpus, fpus, ~0x4700); /* C1 cleared, as the helpers */
 +    tcg_gen_or_i32(fpus, fpus, cc);
 +    tcg_gen_st16_i32(fpus, tcg_env, offsetof(CPUX86State, fpus));
 +}
@@ -2314,7 +2314,7 @@ index 0000000000..9b923990d8
 +    return op == 0x1c && rm == 3;
 +}
 diff --git a/tcg/aarch64/tcg-target-has.h b/tcg/aarch64/tcg-target-has.h
-index 69e83efb69..c5d805bcde 100644
+index 69e83ef..c5d805b 100644
 --- a/tcg/aarch64/tcg-target-has.h
 +++ b/tcg/aarch64/tcg-target-has.h
 @@ -32,6 +32,9 @@
@@ -2328,7 +2328,7 @@ index 69e83efb69..c5d805bcde 100644
  #define TCG_TARGET_HAS_orc_vec          1
  #define TCG_TARGET_HAS_nand_vec         0
 diff --git a/tcg/aarch64/tcg-target.c.inc b/tcg/aarch64/tcg-target.c.inc
-index cc9c2a5158..2ce5818081 100644
+index cc9c2a5..2ce5818 100644
 --- a/tcg/aarch64/tcg-target.c.inc
 +++ b/tcg/aarch64/tcg-target.c.inc
 @@ -1113,7 +1113,20 @@ static void tcg_out_movi(TCGContext *s, TCGType type, TCGReg rd,
@@ -2433,7 +2433,7 @@ index cc9c2a5158..2ce5818081 100644
                           TCGReg a0, TCGReg a1, unsigned flags)
  {
 diff --git a/tcg/tcg-op.c b/tcg/tcg-op.c
-index 4d15d1abbd..1b50793ea5 100644
+index 4d15d1a..1b50793 100644
 --- a/tcg/tcg-op.c
 +++ b/tcg/tcg-op.c
 @@ -2369,6 +2369,59 @@ void tcg_gen_mulu2_i64(TCGv_i64 rl, TCGv_i64 rh, TCGv_i64 arg1, TCGv_i64 arg2)
@@ -2497,7 +2497,7 @@ index 4d15d1abbd..1b50793ea5 100644
  {
      if (tcg_op_supported(INDEX_op_muls2, TCG_TYPE_I64, 0)) {
 diff --git a/tcg/tcg.c b/tcg/tcg.c
-index db43589fa2..2731113bd8 100644
+index db43589..2731113 100644
 --- a/tcg/tcg.c
 +++ b/tcg/tcg.c
 @@ -1071,6 +1071,13 @@ typedef struct TCGOutOpUnary {
@@ -2593,7 +2593,7 @@ index db43589fa2..2731113bd8 100644
          /* Use tcg_op_st w/ I32. */
          type = TCG_TYPE_I32;
 diff --git a/tcg/x86_64/tcg-target-has.h b/tcg/x86_64/tcg-target-has.h
-index d249c1b3e7..26dc3a78f3 100644
+index d249c1b..26dc3a7 100644
 --- a/tcg/x86_64/tcg-target-has.h
 +++ b/tcg/x86_64/tcg-target-has.h
 @@ -12,6 +12,7 @@
@@ -2615,7 +2615,7 @@ index d249c1b3e7..26dc3a78f3 100644
  #define TCG_TARGET_HAS_orc_vec          have_avx512vl
  #define TCG_TARGET_HAS_nand_vec         have_avx512vl
 diff --git a/tcg/x86_64/tcg-target.c.inc b/tcg/x86_64/tcg-target.c.inc
-index 1fc45e4ec6..f31cd5a844 100644
+index 1fc45e4..f31cd5a 100644
 --- a/tcg/x86_64/tcg-target.c.inc
 +++ b/tcg/x86_64/tcg-target.c.inc
 @@ -382,6 +382,14 @@ static bool tcg_target_const_match(int64_t val, int ct,
@@ -2705,7 +2705,7 @@ index 1fc45e4ec6..f31cd5a844 100644
                           TCGReg a0, TCGReg a1, unsigned flags)
  {
 diff --git a/util/cpuinfo-i386.c b/util/cpuinfo-i386.c
-index f4c5b6ff40..41a12c31ab 100644
+index f4c5b6f..41a12c3 100644
 --- a/util/cpuinfo-i386.c
 +++ b/util/cpuinfo-i386.c
 @@ -49,6 +49,7 @@ unsigned __attribute__((constructor)) cpuinfo_init(void)

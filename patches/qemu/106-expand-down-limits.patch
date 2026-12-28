@@ -25,7 +25,7 @@ without expand-down segments (XP, every other guest) is translated as
 before. -cpu expand-down-limits=off is the A/B.
 
 diff --git a/target/i386/cpu.c b/target/i386/cpu.c
-index beda716..eff94fa 100644
+index 92bb8ee..921a389 100644
 --- a/target/i386/cpu.c
 +++ b/target/i386/cpu.c
 @@ -10791,6 +10791,7 @@ static const Property x86_cpu_properties[] = {
@@ -37,7 +37,7 @@ index beda716..eff94fa 100644
      DEFINE_PROP_BOOL("sse-fast", X86CPU, sse_fast, true),
      DEFINE_PROP_BOOL("simd-fast", X86CPU, simd_fast, true),
 diff --git a/target/i386/cpu.h b/target/i386/cpu.h
-index 24e8d87..d065e88 100644
+index bfb04c9..222f487 100644
 --- a/target/i386/cpu.h
 +++ b/target/i386/cpu.h
 @@ -2076,6 +2076,15 @@ typedef struct CPUArchState {
@@ -65,7 +65,7 @@ index 24e8d87..d065e88 100644
      /* x87 at PC=64 run at 53 bits (patch 47): off by default, not exact */
      bool x87_pc64_as_53;
      /* SSE host-FPU inline path (target/i386/tcg/sse-fast.c.inc) */
-@@ -2661,6 +2672,23 @@ void cpu_sync_bndcs_hflags(CPUX86State *env);
+@@ -2660,6 +2671,23 @@ void cpu_sync_bndcs_hflags(CPUX86State *env);
  
  /* this function must always be used to load data in the segment
     cache: it synchronizes the hflags with the segment cache values */
@@ -89,7 +89,7 @@ index 24e8d87..d065e88 100644
  static inline void cpu_x86_load_seg_cache(CPUX86State *env,
                                            X86Seg seg_reg, unsigned int selector,
                                            target_ulong base,
-@@ -2732,6 +2760,9 @@ static inline void cpu_x86_load_seg_cache(CPUX86State *env,
+@@ -2731,6 +2759,9 @@ static inline void cpu_x86_load_seg_cache(CPUX86State *env,
          env->hflags = (env->hflags &
                         ~(HF_SS32_MASK | HF_ADDSEG_MASK)) | new_hflags;
      }
@@ -112,10 +112,10 @@ index ce78a1d..54b3d22 100644
  DEF_HELPER_3(boundw, void, env, tl, int)
  DEF_HELPER_3(boundl, void, env, tl, int)
 diff --git a/target/i386/tcg/decode-new.c.inc b/target/i386/tcg/decode-new.c.inc
-index 3be4156..1601b20 100644
+index a54f2ae..b9d1265 100644
 --- a/target/i386/tcg/decode-new.c.inc
 +++ b/target/i386/tcg/decode-new.c.inc
-@@ -3137,7 +3137,11 @@ static void disas_insn(DisasContext *s, CPUState *cpu)
+@@ -3145,7 +3145,11 @@ static void disas_insn(DisasContext *s, CPUState *cpu)
  
      if (decode.e.special != X86_SPECIAL_NoLoadEA &&
          (decode.op[0].has_ea || decode.op[1].has_ea || decode.op[2].has_ea)) {
@@ -128,7 +128,7 @@ index 3be4156..1601b20 100644
      if (s->prefix & PREFIX_LOCK) {
          assert(decode.op[0].has_ea && !decode.op[2].has_ea);
 diff --git a/target/i386/tcg/seg_helper.c b/target/i386/tcg/seg_helper.c
-index 6d42434..1794439 100644
+index cad19f9..77ae13b 100644
 --- a/target/i386/tcg/seg_helper.c
 +++ b/target/i386/tcg/seg_helper.c
 @@ -1401,6 +1401,18 @@ void helper_ltr(CPUX86State *env, int selector)
@@ -183,7 +183,7 @@ index b6741ac..c4d62e8 100644
  
  static void x86_cpu_synchronize_from_tb(CPUState *cs,
 diff --git a/target/i386/tcg/translate.c b/target/i386/tcg/translate.c
-index 8089aee..2c73590 100644
+index a169c88..f44e6bb 100644
 --- a/target/i386/tcg/translate.c
 +++ b/target/i386/tcg/translate.c
 @@ -172,6 +172,8 @@ typedef struct DisasContext {
@@ -209,9 +209,9 @@ index 8089aee..2c73590 100644
      }
 +    gen_expdown_check(s, aflag, a0, ovr_seg);
  
-     has_base = ovr_seg >= R_FS || (ovr_seg >= 0 && ADDSEG(s));
-     easize = CODE64(s) ? MO_64 : MO_32;
-@@ -1989,6 +1993,10 @@ static void gen_movl_seg(DisasContext *s, X86Seg seg_reg, TCGv src, bool inhibit
+     switch (ovr_seg) {
+     case R_DS:
+@@ -2007,6 +2011,10 @@ static void gen_movl_seg(DisasContext *s, X86Seg seg_reg, TCGv src, bool inhibit
          if (seg_reg == R_SS || (CODE32(s) && seg_reg < R_FS)) {
              s->base.is_jmp = DISAS_EOB_NEXT;
          }
@@ -222,7 +222,7 @@ index 8089aee..2c73590 100644
      } else {
          gen_op_movl_seg_real(s, seg_reg, src);
      }
-@@ -2296,6 +2304,15 @@ static void gen_lookup_and_goto_ptr(DisasContext *s)
+@@ -2314,6 +2322,15 @@ static void gen_lookup_and_goto_ptr(DisasContext *s)
  
      tcg_gen_ld_i32(t, tcg_env, offsetof(CPUX86State, segs[R_CS].base));
      tcg_gen_extu_i32_i64(cs_base, t);
@@ -238,7 +238,7 @@ index 8089aee..2c73590 100644
      tcg_gen_add_i32(t, t, cpu_eip);
      tcg_gen_extu_i32_i64(pc, t);
  
-@@ -3938,7 +3955,8 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
+@@ -3956,7 +3973,8 @@ static void i386_tr_init_disas_context(DisasContextBase *dcbase, CPUState *cpu)
      int cpl = (flags >> HF_CPL_SHIFT) & 3;
      int iopl = (flags >> IOPL_SHIFT) & 3;
  
@@ -249,7 +249,7 @@ index 8089aee..2c73590 100644
      dc->flags = flags;
      /* decided per block in tb_gen_code, from how often a write threw it away */
 diff --git a/target/i386/tcg/x87-shadow.c.inc b/target/i386/tcg/x87-shadow.c.inc
-index fc861a3..dc6368f 100644
+index 44e5049..181dfe6 100644
 --- a/target/i386/tcg/x87-shadow.c.inc
 +++ b/target/i386/tcg/x87-shadow.c.inc
 @@ -112,6 +112,7 @@ enum {

@@ -22,7 +22,7 @@ precision softfloat rounds double loads and transcendental results to 24
 bits (real hardware does not); the fast path defers to softfloat there.
 
 diff --git a/target/i386/cpu.c b/target/i386/cpu.c
-index 5805d33ab9..bfb976e350 100644
+index 2adc8c1..9c8e119 100644
 --- a/target/i386/cpu.c
 +++ b/target/i386/cpu.c
 @@ -10790,6 +10790,7 @@ static const Property x86_cpu_properties[] = {
@@ -34,7 +34,7 @@ index 5805d33ab9..bfb976e350 100644
      DEFINE_PROP_BOOL("kvm", X86CPU, expose_kvm, true),
      DEFINE_PROP_UINT32("phys-bits", X86CPU, phys_bits, 0),
 diff --git a/target/i386/cpu.h b/target/i386/cpu.h
-index e6a197602d..1571920c0f 100644
+index 04ab0c8..be14ec6 100644
 --- a/target/i386/cpu.h
 +++ b/target/i386/cpu.h
 @@ -2357,6 +2357,8 @@ struct ArchCPU {
@@ -47,7 +47,7 @@ index e6a197602d..1571920c0f 100644
       * Force features to be enabled even if the host doesn't support them.
       * This is dangerous and should be done only for testing CPUID
 diff --git a/target/i386/tcg/fpu_helper.c b/target/i386/tcg/fpu_helper.c
-index 58e46d8f5f..4b75384963 100644
+index 470061e..0e7f01c 100644
 --- a/target/i386/tcg/fpu_helper.c
 +++ b/target/i386/tcg/fpu_helper.c
 @@ -28,6 +28,7 @@
@@ -411,10 +411,10 @@ index 58e46d8f5f..4b75384963 100644
 +            ret = floatx80_compare(ST0, FT0, &env->fp_status);
 +        }
 +    }
-     env->fpus = (env->fpus & ~0x4500) | fcom_ccval[ret + 1];
+     /* C1 is unconditionally cleared to 0 */
+     env->fpus = (env->fpus & ~0x4700) | fcom_ccval[ret + 1];
      merge_exception_flags(env, old_flags);
- }
-@@ -547,7 +734,14 @@ void helper_fucom_ST0_FT0(CPUX86State *env)
+@@ -548,7 +735,14 @@ void helper_fucom_ST0_FT0(CPUX86State *env)
      int old_flags = save_exception_flags(env);
      FloatRelation ret;
  
@@ -427,10 +427,10 @@ index 58e46d8f5f..4b75384963 100644
 +            ret = floatx80_compare_quiet(ST0, FT0, &env->fp_status);
 +        }
 +    }
-     env->fpus = (env->fpus & ~0x4500) | fcom_ccval[ret + 1];
+     /* C1 is unconditionally cleared to 0 */
+     env->fpus = (env->fpus & ~0x4700) | fcom_ccval[ret + 1];
      merge_exception_flags(env, old_flags);
- }
-@@ -559,7 +753,14 @@ void helper_fcomi_ST0_FT0(CPUX86State *env)
+@@ -561,7 +755,14 @@ void helper_fcomi_ST0_FT0(CPUX86State *env)
      int old_flags = save_exception_flags(env);
      FloatRelation ret;
  
@@ -446,7 +446,7 @@ index 58e46d8f5f..4b75384963 100644
      /* OF, SF, and AF are unconditionally cleared to 0 */
      CC_SRC = fcomi_ccval[ret + 1];
      CC_OP = CC_OP_EFLAGS;
-@@ -571,7 +772,14 @@ void helper_fucomi_ST0_FT0(CPUX86State *env)
+@@ -573,7 +774,14 @@ void helper_fucomi_ST0_FT0(CPUX86State *env)
      int old_flags = save_exception_flags(env);
      FloatRelation ret;
  
@@ -462,7 +462,7 @@ index 58e46d8f5f..4b75384963 100644
      /* OF, SF, and AF are unconditionally cleared to 0 */
      CC_SRC = fcomi_ccval[ret + 1];
      CC_OP = CC_OP_EFLAGS;
-@@ -581,28 +789,28 @@ void helper_fucomi_ST0_FT0(CPUX86State *env)
+@@ -583,28 +791,28 @@ void helper_fucomi_ST0_FT0(CPUX86State *env)
  void helper_fadd_ST0_FT0(CPUX86State *env)
  {
      int old_flags = save_exception_flags(env);
@@ -495,7 +495,7 @@ index 58e46d8f5f..4b75384963 100644
      merge_exception_flags(env, old_flags);
  }
  
-@@ -621,28 +829,28 @@ void helper_fdivr_ST0_FT0(CPUX86State *env)
+@@ -623,28 +831,28 @@ void helper_fdivr_ST0_FT0(CPUX86State *env)
  void helper_fadd_STN_ST0(CPUX86State *env, int st_index)
  {
      int old_flags = save_exception_flags(env);
@@ -528,7 +528,7 @@ index 58e46d8f5f..4b75384963 100644
      merge_exception_flags(env, old_flags);
  }
  
-@@ -2316,7 +2524,19 @@ void helper_fsqrt(CPUX86State *env)
+@@ -2318,7 +2526,19 @@ void helper_fsqrt(CPUX86State *env)
          env->fpus &= ~0x4700;  /* (C3,C2,C1,C0) <-- 0000 */
          env->fpus |= 0x400;
      }
@@ -549,7 +549,7 @@ index 58e46d8f5f..4b75384963 100644
      merge_exception_flags(env, old_flags);
  }
  
-@@ -2338,7 +2558,19 @@ void helper_fsincos(CPUX86State *env)
+@@ -2340,7 +2560,19 @@ void helper_fsincos(CPUX86State *env)
  void helper_frndint(CPUX86State *env)
  {
      int old_flags = save_exception_flags(env);
@@ -572,7 +572,7 @@ index 58e46d8f5f..4b75384963 100644
  
 diff --git a/target/i386/tcg/x87-fast.h b/target/i386/tcg/x87-fast.h
 new file mode 100644
-index 0000000000..8fb5a6f178
+index 0000000..8fb5a6f
 --- /dev/null
 +++ b/target/i386/tcg/x87-fast.h
 @@ -0,0 +1,523 @@

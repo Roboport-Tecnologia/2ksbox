@@ -7,7 +7,7 @@ tests, what the protections we own actually read, a host folder as
 a disc (§8) and a host's own drive (§9). Doc 05 has the problem and the acceptance table; the track
 records are `docs/tracks/m5-cdrom-backend.md` and `m5-dirdisc.md`; the
 disc shelf is doc 07 and patch 52. QEMU function names are exact for the
-pinned tree (v11.1.2; the patches were ported from 9.2.4 in track M21).
+pinned tree (v11.1.4; the patches were ported from 9.2.4 in track M21).
 
 ## 1. Shape
 

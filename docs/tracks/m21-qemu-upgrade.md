@@ -638,6 +638,23 @@ Still open after the merge:
   (9.2 names, "not compiled yet", `tpm-qtest` "not yet run") is fixed.
 - A hand test by the user.
 
+#### Point releases
+
+- **11.1.4** (2026-12-27, from 11.1.2; security and bug fixes). Ported by
+  replaying the queue as commits on 11.1.2 and `git rebase --onto` 11.1.4,
+  which shows each conflict as a 3-way merge; a patch was regenerated only
+  if it no longer applied, and the queue from pristine 11.1.4 gives the
+  rebased tree exactly. After such a merge, look for upstream's changed
+  lines in the code our patches moved or copied: two fixes were there
+  (`patches/qemu/README.md` "Dropped in 11.1.4"). EDK2, SeaBIOS and the
+  subprojects are pinned at the same commits as in 11.1.2. Read the
+  Windows build's new warnings: one was snapshots' array lengths read from
+  the wrong field under MSVC's ABI (patch 112). On Windows
+  export with `git -c core.autocrlf=false archive`, or every hunk fails.
+  On the Air a glib built over the last one's prefix linked its libffi and
+  `package` failed on the missing `LICENSE`; `build-deps.sh` now forces
+  glib's own libffi on macOS as on Windows.
+
 ## Owns
 
 `qemu` (the submodule pin), `scripts/prepare-qemu.sh`,

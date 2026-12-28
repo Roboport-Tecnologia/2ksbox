@@ -376,6 +376,6 @@ a host MIDI port for a real module (doc 20 §8), QEMU in its own process
 | Apple's GL deprecation | Watched. ANGLE or Zink is the escape hatch. |
 | XP on TCG on Apple Silicon | Addressed: integer beyond the P4 1.7, x87 at its speed (M1, M8, M9). |
 | Hosts below DXVK's Vulkan floor | Addressed: Windows' own d3d9 (ADR-007), Wine on the host (ADR-018). |
-| Drift from upstream QEMU | Pinned at v11.1.2 (M21), with a patch queue re-applied by `prepare-qemu.sh`. |
+| Drift from upstream QEMU | Pinned at v11.1.4 (M21; its point releases since), with a patch queue re-applied by `prepare-qemu.sh`. |
 | QEMU dependency bloat | Addressed: unused backends disabled, 175 → 93 shared libraries (the `no-optionals` check). |
 | Protection checks needing dump features | `discx` inspects, verifies and makes negative controls. |

@@ -104,6 +104,7 @@
           <li>On Windows, the right Shift key works in a machine while the player has the keyboard.</li>
           <li>On Windows, 2ksbox also runs on computers without the Windows App Runtime, with classic Windows controls.</li>
           <li>The display drivers changed. Run the guest tools' setup again in your Windows machines to get the fixes for games and for Windows 11's memory.</li>
+          <li>QEMU and the other libraries 2ksbox is built on have their latest security fixes.</li>
         </ul>
       </description>
     </release>

@@ -1,12 +1,13 @@
 # QEMU patch queue
 
 Every change 2ksbox makes to QEMU. The tree is the pinned submodule
-`qemu/` at v11.1.2, plus qemu-3dfx's OpenGL device (`third_party/qemu-3dfx`)
+`qemu/` at v11.1.4, plus qemu-3dfx's OpenGL device (`third_party/qemu-3dfx`)
 wired in by our port of its patch (`patches/qemu-3dfx/`: qemu-3dfx stops
 at 9.2), plus the patches in this directory. Every row was written on 9.2;
 where 11.1 changed a patch's shape, the row says so. Each row's **Drop**
-was re-checked against pristine 11.1.2 (2026-10-04, track M21): none is
-met yet. Rows 11 and 24 carry 11.1 numbers; the rest, and doc 22, are
+was re-checked against pristine 11.1.2 (2026-10-04, track M21): none was
+met. The move to 11.1.4 (2026-12-27) met two, patches 81 and 85, which
+are gone ("Dropped in 11.1.4" below); the other rows were not re-checked. Rows 11 and 24 carry 11.1 numbers; the rest, and doc 22, are
 9.2's. The larger patches are designed in the numbered docs
 (x87 doc 13, SSE doc 16, CD-ROM doc 17, music
 doc 20, Voodoo 2 doc 21); doc 22 measures the TCG patches as a whole.
@@ -132,7 +133,7 @@ because they change only cost, not behaviour. Device-level A/Bs:
 
 Numbers 03, 33 (the Glide host-ops handshake, removed with the Glide
 pass-through, ADR-020) and 57–59 are unused (57–59 are kept for CD-ROM
-backend work, doc 17); the numbers under "Dropped in M21" below are not reused.
+backend work, doc 17); the numbers under "Dropped in 11.1.4" and "Dropped in M21" below are not reused.
 Two files share the number 20.
 
 ### 000-3dfx-darwin-contextalpha
@@ -880,7 +881,7 @@ through libslirp's `slirp_add_unix()` (track M23, doc 24 §2.1). It is how
 the player's SMB server, libsmb, sees a Windows guest's `\\10.0.2.4\…`
 as ordinary per-connection streams; a chardev target carries one
 connection for the machine's life, and `cmd:` spawns a process per
-connection. libslirp (4.9.8) has it on Unix only; on Windows
+connection. libslirp (4.9.9) has it on Unix only; on Windows
 `patches/deps/libslirp/03-windows-unix-guestfwd` turns it on over
 Winsock's `AF_UNIX` (M23 step 7, 2026-11-27).
 **Test:** `tools/win11-spike.py` with `SMB=` (docs/testing.md); the
@@ -905,20 +906,6 @@ the GNU and MSVC winit players and `player-mitsuami`, 2026-10-03; about
 one in twelve crashed before), and `test.sh`'s `companions-env`.
 **Drop:** upstream gives foreign threads a per-thread exit list on
 Windows.
-
-### 081-vga-blank-surface-size
-`vga_draw_blank()` blanks `last_scr_width` x `last_scr_height` of the
-console's surface and trusted an allocated one to be that size. On a
-Win98 boot through the embed library it was not: gdb at the fault showed
-`last_scr` 720x400 (text) over an allocated 640x400 surface, and the last
-row's `memset` ran 320 bytes past it. On Windows an allocated surface is
-a file mapping that ends exactly there, so it faulted in msvcrt (the
-`strncpy+1108` frame) in three boots of six with the MSVC-built player
-(track M22); elsewhere the write lands silently on what follows. An
-allocated surface of another size is now replaced, as a shared one
-always was. How `last_scr` and the surface part is not yet known.
-**Test:** six boots of `base98-br` on each player, none ending early.
-**Drop:** upstream checks the surface's size in `vga_draw_blank()`.
 
 ### 082-hvf-unaligned-section
 HVF tried to unmap a memory section that is not page aligned, and HVF
@@ -992,25 +979,6 @@ the union is 32 bits and `write_val_to_reg`'s 4-byte store writes one
 `target_ulong`; x86_64 compiles as before. **Test:** `test.sh`'s
 `whpx-i386` (SeaBIOS under WHPX to "No bootable device"); XP under WHPX at its desktop in 29 s, `TEST_ACCEL=whpx tools/xp-cdimage-test.sh` passing (2026-10-04).
 **Drop:** upstream builds WHPX into `i386-softmmu` again.
-
-### 085-tb-flush-last-tb
-A use-after-free in upstream's TCG main loop. Since `ebf7a5d294` (QEMU
-10.2), a vCPU in serial context empties a full code buffer *inside*
-`tb_gen_code()` and goes on translating. That is every machine with one
-vCPU, MTTCG included, since `CF_PARALLEL` needs `max_cpus > 1`.
-`cpu_exec_loop()` then chains the block that ran before (`last_tb`),
-which lived in the buffer just emptied: `tb_add_jump()` patches a jump
-into whatever code lies there now and puts the stale pointer on the new
-block's incoming-jump list, and the next invalidation of that block
-(`tb_jmp_unlink`) follows it into host code and segfaults. The loop now
-notes `tb_flush_count` around `tb_gen_code()` and drops `last_tb` when
-it moved. Found on 2026-10-07: Duke Nukem 3D in a Win98 DOS box patches
-its own renderer, fills the buffer, and killed the player within minutes
-(the user, twice; `tools/win98-game-test.sh` with the game, 58 s and
-183 s). **Test:** the same run survives 8 minutes, paused every 3 s or
-not; `smc-guest`'s `tiny-buffer` run covers the in-place flush but did not
-crash the unpatched build. **Drop:** upstream drops
-`last_tb` after its in-place flush.
 
 ### 086-virtio-gpu-sync-ctrl
 `virtio-gpu`'s `sync-ctrl` property (track M22): the control queue runs
@@ -1465,6 +1433,37 @@ by SCSI-2 7.9 another command clears it and runs. UDVD2, FreeDOS's CD
 driver, sends none, so one swap of any image lost it the drive.
 **Test:** `cd-swap`, `cd-swap-dos`. **Drop:** the first half with 51; the
 second when upstream clears the condition.
+
+### 112-vmstate-count-offset-msvc
+QEMU 11.1.4's `vmstate_field_offset()` adds a type check to the offset of
+the field that holds a migrated array's length, and the check is zero only
+where an empty struct has size 0. In Microsoft's ABI it has 4, so in the
+MSVC build every such offset was 4 bytes short and a snapshot took each
+array's length from the field before the right one, in saving and loading
+alike, so a plain `savevm` / `loadvm` does not fail. Found by clang's
+`changes value from 17179869492 to 308` in the first 11.1.4 build
+(2026-12-27); it says nothing for a signed field. The check is now
+`QEMU_BUILD_BUG_ON_ZERO`, zero in both. **Test:** the macro compiled for
+`x86_64-pc-windows-msvc` gives the fields' true offsets (4 less without the
+patch), and the Windows build log has no `changes value from`.
+**Drop:** upstream's `type_check_int64()` no longer uses the size of an
+empty struct.
+
+## Dropped in 11.1.4
+
+Patches the move from 11.1.2 to 11.1.4 (2026-12-27) retired.
+
+| Patch | Why it went |
+|---|---|
+| 081-vga-blank-surface-size | upstream since 11.1.4: `vga_draw_blank()` blanks the surface's own size, and `vga_draw_graphic()` replaces one of another size |
+| 085-tb-flush-last-tb | upstream since 11.1.4: `tb_gen_code()` leaves the CPU loop on a full code buffer instead of flushing in place, so `last_tb` is never chained across a flush. `smc-guest`'s `tiny-buffer` run still covers the path |
+
+Patches 05, 06, 12, 24, 51, 106 and 111 were regenerated. Two take over
+an upstream fix that a plain merge would have missed, since our copy of
+the code is elsewhere: FCOM clears C1 in patch 06's inline compare too,
+and READ CD's range check, which `lba + nb_sectors - 1` could wrap, is
+corrected in patch 51's `cmd_read_cd`, with the disc model's LBAs widened
+as upstream's `IDEState.lba` is.
 
 ## Dropped in M21
 

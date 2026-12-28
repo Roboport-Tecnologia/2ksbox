@@ -50,7 +50,7 @@ Detail in each one's ADR (`docs/10-decisions.md`) or design doc.
   `com.2ksbox.2ksbox-community` (Apple forbids the underscore; the
   registered App IDs, fixed forever once shipped).
 - **QEMU is the base** (ADR-001): our fork as a **patch queue** on the
-  pinned submodule (v11.1.2 + our port of qemu-3dfx, track M21). Not VMware, VirtualBox or 86Box
+  pinned submodule (v11.1.4 + our port of qemu-3dfx, track M21). Not VMware, VirtualBox or 86Box
   as a base (86Box's Voodoo 2 code is vendored as one device, below).
 - **QEMU runs in-process** (`libqemu-embed-<target>`, `embed/`) for
   latency (ADR-002).

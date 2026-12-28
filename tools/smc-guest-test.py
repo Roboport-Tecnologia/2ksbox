@@ -780,8 +780,8 @@ def main():
                         bad += 1
             print("%s: %d/%d cases right%s" % (name, right, len(EXPECTED), note))
     # The same battery in a code buffer small enough to fill over and over
-    # (patch 85). With one vCPU QEMU empties a full buffer in the middle of
-    # translating, and the block that ran before the flush was chained to
+    # (once patch 85, upstream's since 11.1.4). With one vCPU QEMU 11.1.2
+    # emptied a full buffer in the middle of translating, and the block that ran before the flush was chained to
     # the new one from freed memory; the next invalidation of that block
     # walked into garbage. A crash or a wrong sum fails, and so does a run
     # that never flushed, since then it tested nothing. It did not crash the

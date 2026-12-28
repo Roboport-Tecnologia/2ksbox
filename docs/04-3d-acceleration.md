@@ -64,7 +64,7 @@ host can run.
   must come from the same commit (the host checks a signature stamp), so
   the guest-tools ISO is built with each build of our QEMU, never
   downloaded. qemu-3dfx publishes its patch only up to QEMU 9.2, so we
-  carry our own port for the pinned v11.1.2 (ADR-001's amendment,
+  carry our own port for the pinned v11.1.4 (ADR-001's amendment,
   track M21).
 - **Host GL on macOS** is Apple's OpenGL framework (4.1 core / 2.1
   compat), a long-term risk. If Apple removes it, the way out is ANGLE

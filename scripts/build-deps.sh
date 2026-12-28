@@ -113,10 +113,10 @@ done
 # name  version  tarball  sha256  url
 PKGS='
 zlib 1.4 zlib-1.4.tar.gz 02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584 https://zlib.net/fossils/zlib-1.4.tar.gz
-pcre2 10.49 pcre2-10.49.tar.bz2 53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384 https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.bz2
-glib 2.90.2 glib-2.90.2.tar.xz edf473b4f5ee70a31d2410622ee605dc4a2c8c46dbc0ec53c9abbaf3960232fd https://download.gnome.org/sources/glib/2.90/glib-2.90.2.tar.xz
+pcre2 10.50 pcre2-10.50.tar.bz2 7fab184d17d8f24f52deb4eb3782af7484541913cbc75295c5d292b1cf9e1a1d https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.50/pcre2-10.50.tar.bz2
+glib 2.90.3 glib-2.90.3.tar.xz 03210c169b2e5f122fd7e12070c7423f4fbf9139cecdeb9c6a11ef4d46773574 https://download.gnome.org/sources/glib/2.90/glib-2.90.3.tar.xz
 pixman 0.46.4 pixman-0.46.4.tar.gz d09c44ebc3bd5bee7021c79f922fe8fb2fb57f7320f55e97ff9914d2346a591c https://cairographics.org/releases/pixman-0.46.4.tar.gz
-libslirp 4.9.8 libslirp-v4.9.8.tar.gz 8e6419aba575d9b35a188ae3c1f2c4ba5140469100823561122bd890e5b94bae https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.8/libslirp-v4.9.8.tar.gz
+libslirp 4.9.9 libslirp-v4.9.9.tar.gz 687025a9920bbb2ac22359b7fba0a29f445d2707d40e3177b1c4609f5cadf2e3 https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.9/libslirp-v4.9.9.tar.gz
 openssl 3.5.10 openssl-3.5.10.tar.gz 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03 https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
 libtpms 0.10.3 libtpms-0.10.3.tar.gz 624b1bb12f0c491c1bcad7ea5255997a3b2620a05daae3d6ad0f803891cb4723 https://github.com/stefanberger/libtpms/archive/refs/tags/v0.10.3.tar.gz
 spice-protocol 0.14.5 spice-protocol-0.14.5.tar.xz baf58449f6e89d19f475899ad5fb9196fdc46c03cc53233f4e39cf2978f9cff7 https://www.spice-space.org/download/releases/spice-protocol-0.14.5.tar.xz
@@ -395,11 +395,12 @@ while read -r name ver tar sha url; do
       # the subprojects in glib's own tarball (subprojects/packagecache):
       # a stub libintl, since nothing here has a translation to load, and
       # both installed into the prefix as archives beside glib's. On
-      # Windows, the only host whose libffi is the subproject's, always
-      # the subproject: an earlier glib's libffi in the prefix would be
-      # found instead, and the notices would miss its LICENSE (2.90.2
-      # over 2.90.0, the 1.3.0 package, 2026-12-11).
-      local_ffi=(); [ "$OS" != Windows ] || local_ffi=(--force-fallback-for=libffi)
+      # Windows and macOS always the subproject's libffi: an earlier
+      # glib's in the prefix would be found instead, and the notices would
+      # miss its LICENSE (2.90.2 over 2.90.0 on Windows, 2026-12-11;
+      # 2.90.3 over 2.90.2 on a Mac, 2026-12-27). Linux links the
+      # distribution's.
+      local_ffi=(); [ "$OS" = Linux ] || local_ffi=(--force-fallback-for=libffi)
       run "${MESON[@]}" ${local_ffi[@]+"${local_ffi[@]}"} "$b" "$src" -Dtests=false -Dintrospection=disabled -Dglib_debug=disabled \
         -Dman-pages=disabled -Ddtrace=disabled -Dsystemtap=disabled -Dsysprof=disabled \
         -Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled -Dnls=disabled \

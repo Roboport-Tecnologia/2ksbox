@@ -107,6 +107,10 @@ mcopy -n -i "$M" '::/2KSBOX/WINETEST/*' "$OUT/winetest/" 2>/dev/null || true
 echo "=== COM1"; sed 's/\r$//; s/^/   /' "$OUT/com1.log" 2>/dev/null || true
 # a baseline by name (reference/winetest/<f>.txt) or by path
 BL="${WT_BASELINE:-}"; [ -n "$BL" ] && [ ! -f "$BL" ] && BL="$ROOT/reference/winetest/${BL%.txt}.txt"
+# <baseline>-mac.txt: what a Mac's GPU alone answers differently
+if [ -n "$BL" ] && [ "$(uname -s)" = Darwin ] && [ -f "${BL%.txt}-mac.txt" ]; then
+  cat "$BL" "${BL%.txt}-mac.txt" > "$OUT/baseline.txt"; BL="$OUT/baseline.txt"
+fi
 # with a baseline, its verdict is the exit status (scripts/test.sh guest)
 rc=0
 python3 "$ROOT/tools/winetest-summary.py" "$OUT/winetest" ${WT_SAVE:+--save "$WT_SAVE"} ${BL:+--baseline "$BL"} || rc=$?

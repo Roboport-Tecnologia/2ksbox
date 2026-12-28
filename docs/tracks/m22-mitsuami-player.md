@@ -228,7 +228,7 @@ embed library, into a target dir of its own:
    - **Crash at boot:** QEMU's `vga_draw_blank()` blanked 720x400 rows
      into an allocated 640x400 surface, 320 bytes past its file mapping
      (gdb; the `strncpy+1108` frame Windows logged). Three boots of six
-     with the MSVC winit player, none with the GNU one; patch 81. Six
+     with the MSVC winit player, none with the GNU one; patch 81 (upstream's own fix since 11.1.4). Six
      boots of `base98-br` on each player afterwards, none ending early.
    - Win98 offered "Add New Hardware" for a standard PCI VGA adapter on
      every one of those boots (through `-snapshot`), not yet looked at.

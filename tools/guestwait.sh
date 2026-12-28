@@ -88,6 +88,32 @@ if [ "$GW_WIN" = 1 ]; then
   }
 fi
 
+if [ "$(uname -s)" = Darwin ]; then
+  # scripts/test.sh's macOS run environment, for every tool: DXVK dlopens
+  # the Vulkan loader by leaf name, and a DYLD_* variable handed to a script
+  # is stripped by SIP at the #!/usr/bin/env exec. Without it the first
+  # Direct3D context takes QEMU down (SIGSEGV in LibraryFn,
+  # "vkGetInstanceProcAddr not found" just before). The loader's own keg
+  # only, never all of /opt/homebrew/lib (doc 00's ImageIO gotcha).
+  VKLIB=/opt/homebrew/opt/vulkan-loader/lib
+  [ -d "$VKLIB" ] || VKLIB=/opt/homebrew/lib
+  export DYLD_LIBRARY_PATH="$VKLIB${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+  if [ -z "${VK_ICD_FILENAMES:-}" ]; then
+    # this checkout's KosmicKrisp (the driver the app carries), else the SDK's
+    for f in "$HOME"/VulkanSDK/*/macOS/share/vulkan/icd.d/libkosmickrisp_icd.json \
+             "$GW_ROOT/build/kosmickrisp/out/share/vulkan/icd.d/kosmickrisp.json"; do
+      [ -f "$f" ] && export VK_ICD_FILENAMES="$f"
+    done
+  fi
+  export D3DPT_EXEC_LIB="${D3DPT_EXEC_LIB:-$GW_ROOT/build/d3dpt/libd3dpt_exec.dylib}"
+  export D3DPT_DXVK_LIB="${D3DPT_DXVK_LIB:-$GW_ROOT/build/dxvk/src/d3d9/libdxvk_d3d9.dylib}"
+  # BSD realpath has no -m (a path that need not exist yet)
+  realpath() {
+    if [ "${1:-}" = -m ]; then python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$2"
+    else command realpath "$@"; fi
+  }
+fi
+
 gw_wait_sock() {  # <sock> [cap=60]: QEMU is up far enough to talk to
   local sock=$1 cap=${2:-60} t0 t
   t0=$(date +%s)

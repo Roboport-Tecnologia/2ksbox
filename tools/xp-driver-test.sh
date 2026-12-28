@@ -69,22 +69,6 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tools/guestwait.sh"
-if [ "$(uname -s)" = Darwin ]; then
-  # scripts/test.sh's macOS run environment: DXVK dlopens the Vulkan loader
-  # by leaf name, and a DYLD_* variable handed to this script is stripped by
-  # SIP at the #!/usr/bin/env exec. Without it the first Direct3D context
-  # takes QEMU down (DXVK calls the loader it never found: SIGSEGV in
-  # LibraryFn, "vkGetInstanceProcAddr not found" just before). The loader's
-  # own keg only, never all of /opt/homebrew/lib (doc 00's ImageIO gotcha).
-  VKLIB=/opt/homebrew/opt/vulkan-loader/lib
-  [ -d "$VKLIB" ] || VKLIB=/opt/homebrew/lib
-  export DYLD_LIBRARY_PATH="$VKLIB${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
-  if [ -z "${VK_ICD_FILENAMES:-}" ]; then
-    for f in "$HOME"/VulkanSDK/*/macOS/share/vulkan/icd.d/libkosmickrisp_icd.json; do
-      [ -f "$f" ] && export VK_ICD_FILENAMES="$f"
-    done
-  fi
-fi
 IMG="${1:?image.qcow2}"; MODE="${2:?install|ddtest|overlay|modes|vesa|d3d7|d3dgame8|d3dgame9|d3dfeat9|shtest|cktest|cubetest|probe|probes|ebtest|gamma|caps|winetest|cmd|bat}"; shift 2
 OUT="$(gw_path "${OUT:-$ROOT/build/xp-driver-test}")"; mkdir -p "$OUT"
 # DRIVER_ISO= another build's driver ISO: the A/B against an older driver

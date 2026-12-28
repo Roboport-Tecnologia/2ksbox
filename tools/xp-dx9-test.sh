@@ -45,7 +45,7 @@ CACHE="$(gw_path "$(realpath -m "${XPDX9_CACHE:-$ROOT/build/test/xpdx9-cache}")"
 INST="$OUT/inst-files"; mkdir -p "$INST"
 bsdtar -xf "$ISO" -C "$INST" $(bsdtar -tf "$ISO" 2>/dev/null \
   | grep -i -E '^DRIVER/(D3DPTVID\.SYS|D3DPTDISP\.DLL|D3DPTVID\.INF|DRVINST\.EXE)$') 2>/dev/null
-KEY=$( { echo "$(realpath "$IMG") $(stat -c '%s %Y' "$IMG")"
+KEY=$( { echo "$(realpath "$IMG") $(python3 -c 'import os, sys; s = os.stat(sys.argv[1]); print(s.st_size, int(s.st_mtime))' "$IMG")"
          cat "$ROOT/tools/xp-driver-test.sh"
          python3 - "$INST" <<'PY'
 import os, struct, sys

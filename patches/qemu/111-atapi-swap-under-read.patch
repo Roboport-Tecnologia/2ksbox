@@ -23,7 +23,7 @@ freezes). Two faults, each of which left it dead until a reset:
 `tools/cd-swap-dos-test.py` (`cd-swap-dos`) fail without it.
 
 diff --git a/hw/ide/atapi.c b/hw/ide/atapi.c
-index 33c1b35..2e4c5a5 100644
+index f900c9f..4f4d901 100644
 --- a/hw/ide/atapi.c
 +++ b/hw/ide/atapi.c
 @@ -472,7 +472,12 @@ void ide_atapi_medium_changed(IDEState *s)
@@ -39,7 +39,7 @@ index 33c1b35..2e4c5a5 100644
 +    s->atapi_disc_gone = s->atapi_disc_read;
  }
  
- static void cd_data_to_raw(uint8_t *buf, int lba)
+ static void cd_data_to_raw(uint8_t *buf, int64_t lba)
 @@ -551,6 +556,22 @@ static void cd_read_sector_done(IDEState *s)
  }
  
@@ -73,7 +73,7 @@ index 33c1b35..2e4c5a5 100644
      if (s->atapi_disc_read) {
          libdisc *disc = atapi_disc(s);
  
-@@ -894,14 +918,6 @@ static void ide_atapi_cmd_read_pio(IDEState *s, int lba, int nb_sectors,
+@@ -894,14 +918,6 @@ static void ide_atapi_cmd_read_pio(IDEState *s, uint32_t lba,
      ide_atapi_cmd_reply_end(s);
  }
  
@@ -144,7 +144,7 @@ index 2fdcceb..6debffd 100644
      s->tray_locked = 0;
      s->tray_open = 0;
 diff --git a/include/hw/ide/ide-dev.h b/include/hw/ide/ide-dev.h
-index 67d20d7..82f6300 100644
+index 4452cd5..e68441f 100644
 --- a/include/hw/ide/ide-dev.h
 +++ b/include/hw/ide/ide-dev.h
 @@ -148,6 +148,8 @@ struct IDEState {

@@ -225,7 +225,10 @@ by a title (D3DFEAT9's row F checks the path on XP since 2026-10-21, "State").
   `test_texture_transform_flags` 644, both reading float targets back).
   Saved as the Win98 driver baseline, `reference/winetest/w98-driver.txt`
   (165 keys, only ever shrinks; `WT_BASELINE=w98-driver` checks a run
-  against it). `scripts/test.sh guest` / `all` run both on Win98 now
+  against it; one key was added on 2026-12-28, `visual.c:2827`, which the
+  rig fails too: `UpdateSurface` into a cube's +X face was dropped, and
+  the test passed on what the memory held. `blt_level` takes a cube's
+  root as that face now). `scripts/test.sh guest` / `all` run both on Win98 now
   (`win98-dx9`, `win98-winetest`, after the XP stage, ~5 min under TCG):
   the scenes, probes and DDTEST in one boot (`tools/win98-dx9-test.sh`),
   then the suites against that baseline. `D9CTEST.EXE` (new) creates the resources the tests found failing,

@@ -509,6 +509,51 @@ static void blits(IDirect3DDevice9 *dev)
     } else
         bad++;
 
+    /* UpdateSurface into each face of a default-pool cube, twice: the
+     * first face has the cube's own handle, and a copy into it that is
+     * refused leaves the memory of before (Wine's test_cube_wrap). A
+     * source of its own for every copy: d3d9.dll reads it only when the
+     * commands go, so one written again meanwhile gives its last colour */
+    cube = NULL;
+    hr = IDirect3DDevice9_CreateCubeTexture(dev, 16, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &cube, NULL);
+    say("CreateCubeTexture 16 A8R8G8B8 DEFAULT: 0x%08lx\n", hr);
+    if (SUCCEEDED(hr)) {
+        IDirect3DSurface9 *src[2][6] = { { NULL } }, *fs;
+        unsigned pass, x, y;
+
+        for (pass = 0; pass < 2; pass++) {
+            for (f = 0; f < 6; f++) {
+                IDirect3DSurface9 *mem = NULL;
+
+                if (FAILED(IDirect3DDevice9_CreateOffscreenPlainSurface(dev, 16, 16, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &mem, NULL))) {
+                    bad++;
+                    continue;
+                }
+                src[pass][f] = mem;
+                if (SUCCEEDED(IDirect3DSurface9_LockRect(mem, &lr, NULL, 0))) {
+                    for (y = 0; y < 16; y++)
+                        for (x = 0; x < 16; x++)
+                            ((DWORD *)((BYTE *)lr.pBits + y * lr.Pitch))[x] = col[(f + pass) % 6];
+                    IDirect3DSurface9_UnlockRect(mem);
+                }
+                if (SUCCEEDED(IDirect3DCubeTexture9_GetCubeMapSurface(cube, (D3DCUBEMAP_FACES)f, 0, &fs))) {
+                    IDirect3DDevice9_UpdateSurface(dev, mem, NULL, fs, NULL);
+                    IDirect3DSurface9_Release(fs);
+                }
+            }
+            for (f = 0; f < 6; f++) {
+                draw_with(dev, b, (IDirect3DBaseTexture9 *)cube, dir[f][0], dir[f][1], dir[f][2]);
+                sprintf(what, "UpdateSurface cube, pass %u, face %u", pass, f);
+                expect(what, texel(dev, b, 17, 33), col[(f + pass) % 6]);
+            }
+        }
+        for (pass = 0; pass < 2; pass++)
+            for (f = 0; f < 6; f++)
+                if (src[pass][f]) IDirect3DSurface9_Release(src[pass][f]);
+        IDirect3DCubeTexture9_Release(cube);
+    } else
+        bad++;
+
     /* a managed DXT1 texture down to a level smaller than a block */
     hr = IDirect3DDevice9_CreateTexture(dev, 16, 128, 0, 0, D3DFMT_DXT1, D3DPOOL_MANAGED, &tex, NULL);
     say("CreateTexture 16x128 DXT1 MANAGED: 0x%08lx\n", hr);
