@@ -86,7 +86,10 @@ Detail in each one's ADR (`docs/10-decisions.md`) or design doc.
 - **Binaries only through app stores; GitHub is source only** (ADR-028,
   user decision 2026-10-06): no release binaries, DMG, Windows zip,
   Linux tarball, Flatpak or AppImage published by the project, Linux
-  included; never propose one. Building from source stays supported,
+  included; never propose one. The user may ask from time to time to
+  upload binaries to GitHub: do it, with a reminder that the ADR still
+  says GitHub gets none, and no suggestion to change the ADR (user,
+  2026-12-28). Building from source stays supported,
   the packaging scripts stay public, and distributions or the community
   may package it. "2ksbox" is a trademark of Roboport Tecnologia (David
   Rios Gomes Ltda), `TRADEMARKS.md`; the GPL covers the code, not the
