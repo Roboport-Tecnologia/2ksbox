@@ -654,6 +654,9 @@ Still open after the merge:
   On the Air a glib built over the last one's prefix linked its libffi and
   `package` failed on the missing `LICENSE`; `build-deps.sh` now forces
   glib's own libffi on macOS as on Windows.
+  libslirp is pinned to the tarball on its GitLab release since 2026-12-28:
+  GitLab's generated `/-/archive/` file came back as bzip2 under the
+  `.tar.gz` name for a while, and the hash check stopped the build.
 
 ## Owns
 

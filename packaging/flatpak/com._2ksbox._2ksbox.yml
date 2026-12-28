@@ -199,8 +199,8 @@ modules:
         dest: build/deps/src
       # libslirp is linked to qemu, so it needs the same glib and is built together
       - type: file
-        url: https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.9/libslirp-v4.9.9.tar.gz
-        sha256: 687025a9920bbb2ac22359b7fba0a29f445d2707d40e3177b1c4609f5cadf2e3
+        url: https://gitlab.freedesktop.org/-/project/2767/uploads/f16d03f5d0aa51c3cd8eeb7c0b180a45/libslirp-4.9.9.tar.xz
+        sha256: 61629f1bb2b19472a00bcc3be07989b5e7147a914ef59abfc8f22248865584e2
         dest: build/deps/src
       # openssl is needed for for libtpms
       - type: file
