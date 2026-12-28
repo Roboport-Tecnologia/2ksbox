@@ -515,8 +515,9 @@ uint32_t d3dpt_exec_submit(d3dpt_exec_t *xp, void *shm, uint32_t shm_size)
     if (!x || shm_size < D3DPT_SHM_SIZE) return D3DPT_ERR_HOST;
     d3dpt_shm_hdr *hdr = (d3dpt_shm_hdr *)shm;
     check_lost(*x);
-    exec_d11_check_lost(*x);
-    exec_d11_settle(*x, false);      /* flips' readbacks the GPU is done with */
+    /* neither may take the process down, as no record may (below) */
+    try { exec_d11_check_lost(*x); } catch (...) { x->log("d11: replacing the lost device threw"); }
+    try { exec_d11_settle(*x, false); } catch (...) {}      /* flips' readbacks the GPU is done with */
     Batch b = { *x, (uint8_t *)shm, hdr, (uint8_t *)shm + D3DPT_RET_OFFSET };
     uint32_t bytes = hdr->cmd_bytes, count = hdr->cmd_count;
     hdr->batches++;
@@ -565,9 +566,19 @@ int d3dpt_exec_ring(d3dpt_exec_t *xp, void *const *handles, int count, uint32_t 
     /* both devices' flips: Direct3D 11's (RES_SCANOUT) and Direct3D 9's
      * (OP_SCANOUT, v30), each on its own Vulkan device */
     int d11 = 0, ddi = 0;
+    /* kept for a device that replaces a lost one, and only while they
+     * live: the front end frees a ring that was not taken whole, and drops
+     * a taken one here (count 0) before it frees it */
+    x->ring_handles.clear();
     try { d11 = exec_d11_ring(*x, handles, count, w, h); } catch (...) {}
     try { ddi = exec_ddi_ring(*x, handles, count, w, h); } catch (...) {}
-    return d11 > ddi ? d11 : ddi;
+    int took = d11 > ddi ? d11 : ddi;
+    if (count > 0 && handles && took == count) {
+        x->ring_handles.assign(handles, handles + count);
+        x->ring_w = w;
+        x->ring_h = h;
+    }
+    return took;
 }
 
 int d3dpt_exec_ring_slot(d3dpt_exec_t *xp, uint32_t vram_offset, int wait)

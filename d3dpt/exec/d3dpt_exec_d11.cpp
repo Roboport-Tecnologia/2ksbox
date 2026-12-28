@@ -2955,13 +2955,6 @@ static bool ring_import(Exec &x, D11 &d, IDXGIVkInteropDevice1 *interop, VkPhysi
 
 int exec_d11_ring(Exec &x, void *const *handles, int count, uint32_t w, uint32_t h)
 {
-    if (count > 0 && handles) {
-        x.ring_handles.assign(handles, handles + count);
-        x.ring_w = w;
-        x.ring_h = h;
-    } else {
-        x.ring_handles.clear();
-    }
     D11 *d = d11(x);
     if (!d) return 0;
     ring_drop(*d);
@@ -3047,7 +3040,10 @@ bool exec_d11_ctx_destroy(Exec &x, uint32_t ctx)
 
 void exec_d11_release(Exec &x)
 {
-    D11 *&d = d11_of(x);
+    /* detached first: a release that throws (a lost device's) leaks, and
+     * never leaves a half-released one for the next batch */
+    D11 *d = d11_of(x);
+    d11_of(x) = nullptr;
     if (!d) return;
     if (d->ctx && d->idle) d->ctx->SwapDeviceContextState(d->idle, nullptr);
     if (d->ctx) ring_drop(*d);
@@ -3063,7 +3059,6 @@ void exec_d11_release(Exec &x)
     if (d->ctx) d->ctx->Release();
     if (d->dev) d->dev->Release();
     delete d;
-    d = nullptr;
 }
 
 } // namespace d3dpt
