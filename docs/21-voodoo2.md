@@ -221,9 +221,26 @@ after 2 s (`VOODOO2_BLANK_MS`). While black, every line is marked dirty
 at each present, since the display timer presents only frames with dirty
 lines.
 
+**Black when it lets go** (`release-black=<ms>`, 1500; 2026-12-28). A game
+that changes its resolution, or only its screen, closes Glide and opens
+it again: Diablo II does between its 640x480 and 800x600 screens, and the
+800x600 desktop flashed in between (user, on Win98). When VGA_PASS clears,
+the console gets a black surface of the last frame's size, with the
+pass-through left on, so neither the adapter's picture nor its cursor
+appears. The desktop comes back when the time runs out; a card that takes
+the monitor again first goes straight on to "black until the first swap".
+The clock is the host's. The cost is that a game's exit to the desktop
+is 1.5 s of black. `0` shows the VGA at once, the A/B. The takeover's
+log line says how long the monitor was away (`display on (VGA
+pass-through), 488 ms after it went off, black throughout`; Diablo II's
+gaps were 466 to 532 ms on the PC): without
+"black throughout" the gap outlasted the hold and the desktop showed.
+Checks: `switch-black` (no guest), and the `voodoo-guest` battery's last
+phase.
+
 **Reset.** 86Box has no reset entry, but a reboot must give the monitor
 back: the device clears `fbiInit0`, `fbiInit7`, `initEnable` and the
-mapping state and drops the override.
+mapping state and drops the override, with no black.
 
 **Log.** Every 5 s of activity:
 
@@ -358,6 +375,7 @@ on and off (`RECOMP=off`); `DITHER_SUB=off` is the control that fails.
 | `fbmem=2\|4` | 4 | MB of frame buffer |
 | `texmem=2\|4` | **2** | MB per TMU: the 8 MB board. `texmem=4` is the 12 MB board, whose 4 MB TMUs break a 1997 game (§13) |
 | `ramfifo` | on | the ring in guest RAM |
+| `release-black` | 1500 | ms of black when the guest gives the monitor back (§7 "Black when it lets go"); `0`: the VGA at once |
 | `lfb-order` | off | a wait for the ring before an LFB write (§13) |
 | `fifo-off-regs` | off | on: a FIFO-window write with the FIFO off walks the register file, as 86Box does (§11) |
 | `mmio-holes` | on | off: 86Box's per-write count on the MMIO ring (§13) |

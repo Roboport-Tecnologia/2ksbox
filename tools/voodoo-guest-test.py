@@ -1736,6 +1736,7 @@ def main():
     # (a loopback port on Windows, tools/qemuhost.py)
     sock = qemuhost.addr("/tmp", "voodoo-guest-%d" % os.getpid())
     shot_on = os.path.join(OUT, "voodoo.ppm")
+    shot_rel = os.path.join(OUT, "released.ppm")
     shot_off = os.path.join(OUT, "vga.ppm")
     shot_lin = os.path.join(OUT, "linear.ppm")
     shot_f1 = os.path.join(OUT, "fifo1.ppm")
@@ -1745,7 +1746,7 @@ def main():
     shot_sp = os.path.join(OUT, "swapped.ppm")
     shot_wr = os.path.join(OUT, "wrap.ppm")
     shot_td = os.path.join(OUT, "teardown.ppm")
-    for f in (log, qlog, shot_on, shot_off, shot_lin, shot_f1, shot_f2, shot_dith,
+    for f in (log, qlog, shot_on, shot_rel, shot_off, shot_lin, shot_f1, shot_f2, shot_dith,
               shot_order, shot_sp, shot_wr, shot_td, sock):
         if os.path.exists(f):
             os.unlink(f)
@@ -1793,6 +1794,9 @@ def main():
             text = wait_for(log, b"TD SWAPPED", p, 120, "the teardown scene")
             q.screendump(shot_td)
             text = wait_for(log, b"DONE", p, 60, "the guest to finish")
+            # black for release-black ms (doc 21), then the VGA's picture
+            q.screendump(shot_rel)
+            time.sleep(2.0)
             q.screendump(shot_off)
         finally:
             if p.poll() is None:
@@ -2058,6 +2062,11 @@ def main():
     elif FIFO_OFF_REGS == "on" and st_a[0] == st_b[0]:
         print("FAIL fifo-off-regs=on did not decode the burst as register writes: "
               "the control proves nothing")
+        ok = False
+    w, h, frac = fraction(shot_rel, lambda r, g, b: r == g == b == 0)
+    print("    screendump as the Voodoo lets go: %dx%d, %.1f%% black" % (w, h, frac * 100))
+    if frac < 1.0:
+        print("FAIL the screen was not black while the monitor changed hands")
         ok = False
     w, h, frac = red_fraction(shot_off)
     print("    screendump with the Voodoo off: %dx%d, %.1f%% red" % (w, h, frac * 100))

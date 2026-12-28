@@ -125,6 +125,13 @@ struct Voodoo2State {
     int             blank_frames;
     int64_t         blank_since;
     int             shown_w, shown_h;
+    /* black for release-black ms after the guest lets the monitor go: a
+     * game that closes Glide and opens it again for its next screen must
+     * not show the desktop in between (voodoo2_set_override) */
+    QEMUTimer      *release_timer;
+    uint32_t        release_black_ms;
+    bool            releasing;
+    int64_t         released_at;
 
     /* the 5 s activity line */
     QEMUTimer *stats;
@@ -1694,6 +1701,52 @@ voodoo2_console(Voodoo2State *s)
     return s->con;
 }
 
+/* the VGA draws again: make it start from a full frame, into a surface of
+ * its own (ours is freed when it replaces it) */
+static void
+voodoo2_release_monitor(Voodoo2State *s)
+{
+    s->releasing = false;
+    if (s->release_timer) {
+        timer_del(s->release_timer);
+    }
+    graphic_hw_passthrough(s->con, false);
+    s->surface = NULL;
+    qemu_console_hw_invalidate(s->con);
+    qemu_console_hw_update(s->con);
+}
+
+static void
+voodoo2_release_expired(void *opaque)
+{
+    Voodoo2State *s = opaque;
+
+    if (s->releasing) {
+        voodoo2_release_monitor(s);
+    }
+}
+
+/* The monitor goes back to the VGA, behind release-black ms of black. A
+ * game that changes its resolution, or only its screen, closes Glide and
+ * opens it again (Diablo II between its 640x480 and 800x600 screens), and
+ * the desktop showed in between. A monitor was dark then, re-locking to
+ * each card's timings. The pass-through stays on meanwhile, so neither the
+ * adapter's picture nor its cursor appears. */
+static void
+voodoo2_hold_black(Voodoo2State *s)
+{
+    DisplaySurface *cur = qemu_console_surface(s->con);
+    int             w   = cur ? surface_width(cur) : 640;
+    int             h   = cur ? surface_height(cur) : 480;
+
+    s->surface = qemu_create_displaysurface(w, h);
+    memset(surface_data(s->surface), 0, (size_t) surface_stride(s->surface) * h);
+    qemu_console_set_surface(s->con, s->surface);
+    qemu_console_update_full(s->con);
+    s->releasing = true;
+    timer_mod(s->release_timer, s->released_at + s->release_black_ms);
+}
+
 /* fbiInit0 VGA_PASS: vCPU thread, BQL held */
 static void
 voodoo2_set_override(void *opaque, int on)
@@ -1711,15 +1764,41 @@ voodoo2_set_override(void *opaque, int on)
     if (!con) {
         return;
     }
-    graphic_hw_passthrough(con, on);
-    if (!on) {
-        /* the VGA draws again: make it start from a full frame, into a
-         * surface of its own (ours is freed when it replaces it) */
-        s->surface = NULL;
-        qemu_console_hw_invalidate(con);
-        qemu_console_hw_update(con);
+    if (on) {
+        int64_t off_ms = qemu_clock_get_ms(QEMU_CLOCK_REALTIME) - s->released_at;
+
+        graphic_hw_passthrough(con, true);
+        if (s->releasing) {
+            s->releasing = false;
+            timer_del(s->release_timer);
+            info_report("voodoo2: display on (VGA pass-through), %" PRId64
+                        " ms after it went off, black throughout", off_ms);
+        } else if (s->released_at) {
+            info_report("voodoo2: display on (VGA pass-through), %" PRId64
+                        " ms after it went off", off_ms);
+        } else {
+            info_report("voodoo2: display on (VGA pass-through)");
+        }
+        return;
     }
-    info_report("voodoo2: display %s", on ? "on (VGA pass-through)" : "off (VGA back)");
+    s->released_at = qemu_clock_get_ms(QEMU_CLOCK_REALTIME);
+    if (s->release_black_ms && s->release_timer) {
+        voodoo2_hold_black(s);
+    } else {
+        voodoo2_release_monitor(s);
+    }
+    info_report("voodoo2: display off (VGA back)");
+}
+
+/* a reset or the device going away: the VGA at once, no black */
+static void
+voodoo2_give_back_now(Voodoo2State *s)
+{
+    voodoo2_set_override(s, 0);
+    if (s->releasing) {
+        voodoo2_release_monitor(s);
+    }
+    s->released_at = 0;
 }
 
 /* end of a frame with dirty lines: main loop (display timer), BQL held */
@@ -2128,6 +2207,7 @@ voodoo2_realize(PCIDevice *dev, Error **errp)
 
     s->lfb_y_lo = 0xffffffff;
     voodoo2_mmio_ring_reset(s);
+    s->release_timer = timer_new_ms(QEMU_CLOCK_REALTIME, voodoo2_release_expired, s);
     s->stats = timer_new_ms(QEMU_CLOCK_VIRTUAL, voodoo2_stats, s);
     timer_mod(s->stats, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + VOODOO2_STATS_MS);
 
@@ -2147,8 +2227,9 @@ voodoo2_exit(PCIDevice *dev)
         s->stats = NULL;
     }
     if (s->set) {
-        voodoo2_set_override(s, 0);
         uint8_t *ours = NULL;
+
+        voodoo2_give_back_now(s);
 
         /* 86Box's buffer back before its close frees it, and ours freed
          * only after that close has joined the FIFO and render threads,
@@ -2162,6 +2243,10 @@ voodoo2_exit(PCIDevice *dev)
         qemu_vfree(ours);
         s->set = NULL;
         s->v   = NULL;
+    }
+    if (s->release_timer) {
+        timer_free(s->release_timer);
+        s->release_timer = NULL;
     }
     voodoo2_instantiated = false;
 }
@@ -2188,7 +2273,7 @@ voodoo2_reset(DeviceState *dev)
     v->initEnable      = 0;
     v->pci_enable      = 0;
     v->memBaseAddr     = 0;
-    voodoo2_set_override(s, 0);
+    voodoo2_give_back_now(s);
     s->fifo_broken = false;
     voodoo2_fifo_map(s);
 }
@@ -2219,6 +2304,9 @@ static const Property voodoo2_properties[] = {
     /* off: 86Box's own count, a word per write whatever its address (the
      * A/B for Carmageddon's race-start freeze) */
     DEFINE_PROP_BOOL("mmio-holes", Voodoo2State, count_holes, true),
+    /* how long the monitor stays black when the guest gives it back; 0
+     * shows the VGA at once, the A/B */
+    DEFINE_PROP_UINT32("release-black", Voodoo2State, release_black_ms, 1500),
 };
 
 static void

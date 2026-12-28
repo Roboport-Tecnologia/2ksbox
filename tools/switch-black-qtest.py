@@ -19,6 +19,15 @@ It fills a 1024x768 desktop and what lies behind it with one colour, sets
   6. irq=on (the WDDM driver, whose surfaces outlive a mode set) is left
      alone
 
+and, with a Voodoo 2 beside the adapter (doc 21 "Black when it lets go"),
+its VGA_PASS bit written as Glide does:
+
+  7. the monitor given back is black, then the desktop
+  8. taken again inside the black (a game closing and opening Glide for its
+     next screen), it stays black past the first hold's end
+  9. a reset gives it back at once
+ 10. release-black=0 (the A/B) shows the desktop at once
+
 Environment: OUT (default build/test/switch-black), QEMU (or the argument).
 Exit 0 when every check passes.
 """
@@ -37,6 +46,8 @@ VRAM, REGS, DEVFN = 0xE0000000, 0xF0000000, 2 << 3
 ENABLE, WIDTH, HEIGHT, BPP, PITCH, OFFSET, HZ = 0x40, 0x44, 0x48, 0x4C, 0x50, 0x54, 0x58
 OLD, NEW = 0x3366CC, 0x22AA44           # the old desktop, the new mode's picture
 BLACK_S = 0.75                          # the property's default
+VBAR, VDEVFN, FBIINIT0 = 0xD0000000, 5 << 3, 0x210      # the Voodoo 2
+RELEASE_S = 1.5                         # its release-black default
 
 failures = []
 
@@ -48,7 +59,7 @@ def check(ok, what):
 
 
 class Box:
-    def __init__(self, name, props):
+    def __init__(self, name, props, voodoo=None):
         d = os.path.join(OUT, name)
         os.makedirs(d)
         self.ppm = os.path.join(d, "shot.ppm")
@@ -58,6 +69,7 @@ class Box:
             [QEMU, "-accel", "qtest", "-machine", "pc", "-m", "32", "-nodefaults", "-vga", "none",
              "-L", os.path.join(ROOT, "qemu/pc-bios"),
              "-device", "d3dpt-vga,addr=0x02,vgamem_mb=128" + props, "-display", "none",
+             *(["-device", "voodoo2,addr=0x05" + voodoo] if voodoo is not None else []),
              "-qtest", qemuhost.qemu_opt(qt), "-qtest-log", os.devnull,
              "-qmp", qemuhost.qemu_opt(qmp)],
             stdout=self.log, stderr=subprocess.STDOUT)
@@ -73,6 +85,17 @@ class Box:
         for reg, val in ((0x10, VRAM), (0x14, REGS), (0x04, 0x03)):
             self.cmd("outl 0xcf8 0x%x" % (0x80000000 | DEVFN << 8 | reg))
             self.cmd("outl 0xcfc 0x%x" % val)
+        if voodoo is not None:
+            self.voodoo_pci()
+
+    def voodoo_pci(self):
+        """the card's BAR, and initEnable's register-write bit"""
+        for reg, val in ((0x10, VBAR), (0x04, 0x02), (0x40, 0x5001)):
+            self.cmd("outl 0xcf8 0x%x" % (0x80000000 | VDEVFN << 8 | reg))
+            self.cmd("outl 0xcfc 0x%x" % val)
+
+    def voodoo(self, on):
+        self.cmd("writel 0x%x 0x%x" % (VBAR + FBIINIT0, on))
 
     def cmd(self, line):
         self.f.write((line + "\n").encode())
@@ -169,6 +192,42 @@ def main():
     b.mode(800, 600)
     b.fill(0, page, NEW)
     check(b.shot() == (800, 600, {NEW}) and b.pixel(page) == OLD, "irq=on: shown at once, VRAM kept")
+    b.close()
+
+    desk = (1024, 768, {OLD})
+    b = Box("voodoo", "", "")
+    b.desktop()
+    b.shot()
+    b.voodoo(1)
+    b.voodoo(0)
+    check(b.shot() == (1024, 768, {0}), "the Voodoo 2 lets the monitor go: black at first")
+    time.sleep(RELEASE_S + 0.3)
+    check(b.shot() == desk, "and then the desktop")
+    b.voodoo(1)
+    b.voodoo(0)
+    time.sleep(RELEASE_S / 2)
+    b.voodoo(1)
+    time.sleep(RELEASE_S / 2 + 0.3)
+    check(b.shot() == (1024, 768, {0}), "taken again inside the black, the desktop never shows")
+    b.voodoo(0)
+    time.sleep(RELEASE_S + 0.3)
+    check(b.shot() == desk, "and it comes back once the card lets go for good")
+    b.voodoo(1)
+    b.voodoo(0)
+    b.shot()
+    qmpc.cmd(b.q, "system_reset")
+    time.sleep(0.4)
+    # what the adapter shows then is its own (with no CPU, still the old
+    # picture, as with no Voodoo 2): only not the hold's black
+    check(b.shot()[2] != {0}, "a reset gives the monitor back at once")
+    b.close()
+
+    b = Box("voodoo-ab", "", ",release-black=0")
+    b.desktop()
+    b.shot()
+    b.voodoo(1)
+    b.voodoo(0)
+    check(b.shot() == desk, "release-black=0 shows the desktop at once (the A/B)")
     b.close()
 
     print("%d failed" % len(failures) if failures else "all passed")

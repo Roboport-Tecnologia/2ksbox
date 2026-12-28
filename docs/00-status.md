@@ -191,6 +191,13 @@ live in its track doc; fixed things leave this list.
   the switch is in the NT layer, as `core/` is in the prebuilt WDDM and
   Win98 drivers' source hashes.
 
+- **Diablo II on the Voodoo 2 flashed the desktop at every change of
+  screen** (2026-12-28, Win98, user). It closes Glide and opens it again
+  between its 640x480 and 800x600 screens; the monitor is now black for
+  1.5 s when the card lets go (`release-black`, doc 21 "Black when it
+  lets go"), and the log says how long each gap was: 466 to 532 ms in
+  the game. Checked with no guest, by `voodoo-guest` and by hand (user).
+
 - **NFS Most Wanted: anti-aliasing** (2026-12-19). Its anti-aliasing
   never stuck: the driver's D3DCAPS3 was 0, the game read the missing
   `ALPHA_FULLSCREEN_FLIP_OR_DISCARD` as a card that needs
