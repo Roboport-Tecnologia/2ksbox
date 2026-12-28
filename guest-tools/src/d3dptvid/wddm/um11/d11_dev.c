@@ -13,9 +13,19 @@ SIZE_T APIENTRY d11_calc_device_size(D3D10DDI_HADAPTER h, const D3D10DDIARG_CALC
     return sizeof(D11_DEV);
 }
 
+/* the runtime's flush: where it hears of a lost device from a program
+ * that reads no query (Present's own answer reaches DXGI alone) */
+static void flush_said(D11_DEV *d)
+{
+    cmd_flush(d);
+    if (d->lost) {
+        set_error(d, D11_ERR_REMOVED);
+    }
+}
+
 static void APIENTRY d11_flush(D3D10DDI_HDEVICE h)
 { D11_TRACE("d11_flush");
-    cmd_flush(DEV(h));
+    flush_said(DEV(h));
 }
 
 static void APIENTRY d11_destroy_device(D3D10DDI_HDEVICE h)
@@ -121,7 +131,7 @@ static void APIENTRY d11_relocate(D3D10DDI_HDEVICE h, struct D3D11DDI_DEVICEFUNC
 static BOOL APIENTRY d11_flush1(D3D10DDI_HDEVICE h, UINT flags)
 { D11_TRACE("d11_flush1");
     (void)flags;
-    cmd_flush(DEV(h));
+    flush_said(DEV(h));
     return TRUE;
 }
 
@@ -181,6 +191,10 @@ static HRESULT APIENTRY dxgi_present(DXGI_DDI_ARG_PRESENT *p)
     HRESULT hr;
     static ULONG logged;
 
+    lost_probe(d);
+    if (d->lost) {
+        return D11_ERR_REMOVED;
+    }
     if (src && src->vram && !p->Flags.Blt) {
         res_ref(d, D3DPT_D11_RES_SCANOUT, src, p->SrcSubResourceIndex);
     }

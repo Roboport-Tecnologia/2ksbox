@@ -33,6 +33,9 @@
 #define API_CPU_READ 0x20000u
 #define API_MISC_TEXTURECUBE 0x4u
 #define DXGI_DDI_ERR_WASSTILLDRAWING_ ((HRESULT)0x887B0001u)
+/* D3DDDIERR_DEVICEREMOVED: the host's answer to a context whose host
+ * device was lost (d3dpt_exec_d11.cpp's dead_op), and ours to the runtime */
+#define D11_ERR_REMOVED ((HRESULT)0x88760870u)
 
 #define D11_TODO(fn) do { static ULONG n_; if (n_ < 4) { n_++; umd_log("d3d11: todo: %s", fn); } } while (0)
 /* every call, in a process HKLM\SOFTWARE\2ksbox's D3D11Trace names, and
@@ -143,6 +146,11 @@ typedef struct D11_DEV {
     BOOL om_uav_any;
     ULONG errors;
     BOOL v11_1;                                   /* made with the 11.1 interface (Windows 8 on) */
+    /* the host lost the device this one's objects were on (lost_probe):
+     * nothing sent runs any more, and the runtime is told so */
+    BOOL lost;
+    struct D11_QUERY *probe;
+    ULONG presents;
 } D11_DEV;
 
 #define DEV(h) ((D11_DEV *)(h).pDrvPrivate)
@@ -181,6 +189,7 @@ void d11_res_funcs11_1(D3D11_1DDI_DEVICEFUNCS *f);
 void d11_pipe_funcs(D3D11DDI_DEVICEFUNCS *f);
 void d11_pipe_funcs11_1(D3D11_1DDI_DEVICEFUNCS *f);
 void d11_pipe_destroy(D11_DEV *d);
+void lost_probe(D11_DEV *d);
 void d11_views_rotated(D11_DEV *d, D11_RES *const *res, UINT n);
 
 /* d11_dev.c */

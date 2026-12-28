@@ -757,12 +757,19 @@ static void APIENTRY create_query(D3D10DDI_HDEVICE h, const D3D10DDIARG_CREATEQU
     }
 }
 
+static void query_free_page(D11_DEV *d, D11_QUERY *q);
+
 static void APIENTRY destroy_query(D3D10DDI_HDEVICE h, D3D10DDI_HQUERY hq)
 { D11_TRACE("destroy_query");
     D11_DEV *d = DEV(h);
     D11_QUERY *q = (D11_QUERY *)hq.pDrvPrivate;
 
     destroy_obj(d, &q->o);
+    query_free_page(d, q);
+}
+
+static void query_free_page(D11_DEV *d, D11_QUERY *q)
+{
     if (q->res) {
         D3DDDICB_DEALLOCATE da;
 
@@ -863,6 +870,98 @@ static BOOL query_fetch(D11_DEV *d, D11_QUERY *q)
     return TRUE;
 }
 
+/* the answer of the fetch in flight, if its submission has run; `flush`
+ * sends one that is still in the unsubmitted buffer */
+static void query_poll(D11_DEV *d, D11_QUERY *q, BOOL flush)
+{
+    HRESULT lk;
+    BYTE *mem;
+
+    if (!q->pending) {
+        return;
+    }
+    if (al_find(d, q->res->kmt) < d->al_n) {
+        /* the fetch is still in the unsubmitted buffer (a DONOTFLUSH
+         * call queued it): a lock now would read the page as it was */
+        if (flush) {
+            cmd_flush(d);
+        }
+        return;
+    }
+    mem = res_lock(d, q->res, TRUE, &lk);
+    if (mem) {
+        const d3dpt_ret *r = (const d3dpt_ret *)mem;
+        HRESULT got = (HRESULT)r->hr;
+
+        if (got == S_OK && q->get_seq == q->seq) {
+            CopyMemory(q->data, r + 1, D11_QUERY_BYTES);
+            q->have = TRUE;
+        } else if (got == D11_ERR_REMOVED) {
+            if (!d->lost) {
+                umd_log("d3d11: the host lost this device: reported removed");
+            }
+            d->lost = TRUE;
+        } else if (FAILED(got)) {
+            static ULONG logged;
+
+            if (logged++ < 8) {
+                umd_log("d3d11: a query's GetData: the host answered 0x%08x", got);
+            }
+        }
+        res_unlock(d, q->res);
+        q->pending = FALSE;
+    } else if (lk != D3DDDIERR_WASSTILLDRAWING) {
+        q->pending = FALSE;                       /* fetched again by the caller */
+    }
+}
+
+/* Whether the host still has this device, asked at every 16th present
+ * with an event query of the driver's own and never waited for: a program
+ * that only draws and presents reads no answer of the host's, so nothing
+ * else would tell it that the host's GPU was lost and its objects with it
+ * (DWM, and with it the desktop). */
+void lost_probe(D11_DEV *d)
+{
+    D11_QUERY *q = d->probe;
+    UINT *end;
+
+    if (d->lost || d->presents++ % 16) {
+        return;
+    }
+    if (!q) {
+        d3dpt_d11_query *t;
+
+        q = (D11_QUERY *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*q));
+        if (!q) {
+            return;
+        }
+        q->res = result_res(d);
+        if (!q->res) {
+            HeapFree(GetProcessHeap(), 0, q);
+            return;
+        }
+        new_obj(d, &q->o, D3DPT_D11K_QUERY);
+        t = (d3dpt_d11_query *)tok(d, D3DPT_D11_QUERY_CREATE, sizeof(*t), 0);
+        if (t) {
+            t->id = q->o.id;
+            t->type = q->type;                    /* 0: D3D11_QUERY_EVENT */
+            t->misc = 0;
+        }
+        d->probe = q;
+    }
+    query_poll(d, q, FALSE);
+    if (d->lost || q->pending) {
+        return;
+    }
+    q->seq++;
+    q->have = FALSE;
+    end = (UINT *)tok(d, D3DPT_D11_QUERY_END, 4, 0);
+    if (end) {
+        end[0] = q->o.id;
+    }
+    query_fetch(d, q);
+}
+
 /* GetData, never waiting (S_FALSE: not yet, the runtime's
  * WASSTILLDRAWING). It waited before, for the submission that fetched the
  * answer and so for everything queued ahead of it: Unigine Heaven reads
@@ -888,37 +987,10 @@ static void APIENTRY query_get(D3D10DDI_HDEVICE h, D3D10DDI_HQUERY hq, VOID *dat
             return;
         }
     }
-    if (q->pending) {
-        if (al_find(d, q->res->kmt) < d->al_n) {
-            /* the fetch is still in the unsubmitted buffer (a DONOTFLUSH
-             * call queued it): a lock now would read the page as it was */
-            if (!(flags & D3D10_DDI_GET_DATA_DO_NOT_FLUSH)) {
-                cmd_flush(d);
-            }
-        } else {
-            HRESULT lk;
-            BYTE *mem = res_lock(d, q->res, TRUE, &lk);
-
-            if (mem) {
-                const d3dpt_ret *r = (const d3dpt_ret *)mem;
-                HRESULT got = (HRESULT)r->hr;
-
-                if (got == S_OK && q->get_seq == q->seq) {
-                    CopyMemory(q->data, r + 1, D11_QUERY_BYTES);
-                    q->have = TRUE;
-                } else if (FAILED(got)) {
-                    static ULONG logged;
-
-                    if (logged++ < 8) {
-                        umd_log("d3d11: a query's GetData: the host answered 0x%08x", got);
-                    }
-                }
-                res_unlock(d, q->res);
-                q->pending = FALSE;
-            } else if (lk != D3DDDIERR_WASSTILLDRAWING) {
-                q->pending = FALSE;               /* fetched again below */
-            }
-        }
+    query_poll(d, q, !(flags & D3D10_DDI_GET_DATA_DO_NOT_FLUSH));
+    if (d->lost) {
+        set_error(d, D11_ERR_REMOVED);
+        return;
     }
     if (q->have) {
         hr = S_OK;
@@ -954,7 +1026,12 @@ static void APIENTRY set_predication(D3D10DDI_HDEVICE h, D3D10DDI_HQUERY q, BOOL
 
 void d11_pipe_destroy(D11_DEV *d)
 {
-    (void)d;                                      /* each query frees its own result page */
+    /* each query of the runtime's frees its own result page */
+    if (d->probe) {
+        query_free_page(d, d->probe);
+        HeapFree(GetProcessHeap(), 0, d->probe);
+        d->probe = NULL;
+    }
 }
 
 /* ------------------------------------------------------------- bindings */
