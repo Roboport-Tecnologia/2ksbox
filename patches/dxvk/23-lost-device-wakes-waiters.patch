@@ -1,0 +1,62 @@
+diff --git a/src/d3d11/d3d11_context_imm.cpp b/src/d3d11/d3d11_context_imm.cpp
+index 2120f71..73ee921 100644
+--- a/src/d3d11/d3d11_context_imm.cpp
++++ b/src/d3d11/d3d11_context_imm.cpp
+@@ -108,6 +108,11 @@ namespace dxvk {
+         m_flushReason = "Query read-back";
+ 
+       ConsiderFlush(GpuFlushType::ImplicitSynchronization);
++
++      // The answer never comes from a lost device: do not let the
++      // caller spin on it
++      if (m_device->getDeviceStatus() == VK_ERROR_DEVICE_LOST)
++        return DXGI_ERROR_DEVICE_REMOVED;
+     }
+     
+     return hr;
+diff --git a/src/dxvk/dxvk_queue.cpp b/src/dxvk/dxvk_queue.cpp
+index e705ed9..a5b36ee 100644
+--- a/src/dxvk/dxvk_queue.cpp
++++ b/src/dxvk/dxvk_queue.cpp
+@@ -164,8 +164,18 @@ namespace dxvk {
+               trackedSubmitId = entry.latency.frameId;
+           }
+ 
+-          entry.result = entry.submit.cmdList->submit(
+-            m_semaphores, m_timelines, trackedSubmitId);
++          // 2ksbox: DXVK_LOSE_DEVICE=1 in the environment loses the
++          // device at the next submission, once: a test's way in
++          static std::atomic<bool> s_loseOnce = { true };
++          const char* lose = std::getenv("DXVK_LOSE_DEVICE");
++
++          if (lose && lose[0] == '1' && s_loseOnce.exchange(false)) {
++            entry.result = VK_ERROR_DEVICE_LOST;
++          } else {
++            entry.result = entry.submit.cmdList->submit(
++              m_semaphores, m_timelines, trackedSubmitId);
++          }
++
+           entry.timelines = m_timelines;
+         } else if (entry.present.presenter != nullptr) {
+           if (entry.latency.tracker)
+@@ -201,7 +211,19 @@ namespace dxvk {
+       // On success, pass it on to the queue thread
+       { std::unique_lock<dxvk::mutex> lock(m_mutex);
+ 
+-        bool doForward = (entry.result == VK_SUCCESS) ||
++        // A command list that was not submitted goes to the queue thread
++        // too: its resources and signals have to be released there, or a
++        // thread waiting on one (a Map of a staging resource) waits
++        // forever. Its semaphore values never come, so the device counts
++        // as lost whatever the error was, which skips that wait.
++        bool isCmdList = entry.submit.cmdList != nullptr;
++
++        if (isCmdList && entry.result != VK_SUCCESS) {
++          if (m_lastError.exchange(VK_ERROR_DEVICE_LOST) != VK_ERROR_DEVICE_LOST)
++            Logger::err(str::format("DxvkSubmissionQueue: Command submission failed: ", entry.result, ", device lost"));
++        }
++
++        bool doForward = isCmdList || (entry.result == VK_SUCCESS) ||
+           (entry.present.presenter != nullptr && entry.result != VK_ERROR_DEVICE_LOST);
+ 
+         if (doForward) {

@@ -1,0 +1,145 @@
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_buffer.c b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+index 27cd824..64ffc9f 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.c
+@@ -93,6 +93,49 @@ release_allocator(struct kk_cmd_buffer *cmd)
+    cmd->metal.allocator = NULL;
+ }
+ 
++/* Metal hands the kernel a few KiB for every encoder of a command buffer, and
++ * the kernel refuses a command buffer whose share is around 100 MiB: a commit
++ * of 40,000 empty render passes failed with an out of memory error where
++ * 64,000 split over several command buffers of the same commit ran. */
++#define KK_MAX_ENCODERS_PER_CMD_BUF 2048u
++
++/* Released, not returned to the pool: a command buffer keeps the storage it
++ * took from its allocator until its next begin, which may never come. */
++static void
++release_full_cmd_bufs(struct kk_cmd_buffer *cmd)
++{
++   util_dynarray_foreach(&cmd->metal.full_cmd_bufs, mtl_command_buffer *, buf)
++      mtl_release(*buf);
++   util_dynarray_clear(&cmd->metal.full_cmd_bufs);
++}
++
++/* Called before each new encoder, with none open: goes on in a new Metal
++ * command buffer when the current one is full. Encoders are chained with
++ * queue barriers (end_encoder), which hold across command buffers. */
++static void
++count_encoder(struct kk_cmd_buffer *cmd)
++{
++   assert(cmd->metal.render == NULL && cmd->metal.compute == NULL);
++
++   if (cmd->metal.encoder_count >= KK_MAX_ENCODERS_PER_CMD_BUF) {
++      mtl_command_buffer *next =
++         kk_cmd_pool_get_cmd_buf(kk_cmd_buffer_pool(cmd));
++
++      /* Without one, the current command buffer just keeps growing */
++      if (next) {
++         mtl_end_command_buffer(cmd->metal.cmd_buf);
++         util_dynarray_append(&cmd->metal.full_cmd_bufs, cmd->metal.cmd_buf);
++         cmd->metal.cmd_buf = next;
++         cmd->metal.encoder_count = 0u;
++         if (cmd->vk.base.object_name)
++            mtl_command_buffer_set_label(next, cmd->vk.base.object_name);
++         mtl_begin_command_buffer(next, cmd->metal.allocator);
++      }
++   }
++
++   cmd->metal.encoder_count++;
++}
++
+ static void
+ kk_destroy_cmd_buffer(struct vk_command_buffer *vk_cmd_buffer)
+ {
+@@ -105,6 +148,8 @@ kk_destroy_cmd_buffer(struct vk_command_buffer *vk_cmd_buffer)
+ 
+    /* Ensure closed command buffer for safe returns to pool */
+    end_recording(cmd);
++   release_full_cmd_bufs(cmd);
++   util_dynarray_fini(&cmd->metal.full_cmd_bufs);
+    release_allocator(cmd);
+    if (cmd->metal.cmd_buf)
+       kk_cmd_pool_return_cmd_buf(pool, cmd->metal.cmd_buf);
+@@ -149,6 +194,7 @@ kk_create_cmd_buffer(struct vk_command_pool *vk_pool,
+    if (result != VK_SUCCESS)
+       goto alloc_fail;
+ 
++   cmd->metal.full_cmd_bufs = UTIL_DYNARRAY_INIT;
+    cmd->ts_resolves = UTIL_DYNARRAY_INIT;
+    cmd->ts_stage_map = UTIL_DYNARRAY_INIT;
+    cmd->post_render_writes = UTIL_DYNARRAY_INIT;
+@@ -186,6 +232,7 @@ kk_reset_cmd_buffer_internal(struct kk_cmd_buffer *cmd)
+ 
+    /* Ensure closed command buffer so we can start it again */
+    end_recording(cmd);
++   release_full_cmd_bufs(cmd);
+    release_allocator(cmd);
+    kk_cmd_release_resources(dev, cmd);
+ 
+@@ -247,6 +294,7 @@ kk_BeginCommandBuffer(VkCommandBuffer commandBuffer,
+       if (cmd->metal.allocator == NULL)
+          goto fail_allocator;
+    }
++   cmd->metal.encoder_count = 0u;
+    mtl_begin_command_buffer(cmd->metal.cmd_buf, cmd->metal.allocator);
+ 
+    return VK_SUCCESS;
+@@ -291,6 +339,7 @@ cs_start_render(struct kk_cmd_buffer *cmd)
+    /* Ensure no other active encoder, aka compute */
+    cs_end(cmd);
+ 
++   count_encoder(cmd);
+    cmd->metal.render = mtl_new_render_command_encoder_with_descriptor(
+       cmd->metal.cmd_buf, state->render_pass_descriptor);
+ 
+@@ -346,6 +395,7 @@ cs_get_compute(struct kk_cmd_buffer *cmd)
+    }
+ 
+    if (cmd->metal.compute == NULL) {
++      count_encoder(cmd);
+       cmd->metal.compute = mtl_new_compute_command_encoder(cmd->metal.cmd_buf);
+       mtl_compute_set_argument_table(cmd->metal.compute, cmd->argument_table);
+       kk_encoder_update_debug(cmd, cmd->metal.compute);
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_buffer.h b/src/kosmickrisp/vulkan/kk_cmd_buffer.h
+index 46dfa33..36a4fe7 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_buffer.h
++++ b/src/kosmickrisp/vulkan/kk_cmd_buffer.h
+@@ -227,6 +227,11 @@ struct kk_cmd_buffer {
+    struct {
+       mtl_command_allocator *allocator;
+       mtl_command_buffer *cmd_buf;
++      /* Command buffers filled up to KK_MAX_ENCODERS_PER_CMD_BUF before
++       * cmd_buf (mtl_command_buffer *), committed with it, in order. */
++      struct util_dynarray full_cmd_bufs;
++      /* Encoders started in cmd_buf */
++      uint32_t encoder_count;
+       mtl_render_encoder *render;
+       mtl_compute_encoder *compute;
+    } metal;
+diff --git a/src/kosmickrisp/vulkan/kk_queue.c b/src/kosmickrisp/vulkan/kk_queue.c
+index 5509318..5a8c4b8 100644
+--- a/src/kosmickrisp/vulkan/kk_queue.c
++++ b/src/kosmickrisp/vulkan/kk_queue.c
+@@ -98,8 +98,19 @@ kk_queue_commit(struct kk_queue *queue, struct kk_cmd_buffer *cmd,
+    mtl_commit_options *options = mtl_new_commit_options();
+    mtl_commit_options_add_feedback_handler(options, callback, user_data);
+ 
+-   mtl_command_queue_commit(queue->mtl_handle, &cmd->metal.cmd_buf, 1u,
+-                            options);
++   uint32_t full = util_dynarray_num_elements(&cmd->metal.full_cmd_bufs,
++                                              mtl_command_buffer *);
++   if (full == 0u) {
++      mtl_command_queue_commit(queue->mtl_handle, &cmd->metal.cmd_buf, 1u,
++                               options);
++   } else {
++      /* The last one goes in the array for the commit alone */
++      util_dynarray_append(&cmd->metal.full_cmd_bufs, cmd->metal.cmd_buf);
++      mtl_command_queue_commit(
++         queue->mtl_handle,
++         util_dynarray_begin(&cmd->metal.full_cmd_bufs), full + 1u, options);
++      (void)util_dynarray_pop(&cmd->metal.full_cmd_bufs, mtl_command_buffer *);
++   }
+    mtl_release(options);
+ }
+ 

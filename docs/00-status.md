@@ -165,6 +165,15 @@ live in its track doc; fixed things leave this list.
   - Also: D3DGAME8 ignores Windows' shutdown (it quits only on
     `WM_DESTROY` or Escape).
 
+- **A lost host GPU froze Windows 11 on Arm** (2026-12-28, the user's
+  1.4.0 TestFlight build, the "add a user" dialog on a busy Mac). Fixed on
+  the host: Mesa patch 05 (the oversized Metal command buffer), DXVK
+  patch 23 and the executor's `exec_d11_check_lost` (the wait that never
+  ended); the guest's Direct3D 11 driver reports the device removed, so
+  DWM comes back after a loss (`wddm-997084662c593e09`). The user's
+  run of the dialog on the fixed build works; the refusal itself was only
+  reproduced on the host (`tracks/m25-d3d11-umd.md`, the last section).
+
 - **The Godfather's FMVs on the video overlay** (2026-12-18). The game
   closed before its first video on an adapter with no overlay; XP's
   driver now offers one (doc 15 "The video overlay"), checked by OVLTEST

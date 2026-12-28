@@ -3502,8 +3502,28 @@ host_stage() {
         run_check d3dpt-gdi d3dpt-gdi.log build/win/d3dpt-gdi-test.exe || true
       fi
     else fail_note d3dpt-dp2 "(build)"; fi
+    # A Direct3D 11 device lost in the middle of a readback (DXVK patch 23,
+    # exec_d11_check_lost): the batch returns, the old context hears it, a
+    # new one draws. It hung Windows 11 on Arm whole (track M25).
+    if [ "$OS" = Windows ]; then
+      skip d3d11-lost "Linux and macOS (setenv, alarm)"
+    elif c++ -std=c++17 -O2 -o build/d3d11-lost-test tools/d3d11-lost-test.cpp -ldl; then
+      run_check d3d11-lost d3d11-lost.log build/d3d11-lost-test || true
+    else fail_note d3d11-lost "(build)"; fi
   else
     skip d3dpt-dp2 "needs $D3DPT_EXEC_LIB and $D3DPT_DXVK_LIB"
+    skip d3d11-lost "needs $D3DPT_EXEC_LIB and $D3DPT_DXVK_LIB"
+  fi
+
+  # More render passes in one Vulkan command buffer than Metal takes in one
+  # of its own (Mesa patch 05), each pixel checked. A Mac's: elsewhere the
+  # driver is the host's, not ours.
+  if [ "$OS" = Darwin ] && [ -f build/kosmickrisp/out/share/vulkan/icd.d/kosmickrisp.json ]; then
+    if cc -std=c11 -O2 -Ithird_party/dxvk/include/vulkan/include -o build/vk-pass-limit-test tools/vk-pass-limit-test.c; then
+      run_check vk-pass-limit vk-pass-limit.log build/vk-pass-limit-test || true
+    else fail_note vk-pass-limit "(build)"; fi
+  else
+    skip vk-pass-limit "macOS with our KosmicKrisp (scripts/build-kosmickrisp.sh)"
   fi
 
   # The executor in another process, on Wine (docs/tracks/m15-wine-executor.md,

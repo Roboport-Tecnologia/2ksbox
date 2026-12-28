@@ -2376,3 +2376,57 @@ user-mode line around it go to the DEBUG register a character at a time
 from two CPUs, and come out interleaved. The tool's counts of `destroy`
 lines are low for that reason; the orphan count, from the host, is the
 measure.
+
+## A lost host device froze Windows 11 (2026-12-28)
+
+The user, on the 1.4.0 TestFlight build, a busy M1 Air: Settings' "add a
+user" dialog, the link and Back a few times, and the machine froze whole
+(picture, input, QMP, the player's own quit). A `sample` of the player
+showed one chain: the executor's async worker in
+`stage_to_vram`'s `Map`, waiting in DXVK for a staging texture, with
+`exec_lock` held; QEMU's main loop in `d3dpt_vga_gfx_update` waiting for
+that lock with the BQL held; everything else waiting for the BQL. The
+player's log had `VK_ERROR_DEVICE_LOST` on every submission, and the
+system log, in the same millisecond, `IOGPUKernelMappedMemory::getKernelData():
+fail. request=101711872`.
+
+Two faults, each fixed:
+
+- **The loss.** macOS refuses a Metal command buffer of too many encoders
+  (between 32,000 and 40,000 empty render passes), and KosmicKrisp put a
+  whole Vulkan command buffer in one. Mesa patch 05 splits it every
+  2,048. The dialog draws a render pass per small copy; on a copy of the
+  machine, on an idle Mac, its largest was 6,379 (the desktop's 145), so
+  the refusal itself was not reproduced in the guest, only by
+  `tools/vk-pass-limit-test.c`. The user's run of the dialog on the
+  fixed build works (2026-12-28).
+- **The freeze.** DXVK dropped the command list it could not submit, and
+  the `Map` waiting for its resources never woke. DXVK patch 23 wakes it,
+  and the executor (`exec_d11_check_lost`, at each batch) replaces the
+  device, imports the scanout ring again and answers the old contexts'
+  queries with `D3DDDIERR_DEVICEREMOVED`. `tools/d3d11-lost-test.cpp`.
+
+**The guest driver passes that answer on** (`um11/d11_pipe.c`,
+`query_poll` / `lost_probe`; the `wddm-997084662c593e09` build).
+`query_get` used to log the failed fetch and ask again for ever. Now the
+device is marked lost, and query reads, the runtime's flush and Present
+say `D3DDDIERR_DEVICEREMOVED`. A program that reads no query is covered by
+an event query of the driver's own, fetched at every 16th present and
+never waited for.
+
+Measured on copies of the Air's `win11` machine (2026-12-28), the device
+lost on request at the desktop with Notepad open (a KosmicKrisp built to
+return `VK_ERROR_DEVICE_LOST` once), then Paint and Notepad started:
+
+- the host fixes alone, the driver of before: Windows runs on (QMP, the
+  power button, a clean shutdown), and the picture stays black or shows
+  old frames;
+- with the driver: DWM reports the device removed and makes a new one, the
+  desktop and Paint draw right, Explorer and Notepad follow. The Notepad
+  open since before the loss was still black in the last picture, taken as
+  its new device was being made. 20 s after the loss, before anything new
+  was started, the desktop was still an old frame: an idle DWM presents
+  seldom, and the probe goes by presents.
+
+DXVK's d3d9 gets patch 23's wake too, but the executor does not replace a
+lost Direct3D 9 device on DXVK (`check_lost` is the system D3D9's).

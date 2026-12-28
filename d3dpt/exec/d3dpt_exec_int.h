@@ -103,6 +103,13 @@ struct Exec {
     uint32_t vram_size = 0;
     struct Ddi *ddi = nullptr;
     void *d11 = nullptr;            /* M25: the Direct3D 11 side (d3dpt_exec_d11.cpp), made at its first record */
+    /* guest contexts whose host Direct3D 11 device was lost: their objects
+     * went with it (exec_d11_check_lost) */
+    std::unordered_set<uint32_t> d11_dead;
+    /* the scanout ring's images as the front end gave them (its until it
+     * drops the ring), for the device that replaces a lost one */
+    std::vector<void *> ring_handles;
+    uint32_t ring_w = 0, ring_h = 0;
     bool settles = false;           /* v28: the device calls d3dpt_exec_settle before its display reads VRAM */
     /* the batch's records, copied out of the window before they are read:
      * the window is guest memory, and off TCG the device runs a batch
@@ -155,6 +162,7 @@ struct Exec {
     void release_all() {
         scene_end();
         exec_d11_release(*this);
+        d11_dead.clear();
         exec_ddi_release(*this);
         for (auto &kv : objs) if (kv.second.p) kv.second.p->Release();
         objs.clear();
@@ -203,6 +211,8 @@ void exec_ddi_device_reset(Exec &x);
  * (true if it was a Direct3D 11 one) */
 bool exec_d11_op(Batch &b, const d3dpt_cmd *c);
 bool exec_d11_gdi(Batch &b, const d3dpt_cmd *c);   /* v27's GDI record */
+/* at each batch: a Direct3D 11 device the host lost is replaced */
+void exec_d11_check_lost(Exec &x);
 bool exec_d11_available(Exec &x);
 uint32_t exec_d11_msaa(Exec &x);         /* D3DPT_EXEC_FEAT_MSAA's bits, unshifted */
 void exec_d11_sync(Exec &x, uint32_t handle);

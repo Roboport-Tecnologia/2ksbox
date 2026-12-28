@@ -515,6 +515,7 @@ uint32_t d3dpt_exec_submit(d3dpt_exec_t *xp, void *shm, uint32_t shm_size)
     if (!x || shm_size < D3DPT_SHM_SIZE) return D3DPT_ERR_HOST;
     d3dpt_shm_hdr *hdr = (d3dpt_shm_hdr *)shm;
     check_lost(*x);
+    exec_d11_check_lost(*x);
     exec_d11_settle(*x, false);      /* flips' readbacks the GPU is done with */
     Batch b = { *x, (uint8_t *)shm, hdr, (uint8_t *)shm + D3DPT_RET_OFFSET };
     uint32_t bytes = hdr->cmd_bytes, count = hdr->cmd_count;

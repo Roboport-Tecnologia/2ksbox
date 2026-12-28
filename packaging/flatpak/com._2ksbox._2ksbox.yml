@@ -172,8 +172,8 @@ modules:
       # stuff to build on linux, so it's easier to publish and use the binaries
       # directly from github
       - type: file
-        url: https://github.com/Roboport-Tecnologia/2ksbox/releases/download/windows-drivers/wddm-c7dabbc8799bdbb1.tar.gz
-        sha256: 2580b07af5347a73857b9a3ec66885a900cd3fb2ddbcdf348da73c5c01becc4d
+        url: https://github.com/Roboport-Tecnologia/2ksbox/releases/download/windows-drivers/wddm-997084662c593e09.tar.gz
+        sha256: 5d2cfce862c940fcfa4e48eea0a30040a203336d4f96496192e3a6b18e4fdd0e
         dest: build/windows-drivers
       - type: file
         url: https://github.com/Roboport-Tecnologia/2ksbox/releases/download/windows-drivers/viogpudo-67b49dc9f41fd053.tar.gz
