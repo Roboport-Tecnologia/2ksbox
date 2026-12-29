@@ -265,8 +265,25 @@ refused rather than misread.
 `.mdf` holds each track from `start_sector` (index 1) for `length`
 sectors at `start_offset`. The `pregap` sectors are *not* in the file
 and are synthesized as index 0, and track 1's pregap of 150 is never
-addressed. DPM blocks (header byte 0x54) are ignored until a title
-needs timing.
+addressed.
+
+**The measurement blocks** (`mds::measurements`; header word 0x54 points
+at a count and that many offsets): four words (type, unknown, interval,
+entries), then the entries. Type 1 is timing (DPM), a value every
+`interval` sectors; a Crysis DVD has 11,195 at 256. Type 2 lists the
+sectors the drive could not read: FIFA 2002's 584 are exactly the ones
+`discx scan` finds unreadable. Type 4 is in the FIFA dump too, meaning
+unknown. They are reported by `discx info`, not played back, until a
+title needs timing.
+
+**What SecuROM's subchannel marks look like** (2026-12-28, Diablo II's
+CloneCD dumps). Ten sectors between LBA 5000 and 21000 on the play disc,
+and ten on the expansion's, have a Q frame with one bit flipped in the
+relative time, one in the absolute time, and the CRC that belongs to the
+true frame XOR 0x8001. LBA 5000 is marked on both; the install and
+cinematics discs have none. A dump error looks different: the play
+disc's six others are a single flipped CRC bit. `discx subscan` counts
+both kinds as a bad CRC.
 
 ### 2.5 Raw ⇄ cooked and L-EC (`sector.rs`, `ecc.rs`)
 
@@ -819,19 +836,25 @@ Built by `cargo build --release -p libdisc`.
   halves of the raw rule); `repair`; `edges` (range ends, EMODE on the
   wrong type); `subq-synth` (synthesized Q equals the `.sub`, CRC on
   every frame); `toc` (formats 0–2 identical across the three images,
-  format 0 on the ISO as QEMU lays it out); `ccd`; `read-cd-length`
+  format 0 on the ISO as QEMU lays it out); `ccd`; `mds` (stored
+  subchannel or not, the measurement blocks, a cut-short one refused);
+  `read-cd-length`
   (the MMC-3 table); `read-cd-fill`; `dirdisc` (§8); `panic-safety` (a
   corrupt cue is an error string, never an abort).
 - **`discx info` / `dump <image> <what>`** print the layout and any
   responder's bytes (`toc 0 1`, `subq 1000`, `readcd 16 0 0xf8 1`); the
-  oracle for `atapi-guest`.
+  oracle for `atapi-guest`. `info` also says whether the subchannel is
+  the disc's own or synthesized, and for an MDS, a DVD's too, whether it
+  has timing (DPM) and a bad-sector list: what a SecuROM or SafeDisc dump
+  needs.
 - **`discx scan <image>`** L-EC-checks every sector of a real dump and
   splits the failures the way a guest meets them: read anyway (EDC
   intact), read after the decoder repairs them, or unreadable, listing
   the last. On a protection band every failure must be unreadable.
   **`subscan`** does the same for stored subchannel (Q CRC failures,
   clustering, how often `subq::synthesize` reproduces the disc's
-  frames).
+  frames), and says so when nothing is stored, where a clean result
+  means nothing.
 - **`discx repair <image> <outdir>`** writes the negative control
   (§2.6b): every L-EC-failing sector's EDC, reserved gap and ECC
   regenerated over the dumped user data (SafeDisc's `0x55` stays), each

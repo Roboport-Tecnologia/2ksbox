@@ -802,6 +802,18 @@ impl Disc {
         Ok(())
     }
 
+    /// How many sectors have a subchannel of the disc's own. `read_sub`
+    /// synthesizes the others', so those say nothing about the disc.
+    pub fn stored_sub_sectors(&self) -> u64 {
+        let raw_drive = self.drive.as_ref().is_some_and(|d| d.raw_subchannel());
+        let stored = |e: &&Extent| {
+            e.sub.is_some()
+                || matches!(e.source, Source::File { layout: Layout::Raw2352Sub96, .. })
+                || (raw_drive && matches!(e.source, Source::Drive { raw: true }))
+        };
+        self.sessions.iter().flat_map(|s| &s.tracks).flat_map(|t| &t.extents).filter(stored).map(|e| e.count as u64).sum()
+    }
+
     /// The 96 subchannel bytes (deinterleaved P..W) of the sector at
     /// `lba`: stored when the extent has a `.sub`, synthesized otherwise.
     pub fn read_sub(&self, lba: i32, out: &mut [u8; 96]) -> Result<()> {

@@ -494,7 +494,7 @@ another.
 
 | Tool | Proves / runs |
 |---|---|
-| `target/release/discx` | the CD model (doc 17): `selftest <dir>` (`libdisc`), `info`/`dump`, `scan` (L-EC per sector, failures split into read-anyway / repaired / unreadable; a protection band must be all unreadable), `repair <image> <out>` (the negative-control copy), `subscan`, `convert`, `export`, `mktree` |
+| `target/release/discx` | the CD model (doc 17): `selftest <dir>` (`libdisc`), `info` (also whether an image has its own subchannel, and an MDS's timing and bad-sector list) / `dump`, `scan` (L-EC per sector, failures split into read-anyway / repaired / unreadable; a protection band must be all unreadable), `repair <image> <out>` (the negative-control copy), `subscan`, `convert`, `export`, `mktree` |
 | `tools/cdprobe.asm` | `CDPROBE.COM`: what a DOS CD driver answers through MSCDEX (drive count, drive check, the IOCTL INPUT subfunctions), for any DOS; build line in its header |
 | `tools/cd-swap-test.py` | a disc swapped or ejected in the middle of a DMA read, over qtest with no guest: QEMU answers, the read ends (data or an error, never BUSY for good), the new disc reads; a cue sheet, a folder and an ISO, each after a control read with no swap (patch 111); `cd-swap` |
 | `tools/cd-swap-dos-test.py [cue\|folder\|iso ...]` | FreeDOS with UDVD2 (by PIO) and SHSUCDX: a disc swapped in the middle of a copy, and at the next key, 7 s later (SHSUCDX looks for a new disc only then), the guest reads the new one; a cue sheet, a folder and an ISO (patch 111); fetches the CD driver once; `cd-swap-dos` |

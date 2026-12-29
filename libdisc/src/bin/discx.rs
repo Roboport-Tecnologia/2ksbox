@@ -1,7 +1,8 @@
 //! discx: the libdisc exerciser (doc 17 §6.1).
 //!
 //!   discx selftest <outdir>            write synthetic images, check the model through them
-//!   discx info <image>                 sessions, tracks, indices, extents
+//!   discx info <image>                 sessions, tracks, indices, extents; whether the subchannel is the
+//!                                      disc's own, and an MDS's timing (DPM) and bad-sector list
 //!   discx scan <image> [first] [count] every sector classified and L-EC verified: kinds, failures, ranges
 //!   discx subscan <image> [first] [count]  every sector's stored subchannel: Q CRC failures and how they
 //!                                      cluster, and how often subq::synthesize reproduces the disc's own frames
@@ -28,6 +29,7 @@ use std::ffi::CString;
 
 use libdisc::capi::{self, LibdiscSectorInfo, LibdiscTrackInfo};
 use libdisc::msf::Msf;
+use libdisc::mds::{self, Measurement};
 use libdisc::{sector, subq, Disc, TrackMode};
 
 /// A disc opened through the C API in `capi.rs`, the boundary QEMU's
@@ -965,6 +967,69 @@ fn check_read_cd_fill(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// An MDS with and without a stored subchannel and measurement blocks, and
+/// a cut-short block that must be an error, not a crash.
+fn check_mds(dir: &Path) -> Result<(), String> {
+    const SECTORS: u32 = 300;
+    let le = |v: &[u32]| v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
+    let write = |stem: &str, sub: bool, blocks: &[Vec<u32>], cut: usize| -> Result<PathBuf, String> {
+        let size: u16 = if sub { 2448 } else { 2352 };
+        let mut m = vec![0u8; 0x58 + 24 + 3 * 80 + 8];
+        m[..16].copy_from_slice(b"MEDIA DESCRIPTOR");
+        m[16..18].copy_from_slice(&[1, 5]);
+        m[0x14] = 1; // sessions
+        m[0x50..0x54].copy_from_slice(&0x58u32.to_le_bytes());
+        m[0x58 + 8] = 1; // the session's number, its entries, where they are
+        m[0x58 + 10] = 3;
+        m[0x58 + 20..0x58 + 24].copy_from_slice(&0x70u32.to_le_bytes());
+        // A0, the lead-out (LBA 300 is 00:06:00) and track 1
+        for (i, (point, pmsf)) in [(0xA0, [1, 0, 0]), (0xA2, [0, 6, 0]), (1, [0, 2, 0])].into_iter().enumerate() {
+            let t = 0x70 + i * 80;
+            m[t..t + 3].copy_from_slice(&[0xAA, if sub { 8 } else { 0 }, 0x14]);
+            m[t + 4] = point;
+            m[t + 9..t + 12].copy_from_slice(&pmsf);
+            m[t + 16..t + 18].copy_from_slice(&size.to_le_bytes());
+        }
+        let extra = m.len() - 8;
+        m[0x70 + 2 * 80 + 12..0x70 + 2 * 80 + 16].copy_from_slice(&(extra as u32).to_le_bytes());
+        m[extra + 4..extra + 8].copy_from_slice(&SECTORS.to_le_bytes());
+        if !blocks.is_empty() {
+            let list = m.len();
+            m[0x54..0x58].copy_from_slice(&(list as u32).to_le_bytes());
+            let mut at = list + 4 + blocks.len() * 4;
+            m.extend(le(&[blocks.len() as u32]));
+            for b in blocks {
+                m.extend(le(&[at as u32]));
+                at += b.len() * 4;
+            }
+            blocks.iter().for_each(|b| m.extend(le(b)));
+        }
+        m.truncate(m.len() - cut);
+        let path = dir.join(format!("{stem}.mds"));
+        fs::write(&path, m).map_err(|e| e.to_string())?;
+        fs::write(dir.join(format!("{stem}.mdf")), vec![0u8; SECTORS as usize * size as usize]).map_err(|e| e.to_string())?;
+        Ok(path)
+    };
+    let e = |e: libdisc::Error| e.to_string();
+
+    let plain = write("plain-mds", false, &[], 0)?;
+    expect("sectors", Disc::open(&plain).map_err(e)?.sector_count(), SECTORS)?;
+    expect("no stored subchannel", Disc::open(&plain).map_err(e)?.stored_sub_sectors(), 0)?;
+    expect("no measurements", mds::measurements(&plain).map_err(e)?, vec![])?;
+
+    let blocks = [vec![1, 0, 256, 3, 2467, 4933, 7398], vec![2, 4, 1, 2, 11, 28], vec![4, 0, 10, 1, 224]];
+    let full = write("measured-mds", true, &blocks, 0)?;
+    expect("stored subchannel", Disc::open(&full).map_err(e)?.stored_sub_sectors(), SECTORS as u64)?;
+    let want = vec![Measurement::Timing { interval: 256, count: 3 }, Measurement::BadSectors(vec![11, 28]), Measurement::Unknown(4)];
+    expect("measurements", mds::measurements(&full).map_err(e)?, want)?;
+
+    let short = write("short-mds", true, &blocks[..1], 4)?;
+    match mds::measurements(&short) {
+        Err(_) => Ok(()),
+        Ok(m) => Err(format!("a cut-short block was read as {m:?}")),
+    }
+}
+
 fn selftest(dir: &Path) -> i32 {
     let mut ck = Checks { fails: 0, passes: 0 };
     let raw1 = match generate(dir) {
@@ -982,6 +1047,7 @@ fn selftest(dir: &Path) -> i32 {
     ck.report("subq-synth", check_subq(dir));
     ck.report("toc", check_toc(dir));
     ck.report("ccd", check_ccd(dir));
+    ck.report("mds", check_mds(dir));
     ck.report("read-cd-length", check_read_cd_lengths());
     ck.report("read-cd-fill", check_read_cd_fill(dir));
     ck.report("dirdisc", check_dirdisc(dir));
@@ -1031,6 +1097,45 @@ fn info(disc: &Disc) {
             }
         }
     }
+}
+
+/// Where the subchannel comes from: a protection's marks are only in a
+/// stored one.
+fn sub_origin(disc: &Disc) -> String {
+    match (disc.stored_sub_sectors(), disc.sector_count() as u64) {
+        (0, _) => "not stored (made up from the TOC: a protection's marks are lost)".into(),
+        (n, all) if n >= all => "stored for every sector".into(),
+        (n, all) => format!("stored for {n} of {all} sectors"),
+    }
+}
+
+/// What an MDS's dumping program measured. For a DVD image too, whose
+/// layout `Disc::open` refuses.
+fn info_measurements(path: &Path) -> Result<(), String> {
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mds")) {
+        return Ok(());
+    }
+    let blocks = mds::measurements(path).map_err(|e| e.to_string())?;
+    if !blocks.iter().any(|b| matches!(b, Measurement::Timing { .. })) {
+        outln!("timing (DPM)  none");
+    }
+    let mut unknown: BTreeMap<u32, u32> = BTreeMap::new();
+    for b in &blocks {
+        match b {
+            Measurement::Timing { interval, count } => {
+                outln!("timing (DPM)  {count} measurements, one every {interval} sectors (2ksbox does not use them)")
+            }
+            Measurement::BadSectors(l) => match (l.first(), l.last()) {
+                (Some(a), Some(z)) => outln!("bad sectors   {} listed, {a} to {z}", l.len()),
+                _ => outln!("bad sectors   an empty list"),
+            },
+            Measurement::Unknown(kind) => *unknown.entry(*kind).or_default() += 1,
+        }
+    }
+    for (kind, n) in unknown {
+        outln!("unknown       {n} block(s) of type {kind}");
+    }
+    Ok(())
 }
 
 /// Walk the disc: kind histogram, L-EC failures (listed as ranges), and
@@ -1284,6 +1389,11 @@ fn write_all_at(h: &mut fs::File, buf: &[u8], offset: u64) -> std::io::Result<()
 fn subscan(disc: &Disc, first: i32, count: Option<i32>) -> Result<(), String> {
     let n = disc.sector_count() as i32;
     let end = count.map(|c| (first + c).min(n)).unwrap_or(n);
+
+    outln!("subchannel    {}", sub_origin(disc));
+    if disc.stored_sub_sectors() == 0 {
+        outln!("  nothing to check: every frame below is this program's own");
+    }
 
     let mut seen = 0u64;
     let mut bad: Vec<i32> = Vec::new();
@@ -2003,10 +2113,18 @@ fn main() {
         "info" => match Disc::open(Path::new(&args[2])) {
             Ok(d) => {
                 info(&d);
-                0
+                outln!("subchannel    {}", sub_origin(&d));
+                match info_measurements(Path::new(&args[2])) {
+                    Ok(()) => 0,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        1
+                    }
+                }
             }
             Err(e) => {
                 eprintln!("{e}");
+                let _ = info_measurements(Path::new(&args[2]));
                 1
             }
         },

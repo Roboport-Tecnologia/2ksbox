@@ -2,8 +2,8 @@
 //! because real dumps exist): the `.mds` descriptor names sessions, tracks
 //! (lead-in entries included, replayed as the raw TOC), per-track sector
 //! size (2048, 2352, 2448 = raw + 96 bytes interleaved subchannel), file
-//! offsets and lengths; the `.mdf` holds the sectors. DPM blocks (timing)
-//! are ignored for now.
+//! offsets and lengths; the `.mdf` holds the sectors. The timing (DPM) and
+//! bad-sector blocks are only reported (`measurements`), not played back.
 
 use std::path::Path;
 
@@ -254,12 +254,62 @@ pub fn parse(mds: &[u8], mds_path: &Path) -> Result<Disc> {
     Ok(disc)
 }
 
+/// A block of what the dumping program measured, from the list header byte
+/// 0x54 points at (CD and DVD images alike).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Measurement {
+    /// Type 1, data position measurement: a value every `interval` sectors.
+    Timing { interval: u32, count: u32 },
+    /// Type 2: the sectors the drive could not read (SafeDisc's band).
+    BadSectors(Vec<u32>),
+    /// A type nobody has identified.
+    Unknown(u32),
+}
+
+/// The measurement blocks of a descriptor; empty when it has none.
+pub fn measurements(path: &Path) -> Result<Vec<Measurement>> {
+    let mds = read(path)?;
+    let bad = |what: &str| Error::Invalid(format!("{}: {}", path.display(), what));
+    if mds.len() < 0x58 || &mds[..16] != b"MEDIA DESCRIPTOR" {
+        return Err(bad("not an MDS file"));
+    }
+    let word = |o: usize| mds.get(o..o.checked_add(4)?).map(|b| u32le(b, 0));
+    let list = u32le(&mds, 0x54) as usize;
+    if list == 0 {
+        return Ok(Vec::new());
+    }
+    let count = word(list).ok_or_else(|| bad("bad measurement list"))? as usize;
+    if count > mds.len() / 4 {
+        return Err(bad("bad measurement list"));
+    }
+    let mut out = Vec::new();
+    for i in 0..count {
+        let short = || bad(&format!("measurement block {i} is cut short"));
+        let at = word(list + 4 + i * 4).ok_or_else(short)? as usize;
+        // type, a word of unknown use, the interval, the number of entries
+        let (kind, interval, n) = match (word(at), word(at + 8), word(at + 12)) {
+            (Some(kind), Some(interval), Some(n)) => (kind, interval, n),
+            _ => return Err(short()),
+        };
+        let entries = (at + 16).checked_add(n as usize * 4).and_then(|end| mds.get(at + 16..end)).ok_or_else(short)?;
+        out.push(match kind {
+            1 => Measurement::Timing { interval, count: n },
+            2 => Measurement::BadSectors(entries.chunks_exact(4).map(|b| u32le(b, 0)).collect()),
+            _ => Measurement::Unknown(kind),
+        });
+    }
+    Ok(out)
+}
+
 pub fn open(path: &Path) -> Result<Disc> {
+    parse(&read(path)?, path)
+}
+
+fn read(path: &Path) -> Result<Vec<u8>> {
     // a descriptor is a few KiB: not a whole big file read for one named .mds
     let len = std::fs::metadata(path).map_err(|e| Error::Invalid(format!("{}: {}", path.display(), e)))?.len();
     if len > 16 << 20 {
         return Err(Error::Invalid(format!("{}: {len} bytes is no MDS descriptor", path.display())));
     }
-    let bytes = std::fs::read(path).map_err(|e| Error::Invalid(format!("{}: {}", path.display(), e)))?;
-    parse(&bytes, path)
+    std::fs::read(path).map_err(|e| Error::Invalid(format!("{}: {}", path.display(), e)))
 }
