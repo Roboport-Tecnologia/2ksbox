@@ -837,7 +837,8 @@ Built by `cargo build --release -p libdisc`.
   wrong type); `subq-synth` (synthesized Q equals the `.sub`, CRC on
   every frame); `toc` (formats 0–2 identical across the three images,
   format 0 on the ISO as QEMU lays it out); `ccd`; `mds` (stored
-  subchannel or not, the measurement blocks, a cut-short one refused);
+  subchannel or not, the measurement blocks, cut-short and overlapping
+  ones refused);
   `read-cd-length`
   (the MMC-3 table); `read-cd-fill`; `dirdisc` (§8); `panic-safety` (a
   corrupt cue is an error string, never an abort).

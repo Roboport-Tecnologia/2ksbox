@@ -968,7 +968,8 @@ fn check_read_cd_fill(dir: &Path) -> Result<(), String> {
 }
 
 /// An MDS with and without a stored subchannel and measurement blocks, and
-/// a cut-short block that must be an error, not a crash.
+/// a cut-short block and overlapping ones that must be errors, not a crash
+/// or all the memory.
 fn check_mds(dir: &Path) -> Result<(), String> {
     const SECTORS: u32 = 300;
     let le = |v: &[u32]| v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
@@ -1025,8 +1026,23 @@ fn check_mds(dir: &Path) -> Result<(), String> {
 
     let short = write("short-mds", true, &blocks[..1], 4)?;
     match mds::measurements(&short) {
+        Err(_) => {}
+        Ok(m) => return Err(format!("a cut-short block was read as {m:?}")),
+    }
+
+    // ten list entries naming the same big block
+    let mut many = vec![[vec![2, 4, 1, 1000], vec![7; 1000]].concat()];
+    many.resize(10, vec![4, 0, 10, 0]);
+    let same = write("overlap-mds", true, &many, 0)?;
+    let mut m = fs::read(&same).map_err(|e| e.to_string())?;
+    let list = u32::from_le_bytes(m[0x54..0x58].try_into().unwrap()) as usize;
+    for i in 1..10 {
+        m.copy_within(list + 4..list + 8, list + 4 + i * 4);
+    }
+    fs::write(&same, m).map_err(|e| e.to_string())?;
+    match mds::measurements(&same) {
         Err(_) => Ok(()),
-        Ok(m) => Err(format!("a cut-short block was read as {m:?}")),
+        Ok(m) => Err(format!("overlapping blocks were read: {} of them", m.len())),
     }
 }
 

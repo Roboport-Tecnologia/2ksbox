@@ -283,6 +283,9 @@ pub fn measurements(path: &Path) -> Result<Vec<Measurement>> {
         return Err(bad("bad measurement list"));
     }
     let mut out = Vec::new();
+    // Blocks do not overlap, so together they fit in the file. Without this
+    // a list naming one big block over and over would take all the memory.
+    let mut left = mds.len();
     for i in 0..count {
         let short = || bad(&format!("measurement block {i} is cut short"));
         let at = word(list + 4 + i * 4).ok_or_else(short)? as usize;
@@ -292,6 +295,7 @@ pub fn measurements(path: &Path) -> Result<Vec<Measurement>> {
             _ => return Err(short()),
         };
         let entries = (at + 16).checked_add(n as usize * 4).and_then(|end| mds.get(at + 16..end)).ok_or_else(short)?;
+        left = left.checked_sub(16 + entries.len()).ok_or_else(|| bad("the measurement blocks overlap"))?;
         out.push(match kind {
             1 => Measurement::Timing { interval, count: n },
             2 => Measurement::BadSectors(entries.chunks_exact(4).map(|b| u32le(b, 0)).collect()),
