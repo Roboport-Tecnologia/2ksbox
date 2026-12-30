@@ -725,6 +725,72 @@ static void back_alpha(IDirect3D9 *d3d, HWND wnd)
     }
 }
 
+/* A game that ends with its queries alive: full screen in a mode that is
+ * not the desktop's, 200 occlusion queries counted, then out with nothing
+ * released. 0 when the count came, 2 when it never did (a game loops on
+ * that for good), 1 for anything else */
+static int query_child(IDirect3D9 *d3d, HWND wnd)
+{
+    D3DPRESENT_PARAMETERS pp;
+    IDirect3DDevice9 *dev = NULL;
+    static IDirect3DQuery9 *q[200];         /* more than the 128 the driver had room for */
+    DWORD count, t;
+    HRESULT hr;
+    unsigned i;
+
+    memset(&pp, 0, sizeof pp);
+    pp.BackBufferWidth = 640;
+    pp.BackBufferHeight = 480;
+    pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+    pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    pp.hDeviceWindow = wnd;
+    if (FAILED(IDirect3D9_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, wnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev)))
+        return 1;
+    for (i = 0; i < 200; i++) {
+        if (FAILED(IDirect3DDevice9_CreateQuery(dev, D3DQUERYTYPE_OCCLUSION, &q[i])))
+            return 1;
+        IDirect3DQuery9_Issue(q[i], D3DISSUE_BEGIN);
+        IDirect3DDevice9_Clear(dev, 0, NULL, D3DCLEAR_TARGET, 0xff203040, 1.0f, 0);
+        IDirect3DQuery9_Issue(q[i], D3DISSUE_END);
+        t = GetTickCount();
+        while ((hr = IDirect3DQuery9_GetData(q[i], &count, sizeof count, D3DGETDATA_FLUSH)) == S_FALSE)
+            if (GetTickCount() - t > 3000)
+                return 2;
+        if (hr != S_OK)
+            return 1;
+    }
+    IDirect3DDevice9_Present(dev, NULL, NULL, NULL, NULL);
+    return 0;
+}
+
+/* that game three times over: each run must get its counts */
+static void queries(const char *self)
+{
+    char cmd[MAX_PATH + 32];
+    unsigned i;
+
+    for (i = 1; i <= 3; i++) {
+        STARTUPINFOA si;
+        PROCESS_INFORMATION pi;
+        DWORD code = 99;
+
+        memset(&si, 0, sizeof si);
+        si.cb = sizeof si;
+        sprintf(cmd, "\"%s\" -query-child", self);
+        if (CreateProcessA(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+            if (WaitForSingleObject(pi.hProcess, 30000) != WAIT_OBJECT_0)
+                TerminateProcess(pi.hProcess, 98);
+            WaitForSingleObject(pi.hProcess, 5000);
+            GetExitCodeProcess(pi.hProcess, &code);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+        if (code) bad++;
+        say("%s run %u: %s (%lu)\n", code ? "FAIL" : "ok  ", i,
+            code == 0 ? "every query answered" : code == 2 ? "a query never answered" : "it could not run", code);
+    }
+}
+
 int main(int argc, char **argv)
 {
     IDirect3D9 *(WINAPI *create)(UINT);
@@ -737,9 +803,20 @@ int main(int argc, char **argv)
     IDirect3D9 *d3d;
     unsigned i;
 
-    out = guest_log_open("D9CTEST.LOG", "w");
+    if (argc >= 2 && !strcmp(argv[1], "-query-child"))
+        out = stdout;                       /* the log is the parent's */
+    else
+        out = guest_log_open("D9CTEST.LOG", "w");
     if (!out)
         out = stdout;
+    if (argc >= 2 && !strcmp(argv[1], "-query")) {
+        char self[MAX_PATH] = "";
+
+        GetModuleFileNameA(NULL, self, sizeof self - 1);
+        queries(self);
+        say("D9CTEST: query, %u failed\n", bad);
+        return bad != 0;
+    }
     lib = LoadLibraryA("d3d9.dll");
     create = lib ? (void *)GetProcAddress(lib, "Direct3DCreate9") : NULL;
     d3d = create ? create(D3D_SDK_VERSION) : NULL;
@@ -766,6 +843,8 @@ int main(int argc, char **argv)
         say("D9CTEST: done\n");
         return 0;
     }
+    if (argc >= 2 && !strcmp(argv[1], "-query-child"))
+        ExitProcess(query_child(d3d, wnd)); /* nothing released, on purpose */
     if (argc >= 2 && !strcmp(argv[1], "-alpha")) {
         back_alpha(d3d, wnd);
         IDirect3D9_Release(d3d);

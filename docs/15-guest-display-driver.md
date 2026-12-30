@@ -1767,7 +1767,15 @@ layer since M16 step 5, doc 19).
   runtime has freed the query by then, and its parser copies each
   response into whatever its id looks up, so one for a deleted query was
   a write through NULL in `d3d9.dll` (Crysis ends a query and deletes it
-  in one batch when a saved game loads from the main menu).
+  in one batch when a saved game loads from the main menu). The table
+  is global, like the contexts' (`core_ctx.c`), with room for 128 per
+  context (2048; a query past the end is never answered): a full-screen game that
+  exits with its queries alive has the mode put back before its context
+  goes, on a new device object. While the table was in the old one they
+  stayed on the host, the new one numbered its own from 1 again, the host
+  refused those, and a game waiting for one waited for good (Scarface's
+  second run). The executor also lets an XP or 9x query take a live
+  one's handle, for the drivers from before 2026-12-22.
 - **Surfaces.** `d3d9.dll` registers a texture's system-memory copy
   with no pixel format (`DDRAWISURF_HASPIXELFORMAT` clear; a DXT1 one is
   its block rows' bytes wide), so the core marks it (`SURF.nopf`) and a

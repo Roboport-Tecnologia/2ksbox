@@ -265,6 +265,16 @@ live in its track doc; fixed things leave this list.
   copy, not in the guest stage. `D3DPT_DP2_TRACE` works again: it only
   ended a frame at a readback, and flips stopped being one in protocol v30.
 
+- **Scarface on XP: the second run in a session froze after the intro**
+  (2026-12-22; doc 15 "Queries"). The game exits with its queries alive;
+  the driver lost them with the device object the mode switch replaced and
+  numbered the next game's from 1 again, which the host refused. The
+  executor now lets an XP or 9x query take a live one's handle (enough
+  alone, with a driver already installed), and the driver's query table is
+  global like its contexts. Any full-screen Direct3D 9 game with occlusion
+  queries was open to it. Played by hand on Linux; the new `guest-query`
+  hung before in two of three runs. The driver change was not run on Win98.
+
 - **Vice City slow on a Windows host on 1.3.0** (the user, 2026-12-16).
   On the Mac the 1.3.0 slowdown was KosmicKrisp (Mesa patch 02), which a
   Windows host does not use; there it is not yet measured or explained.

@@ -128,6 +128,18 @@ static void exec_one(Batch &b, const d3dpt_cmd *c) {
             r->hr = (uint32_t)E_OUTOFMEMORY;
             break;
         }
+        /* An XP or 9x driver that names a live query again has forgotten
+         * it: those before 2026-12-22 lost a full-screen game's at its exit
+         * and counted from 1 again, and a refusal left the next game
+         * waiting for its query for good (Scarface's second run). The WDDM
+         * driver's handles are per process, and stay refused. */
+        if (!x.wddm) {
+            auto old = x.objs.find(a->handle);
+            if (old != x.objs.end() && old->second.kind == K_QUERY) {
+                if (old->second.p) old->second.p->Release();
+                x.objs.erase(old);
+            }
+        }
         IDirect3DQuery9 *q = nullptr;
         r->hr = (uint32_t)x.dev->CreateQuery((D3DQUERYTYPE)a->type, &q);
         if (SUCCEEDED(r->hr) && !x.put(a->handle, K_QUERY, q)) { r->hr = (uint32_t)D3DERR_INVALIDCALL; b.err = D3DPT_ERR_BAD_HANDLE; }
