@@ -1036,12 +1036,21 @@ static void walk_blt9(DP2WALK *w, const ULONG *b, BOOL stretch)
  * before it (walk ends the record before an ISSUEQUERY, and every record
  * runs before the doorbell returns). An event is done by then too. */
 
-static ULONG query_find(d3dpt_core *p, ULONG ctx, ULONG id)
+/* The runtime's per-context ids and the host's handle of an occlusion one.
+ * Global, as the contexts are (core_ctx.c): a full-screen game that exits
+ * with its queries alive has the mode put back first, so their context goes
+ * on a new device object, and a table in the old one left them on the host.
+ * The new one then numbered its own from 1 again, over them (Scarface's
+ * second run waited forever for a query the host had refused). */
+static struct { ULONG ctx, id, type, host; } d3d_queries[D3D_MAX_QUERIES];
+static ULONG query_host_next;
+
+static ULONG query_find(ULONG ctx, ULONG id)
 {
     ULONG i;
 
     for (i = 0; i < D3D_MAX_QUERIES; i++) {
-        if (p->queries[i].type && p->queries[i].ctx == ctx && p->queries[i].id == id) {
+        if (d3d_queries[i].type && d3d_queries[i].ctx == ctx && d3d_queries[i].id == id) {
             return i;
         }
     }
@@ -1050,11 +1059,11 @@ static ULONG query_find(d3dpt_core *p, ULONG ctx, ULONG id)
 
 static void query_release(d3dpt_core *p, ULONG i)
 {
-    if (p->queries[i].host) {
-        d3d_handle_op(p, D3DPT_OP_RELEASE, p->queries[i].host);
+    if (d3d_queries[i].host) {
+        d3d_handle_op(p, D3DPT_OP_RELEASE, d3d_queries[i].host);
     }
-    p->queries[i].type = 0;
-    p->queries[i].host = 0;
+    d3d_queries[i].type = 0;
+    d3d_queries[i].host = 0;
 }
 
 /* a context's queries, when the runtime destroys it (a process that never
@@ -1064,7 +1073,7 @@ void query_forget_ctx(d3dpt_core *p, ULONG_PTR ctx)
     ULONG i;
 
     for (i = 0; i < D3D_MAX_QUERIES; i++) {
-        if (p->queries[i].type && p->queries[i].ctx == (ULONG)ctx) {
+        if (d3d_queries[i].type && d3d_queries[i].ctx == (ULONG)ctx) {
             query_release(p, i);
         }
     }
@@ -1074,20 +1083,20 @@ void query_forget_ctx(d3dpt_core *p, ULONG_PTR ctx)
 static void walk_query_create(DP2WALK *w, const ULONG *b)
 {
     d3dpt_core *p = w->p;
-    ULONG i = query_find(p, (ULONG)w->ctx, b[0]), off, h = 0;
+    ULONG i = query_find((ULONG)w->ctx, b[0]), off, h = 0;
     d3dpt_create_query *a;
 
     if (i != ~0u) {
         query_release(p, i);                /* an id the runtime reuses */
     }
-    for (i = 0; i < D3D_MAX_QUERIES && p->queries[i].type; i++) {
+    for (i = 0; i < D3D_MAX_QUERIES && d3d_queries[i].type; i++) {
     }
     if (i == D3D_MAX_QUERIES || (b[1] != 8 && b[1] != 9)) {
         blt_log(p, "query refused:", b, 2);
         return;
     }
     if (b[1] == 9) {                        /* D3DQUERYTYPE_OCCLUSION: the host counts */
-        h = 0x51000000u | (++p->query_host_next & 0xffffffu);
+        h = 0x51000000u | (++query_host_next & 0xffffffu);
         off = d3dpt_enc_ret(&p->enc, 0);
         a = (d3dpt_create_query *)d3dpt_enc_cmd(&p->enc, D3DPT_OP_CREATE_QUERY, sizeof(*a), 0);
         if (!a) {
@@ -1103,10 +1112,10 @@ static void walk_query_create(DP2WALK *w, const ULONG *b)
             return;
         }
     }
-    p->queries[i].ctx = (ULONG)w->ctx;
-    p->queries[i].id = b[0];
-    p->queries[i].type = b[1];
-    p->queries[i].host = h;
+    d3d_queries[i].ctx = (ULONG)w->ctx;
+    d3d_queries[i].id = b[0];
+    d3d_queries[i].type = b[1];
+    d3d_queries[i].host = h;
 }
 
 /* a response entry: the query's id and one dword of data */
@@ -1149,7 +1158,7 @@ static void resp_drop(d3dpt_core *p, ULONG id)
 static void walk_query_issue(DP2WALK *w, const ULONG *b)
 {
     d3dpt_core *p = w->p;
-    ULONG i = query_find(p, (ULONG)w->ctx, b[0]), n, off;
+    ULONG i = query_find((ULONG)w->ctx, b[0]), n, off;
     d3dpt_query_get *a;
     d3dpt_ret *r;
 
@@ -1158,11 +1167,11 @@ static void walk_query_issue(DP2WALK *w, const ULONG *b)
         return;
     }
     blt_log(p, "issuequery", b, 2);
-    if (p->queries[i].type == 8) {          /* an event: every command before it has run */
+    if (d3d_queries[i].type == 8) {          /* an event: every command before it has run */
         if (b[1] & 1) resp_add(p, b[0], 1);
         return;
     }
-    d3dpt_enc_u32x2(&p->enc, D3DPT_OP_QUERY_ISSUE, p->queries[i].host, b[1] & 3);
+    d3dpt_enc_u32x2(&p->enc, D3DPT_OP_QUERY_ISSUE, d3d_queries[i].host, b[1] & 3);
     if (!(b[1] & 1)) {
         return;
     }
@@ -1172,7 +1181,7 @@ static void walk_query_issue(DP2WALK *w, const ULONG *b)
         if (!a) {
             return;
         }
-        a->handle = p->queries[i].host;
+        a->handle = d3d_queries[i].host;
         a->ret_off = off;
         a->flags = 1;                       /* D3DGETDATA_FLUSH */
         a->size = 4;
@@ -1665,7 +1674,7 @@ static BOOL walk(DP2WALK *w)
         case 90:                                                /* DELETEQUERY: id (M16) */
             if (!w->out) {
                 for (i = 0; i < count; i++) {
-                    ULONG k = query_find(w->p, (ULONG)w->ctx, ((const ULONG *)q)[i]);
+                    ULONG k = query_find((ULONG)w->ctx, ((const ULONG *)q)[i]);
                     if (k != ~0u) query_release(w->p, k);
                     resp_drop(w->p, ((const ULONG *)q)[i]);
                 }

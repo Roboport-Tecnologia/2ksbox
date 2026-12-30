@@ -1755,6 +1755,56 @@ int main(int argc, char **argv) {
         hr = send_dp2(&enc, d, vtx);
         CHECK(hr == 0, "the scene draws on the re-created context (0x%08x)", hr);
     }
+    /* --- a flip chain's fourth byte: the XP and 9x drivers register every 32-bit back buffer as
+     * X8R8G8B8, the A8R8G8B8 ones too, so the host keeps the alpha drawn there and a copy into a
+     * texture carries it (Scarface leaves its characters out of their own shadow by it) --- */
+    auto back_alpha = [&](uint32_t handle, uint32_t samples) {
+        enum { BA_OFF = 0x360000, BC_OFF = 0x364000 };
+        vram_surface(&enc, handle, BA_OFF, 64, 64, 256, D3DFMT_X8R8G8B8, D3DPT_VS_RENDER_TARGET | D3DPT_VS_PRIMARY | samples << D3DPT_VS_SAMPLES_SHIFT);
+        vram_surface(&enc, handle + 1, BC_OFF, 64, 64, 256, D3DFMT_A8R8G8B8, D3DPT_VS_RENDER_TARGET);
+        Dp2Buf g;
+        g.cmd(41, 1); g.u32(handle); g.u32(0);
+        g.viewport(0, 0, 64, 64);
+        g.clear(D3DCLEAR_TARGET, 0x40203040u, 1.0f);
+        g.cmd(81, 1); g.u32(handle); g.u32(0); g.u32(0); g.u32(64); g.u32(64); g.u32(0);
+        g.u32(handle + 1); g.u32(0); g.u32(0); g.u32(64); g.u32(64); g.u32(0); g.u32(0);
+        g.cmd(41, 1); g.u32(H_RT); g.u32(H_Z);
+        g.viewport(0, 0, W, H);
+        uint32_t r = send_dp2(&enc, g, vtx), v = 0;
+        r |= readback(&enc, handle + 1);
+        memcpy(&v, vram + BC_OFF + 32 * 256 + 32 * 4, 4);
+        return r ? r : v;
+    };
+    {
+        uint32_t plain = back_alpha(360, 0), ms = back_alpha(362, 4);
+        CHECK(plain == 0x40203040u && ms == 0x40203040u, "a flip chain's buffer keeps its alpha in a copy (0x%08x, 4 samples 0x%08x, want 0x40203040)", plain, ms);
+    }
+    /* --- a query's handle named again while it lives: an XP driver from before 2026-12-22 lost a
+     * full-screen game's queries at its exit and counted from 1 again, so the new one takes the
+     * handle (refused, Scarface's second run waited for it forever); the WDDM driver's is refused --- */
+    auto query_again = [&](uint32_t handle) {
+        uint32_t r = 0, hr1 = 1;
+        for (int i = 0; i < 2; i++) {
+            uint32_t at = d3dpt_enc_ret(&enc, 0);
+            d3dpt_create_query *cq = (d3dpt_create_query *)d3dpt_enc_cmd(&enc, D3DPT_OP_CREATE_QUERY, sizeof *cq, 0);
+            *cq = { handle, at, D3DQUERYTYPE_OCCLUSION, 0 };
+            d3dpt_enc_flush(&enc);
+            r = enc.last_status ? 0xffff0000u | enc.last_status : d3dpt_enc_result(&enc, at)->hr;
+            if (r) return r;
+        }
+        d3dpt_enc_u32x2(&enc, D3DPT_OP_QUERY_ISSUE, handle, D3DISSUE_BEGIN);
+        d3dpt_enc_u32x2(&enc, D3DPT_OP_QUERY_ISSUE, handle, D3DISSUE_END);
+        for (int i = 0; i < 100000 && hr1 == 1; i++) {
+            uint32_t at = d3dpt_enc_ret(&enc, 4);
+            d3dpt_query_get *g = (d3dpt_query_get *)d3dpt_enc_cmd(&enc, D3DPT_OP_QUERY_GET_DATA, sizeof *g, 0);
+            *g = { handle, at, D3DGETDATA_FLUSH, 4 };
+            d3dpt_enc_flush(&enc);
+            hr1 = enc.last_status ? 0xffff0000u | enc.last_status : d3dpt_enc_result(&enc, at)->hr;
+        }
+        return hr1;
+    };
+    hr = query_again(0x51000001);
+    CHECK(hr == 0, "a query made again under a live one's handle answers (0x%08x)", hr);
     /* --- v31: SCOPE, the handles a WDDM process's submission may name. A surface named from
      * outside it is refused as an unknown one; the context's target, bound before the scope
      * opened, still draws; closed, everything is named again --- */
@@ -1781,6 +1831,10 @@ int main(int argc, char **argv) {
         CHECK(hr == 0, "scope closed: the target is named again (0x%08x)", hr);
         hr = send_dp2(&enc, named, vtx);
         CHECK(hr == 0, "scope closed: the texture binds again (0x%08x)", hr);
+        hr = query_again(0x51000002);
+        CHECK(hr != 0, "the WDDM driver's query under a live one's handle is refused (0x%08x)", hr);
+        uint32_t x8 = back_alpha(364, 0);
+        CHECK(x8 == 0xff203040u, "the WDDM driver's X8R8G8B8 is one: its copy is opaque (0x%08x)", x8);
     }
 #ifdef _WIN32
     if (native_d3d9) reset_device(&enc, d, vtx);

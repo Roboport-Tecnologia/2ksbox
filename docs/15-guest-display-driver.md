@@ -470,6 +470,31 @@ guest CPU, not the display path. `FRAMES` is a clock, not the player's
 present: a game gets the refresh it asked for, but not in phase with the
 host's swapchain (open item).
 
+### A back buffer's alpha
+
+DirectDraw gives a flip chain's buffer no pixel format of its own, and XP
+hands the driver the same descriptors for an A8R8G8B8 back buffer as for
+an X8R8G8B8 one (compared on XP: the surfaces' structures and the
+descriptor, all but the latter's caps words), so both drivers register
+the chain as the desktop's X8R8G8B8. DXVK then has no alpha there: a copy of the back
+buffer reads opaque everywhere. **The executor makes such a target
+A8R8G8B8** (`target_format`), so the fourth byte is kept as drawn.
+
+Scarface (2006) needs it. It asks for A8R8G8B8 with 8 samples, fills the
+back buffer's alpha with 1/255, draws its characters over that with
+their own, copies the screen into a texture and darkens where the shadow
+volumes counted, by `1 - 0.65 * alpha` of the copy. With an opaque copy
+the characters carried hard-edged patches of their own shadow. In the
+title's office no shadow is left on the floor either, as in a recording
+of the PC version; outdoors the recording has one.
+
+- An X8R8G8B8 back buffer keeps its fourth byte too, since nothing tells
+  the two apart. A title that asks for X8 and blends with `DESTALPHA`
+  expects 1 there: start here if one looks wrong.
+- The WDDM driver is told the real format and is left alone. The host
+  knows it by its `SCOPE` and `GDI` records (`Exec::wddm`).
+- Tests: `d3dpt-dp2` and `guest-alpha` (`D9CTEST -alpha`).
+
 ### A DirectX 6 title's flip chain
 
 GTA 2 (1999, `IDirectDraw4` / `IDirect3D3`, 640×480×16) exposed these
@@ -1742,7 +1767,15 @@ layer since M16 step 5, doc 19).
   runtime has freed the query by then, and its parser copies each
   response into whatever its id looks up, so one for a deleted query was
   a write through NULL in `d3d9.dll` (Crysis ends a query and deletes it
-  in one batch when a saved game loads from the main menu).
+  in one batch when a saved game loads from the main menu). The table
+  is global, like the contexts' (`core_ctx.c`), with room for 128 per
+  context (2048; a query past the end is never answered): a full-screen game that
+  exits with its queries alive has the mode put back before its context
+  goes, on a new device object. While the table was in the old one they
+  stayed on the host, the new one numbered its own from 1 again, the host
+  refused those, and a game waiting for one waited for good (Scarface's
+  second run). The executor also lets an XP or 9x query take a live
+  one's handle, for the drivers from before 2026-12-22.
 - **Surfaces.** `d3d9.dll` registers a texture's system-memory copy
   with no pixel format (`DDRAWISURF_HASPIXELFORMAT` clear; a DXT1 one is
   its block rows' bytes wide), so the core marks it (`SURF.nopf`) and a
@@ -1985,7 +2018,8 @@ own are `D9F_*` (doc 19).
   file when the screen shows the scene in question, and the executor
   logs one whole frame (states, tokens, textures, first vertices) and
   writes each bound texture's levels and the target after every draw as
-  `.ppm` next to the flag file, then removes it. `docs/testing.md` lists
+  `.ppm` next to the flag file, then removes it. A frame ends at its
+  readback or at its flip (`SCANOUT`, protocol v30). `docs/testing.md` lists
   what it dumps; counting pixels per `draw-<n>.ppm` names the draw that
   paints an artefact. A readback with no draw before it does not end the
   frame (`readback of N with no draw, the frame goes on`), because

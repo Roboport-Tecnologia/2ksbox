@@ -101,6 +101,7 @@ static void exec_one(Batch &b, const d3dpt_cmd *c) {
         break;
     case D3DPT_OP_SCOPE: {
         auto *a = body<d3dpt_u32x2>(c, 0, b); if (!a) return;
+        x.wddm = true;
         if (!(a->b & 1)) { x.scoped = false; x.scope.clear(); break; }
         if (a->a > (c->size - sizeof(*c) - sizeof(*a)) / 4) { b.err = D3DPT_ERR_MALFORMED; return; }
         const uint8_t *h = tail(a);
@@ -126,6 +127,18 @@ static void exec_one(Batch &b, const d3dpt_cmd *c) {
             if (!told) { told = true; x.log("query %u refused: %zu queries already", a->handle, x.objs.size()); }
             r->hr = (uint32_t)E_OUTOFMEMORY;
             break;
+        }
+        /* An XP or 9x driver that names a live query again has forgotten
+         * it: those before 2026-12-22 lost a full-screen game's at its exit
+         * and counted from 1 again, and a refusal left the next game
+         * waiting for its query for good (Scarface's second run). The WDDM
+         * driver's handles are per process, and stay refused. */
+        if (!x.wddm) {
+            auto old = x.objs.find(a->handle);
+            if (old != x.objs.end() && old->second.kind == K_QUERY) {
+                if (old->second.p) old->second.p->Release();
+                x.objs.erase(old);
+            }
         }
         IDirect3DQuery9 *q = nullptr;
         r->hr = (uint32_t)x.dev->CreateQuery((D3DQUERYTYPE)a->type, &q);

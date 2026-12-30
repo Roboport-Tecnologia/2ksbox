@@ -252,7 +252,7 @@ typedef struct _D3DCTX {
  * starts with one of these (NT's PDEV does), so a pointer to it is a
  * pointer to the layer's, and the doorbell callback finds its way back
  * from the encoder by offset. */
-#define D3D_MAX_QUERIES 128
+#define D3D_MAX_QUERIES (128 * D3D_MAX_CTX)     /* one table for every context (core_dp2.c) */
 #define D3D_RESP_DWORDS 256
 
 typedef struct d3dpt_core {
@@ -285,11 +285,9 @@ typedef struct d3dpt_core {
     BOOL bc45;                  /* the layer lists ATI2 among its FourCC codes (NT): the DX9 face offers it */
     ULONG dx9_unwalked;         /* bit op - 64: a DX9 token the walker drops was reported (M16) */
     ULONG rt_dxver;             /* the last DXVERSION a runtime announced (0x802 d3d8.dll, 0x902 d3d9.dll) */
-    /* DX9 queries (M16): the runtime's per-context ids, the host's handle
-     * of an occlusion one, and the responses one DrawPrimitives2 call
-     * gathers for the runtime (written into its command buffer at the end) */
-    struct { ULONG ctx, id, type, host; } queries[D3D_MAX_QUERIES];
-    ULONG query_host_next;
+    /* DX9 queries (M16): the responses one DrawPrimitives2 call gathers
+     * for the runtime (written into its command buffer at the end). The
+     * queries themselves are core_dp2.c's, global like the contexts */
     ULONG resp[D3D_RESP_DWORDS];
     ULONG resp_n, resp_len;     /* entries, and dwords used after the 2-dword block header */
 } d3dpt_core;
