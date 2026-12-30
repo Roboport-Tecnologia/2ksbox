@@ -696,6 +696,17 @@ static D3DFORMAT host_format(const VramSurf &s) {
     if (s.ckey && !fmt_dxt(s.d.format) && fmt_row_bytes(s.d.format, 1) && s.d.format != D3DFMT_A8R8G8B8) return D3DFMT_A8R8G8B8;
     return (D3DFORMAT)s.d.format;
 }
+/* a colour target's host format: the guest's, but for a flip chain of the XP
+ * and 9x drivers. DirectDraw gives a buffer of one no pixel format of its
+ * own, the same for an A8R8G8B8 back buffer as for an X8R8G8B8 one, so the
+ * driver registers both as the desktop's X8R8G8B8. A card of the era keeps
+ * the fourth byte either way, and a game reads it: Scarface marks its
+ * characters in the back buffer's alpha, copies the screen and leaves them
+ * out of their own shadow by it. The WDDM driver is told the real format */
+static D3DFORMAT target_format(const Exec &x, const VramSurf &s) {
+    if ((s.d.caps & D3DPT_VS_PRIMARY) && s.d.format == D3DFMT_X8R8G8B8 && !x.wddm) return D3DFMT_A8R8G8B8;
+    return (D3DFORMAT)s.d.format;
+}
 static bool needs_expand(const VramSurf &s) { return host_format(s) != (D3DFORMAT)s.d.format || s.ckey; }
 /* a format with an alpha channel of its own (the DX3 MODULATE blend reads the alpha from such a texture, else from the diffuse) */
 static bool fmt_has_alpha(uint32_t f) {
@@ -882,7 +893,7 @@ static bool ensure_object(Exec &x, VramSurf &s) {
         if (SUCCEEDED(hr)) hr = s.tex->GetSurfaceLevel(0, &s.rt);
         if (FAILED(hr)) x.log("ddi: render-target texture %ux%u fmt %u: 0x%08x", s.d.width, s.d.height, s.d.format, (unsigned)hr);
     } else if (s.d.caps & (D3DPT_VS_RENDER_TARGET | D3DPT_VS_PRIMARY)) {
-        hr = x.dev->CreateRenderTarget(s.d.width, s.d.height, (D3DFORMAT)s.d.format, (D3DMULTISAMPLE_TYPE)s.ms, 0, FALSE, &s.rt, nullptr);
+        hr = x.dev->CreateRenderTarget(s.d.width, s.d.height, target_format(x, s), (D3DMULTISAMPLE_TYPE)s.ms, 0, FALSE, &s.rt, nullptr);
         if (FAILED(hr)) x.log("ddi: render target %ux%u fmt %u (%u samples): 0x%08x", s.d.width, s.d.height, s.d.format, s.ms, (unsigned)hr);
         else if (s.ms) x.log("ddi: render target %u: %ux%u fmt %u, %u samples", s.d.handle, s.d.width, s.d.height, s.d.format, s.ms);
     } else {
@@ -1051,6 +1062,12 @@ static uint32_t shadow_diff(Exec &x, VramSurf &s) {
     return n;
 }
 
+/* the format the target's host object was made with */
+static D3DFORMAT object_format(const VramSurf &s) {
+    D3DSURFACE_DESC desc;
+    return s.rt && SUCCEEDED(s.rt->GetDesc(&desc)) ? desc.Format : (D3DFORMAT)s.d.format;
+}
+
 /* VRAM -> host render target (the guest drew into the target with GDI / the HEL) */
 static void upload_target(Exec &x, Ddi &d, VramSurf &s) {
     sev(x, s, "target uploaded from VRAM");
@@ -1065,7 +1082,7 @@ static void upload_target(Exec &x, Ddi &d, VramSurf &s) {
         shadow_take(x, s);
         return;
     }
-    if (!ensure_stage(x, d, s.d.width, s.d.height, (D3DFORMAT)s.d.format, true)) return;
+    if (!ensure_stage(x, d, s.d.width, s.d.height, object_format(s), true)) return;
     if (FAILED(d.stage->LockRect(&lr, nullptr, 0))) return;
     uint32_t row = fmt_row_bytes(s.d.format, s.d.width);
     copy_rows(lr.pBits, lr.Pitch, x.vram + s.d.offset, s.d.pitch, row, s.d.height);
@@ -1082,7 +1099,7 @@ static void upload_target(Exec &x, Ddi &d, VramSurf &s) {
 static IDirect3DSurface9 *resolved(Exec &x, VramSurf &s) {
     x.scene_end();
     if (!s.ms) return s.rt;
-    if (!s.resolve && FAILED(x.dev->CreateRenderTarget(s.d.width, s.d.height, (D3DFORMAT)s.d.format, D3DMULTISAMPLE_NONE, 0, FALSE,
+    if (!s.resolve && FAILED(x.dev->CreateRenderTarget(s.d.width, s.d.height, object_format(s), D3DMULTISAMPLE_NONE, 0, FALSE,
                                                        &s.resolve, nullptr))) return nullptr;
     HRESULT hr = x.dev->StretchRect(s.rt, nullptr, s.resolve, nullptr, D3DTEXF_NONE);
     if (FAILED(hr)) { x.log("ddi: resolve of target %u: StretchRect 0x%08x", s.d.handle, (unsigned)hr); return nullptr; }
@@ -1105,7 +1122,7 @@ static HRESULT readback(Exec &x, Ddi &d, VramSurf &s) {
     sev(x, s, "read back into VRAM");
     x.scene_end();
     if (!s.rt || (s.d.caps & D3DPT_VS_ZBUFFER)) return D3DERR_INVALIDCALL;
-    if (!ensure_stage(x, d, s.d.width, s.d.height, (D3DFORMAT)s.d.format, false)) return E_FAIL;
+    if (!ensure_stage(x, d, s.d.width, s.d.height, object_format(s), false)) return E_FAIL;
     auto t0 = std::chrono::steady_clock::now();
     IDirect3DSurface9 *src = resolved(x, s);
     if (!src) return E_FAIL;
@@ -1523,6 +1540,42 @@ static void watch_surfaces(Exec &x, uint32_t op, uint32_t ctx, uint32_t pos)
         x.log("ddi: watch: surface %u (%s, caps 0x%x): %u texels non-zero, first 0x%08x, after op %u at %u (ctx %u, dp2 call %u, dirty %u)",
               kv.first, host ? "host" : "vram", s.d.caps, nz, first, op, pos, ctx, x.ddi->dp2_calls, s.dirty);
         last[kv.first] = hash;
+    }
+}
+
+/* the traced frame starts and ends where the guest takes a frame: a
+ * READBACK, or the SCANOUT its flips are since protocol v30 */
+static void trace_frame(Exec &x, uint32_t handle, bool had) {
+    Ddi &d = *x.ddi;
+    if (d.trace && had && !d.trace_draws) {
+        /* a readback with no draw before it (Crimson Skies reads its target back
+         * after every render-target switch): not the frame that was asked for */
+        x.log("ddi: trace: readback of %u with no draw, the frame goes on", handle);
+    } else if (d.trace && had && d.trace_left > 1) {
+        d.trace_left--;
+        x.log("ddi: trace: readback of %u, %u more", handle, d.trace_left - 1);
+    } else if (d.trace && had) {
+        d.trace = false;
+        unlink(d.trace_flag);
+        x.log("ddi: trace: frame ends (readback of %u)", handle);
+    } else if (d.trace_armed && had) {
+        d.trace_armed = false;
+        d.trace = true;
+        d.trace_draws = 0;
+        d.trace_texs.clear();
+        d.trace_left = d.trace_frames ? d.trace_frames : 1;
+        x.log("ddi: trace: frame starts after dp2 call %u; the states set so far:", d.dp2_calls);
+        char line[400]; size_t n = 0;
+        for (uint32_t i = 0; i < 256; i++) if (d.rs_set[i]) {
+            n += (size_t)snprintf(line + n, sizeof line - n, " %u=0x%x", i, d.rs_val[i]);
+            if (n > sizeof line - 40) { x.log("ddi: trace:   rs%s", line); n = 0; }
+        }
+        if (n) x.log("ddi: trace:   rs%s", line);
+        for (uint32_t st = 0; st < 8; st++) {
+            n = 0;
+            for (uint32_t i = 0; i < 33; i++) if (d.tss_set[st][i]) n += (size_t)snprintf(line + n, sizeof line - n, " %u=0x%x", i, d.tss_val[st][i]);
+            if (n) x.log("ddi: trace:   tss %u:%s", st, line);
+        }
     }
 }
 
@@ -2327,7 +2380,7 @@ struct Dp2 {
             bool locked = false;
             if ((s->d.caps & D3DPT_VS_RENDER_TARGET) && s->rt) {
                 IDirect3DSurface9 *src = resolved(x, *s);
-                if (!src || !ensure_stage(x, d, s->d.width, s->d.height, (D3DFORMAT)s->d.format, false) ||
+                if (!src || !ensure_stage(x, d, s->d.width, s->d.height, object_format(*s), false) ||
                     FAILED(x.dev->GetRenderTargetData(src, d.stage)) || FAILED(d.stage->LockRect(&lr, nullptr, D3DLOCK_READONLY))) continue;
                 locked = true;
                 base = (const uint8_t *)lr.pBits;
@@ -2380,7 +2433,7 @@ struct Dp2 {
         snap_textures();
         VramSurf *rt = surf(x, c.rt);
         if (!rt || !rt->rt) return;
-        if (!ensure_stage(x, d, rt->d.width, rt->d.height, (D3DFORMAT)rt->d.format, false)) return;
+        if (!ensure_stage(x, d, rt->d.width, rt->d.height, object_format(*rt), false)) return;
         IDirect3DSurface9 *src = resolved(x, *rt);
         if (!src || FAILED(x.dev->GetRenderTargetData(src, d.stage))) return;
         D3DLOCKED_RECT lr;
@@ -2400,6 +2453,18 @@ struct Dp2 {
                 }
             }
             fclose(f);
+        }
+        /* and its alpha, where the host keeps one */
+        if (object_format(*rt) == D3DFMT_A8R8G8B8) {
+            snprintf(path, sizeof path, "%.*s/draw-%03u-a.pgm", slash ? (int)(slash - d.trace_flag) : 1, slash ? d.trace_flag : ".", d.trace_draws);
+            if ((f = fopen(path, "wb"))) {
+                fprintf(f, "P5\n%u %u\n255\n", rt->d.width, rt->d.height);
+                for (uint32_t yy = 0; yy < rt->d.height; yy++) {
+                    const uint8_t *row = (const uint8_t *)lr.pBits + (size_t)yy * lr.Pitch;
+                    for (uint32_t xx = 0; xx < rt->d.width; xx++) fputc(row[xx * 4 + 3], f);
+                }
+                fclose(f);
+            }
         }
         d.stage->UnlockRect();
         tr("  -> draw-%03u.ppm", d.trace_draws);
@@ -3472,7 +3537,7 @@ struct Dp2 {
                         if (src->dirty) upload_target(x, d, *src);
                         IDirect3DSurface9 *rs = resolved(x, *src);
                         D3DLOCKED_RECT lr;
-                        HRESULT hr = rs && ensure_stage(x, d, src->d.width, src->d.height, (D3DFORMAT)src->d.format, false)
+                        HRESULT hr = rs && ensure_stage(x, d, src->d.width, src->d.height, object_format(*src), false)
                                      ? x.dev->GetRenderTargetData(rs, d.stage) : E_FAIL;
                         if (SUCCEEDED(hr)) hr = d.stage->LockRect(&lr, nullptr, D3DLOCK_READONLY);
                         if (FAILED(hr)) {
@@ -4311,6 +4376,7 @@ static bool exec_ddi_op_(Batch &b, const d3dpt_cmd *c)
         VramSurf *s = surf(x, a->handle);
         if (!s) { r->hr = (uint32_t)D3DERR_INVALIDCALL; return true; }
         if (!s->rendered) { r->hr = (uint32_t)S_FALSE; return true; }
+        trace_frame(x, a->handle, true);
         if (ring_copy(x, *x.ddi, *s)) { r->hr = (uint32_t)S_OK; return true; }
         r->hr = (uint32_t)readback(x, *x.ddi, *s);
         return true;
@@ -4322,42 +4388,13 @@ static bool exec_ddi_op_(Batch &b, const d3dpt_cmd *c)
         if (!s) { r->hr = (uint32_t)D3DERR_INVALIDCALL; return true; }
         bool had = s->rendered;
         r->hr = had ? (uint32_t)readback(x, *x.ddi, *s) : (uint32_t)S_FALSE;
-        if (x.ddi->trace && had && !x.ddi->trace_draws) {
-            /* a readback with no draw before it (Crimson Skies reads its target back
-             * after every render-target switch): not the frame that was asked for */
-            x.log("ddi: trace: readback of %u with no draw, the frame goes on", a->handle);
-        } else if (x.ddi->trace && had && x.ddi->trace_left > 1) {
-            x.ddi->trace_left--;
-            x.log("ddi: trace: readback of %u, %u more", a->handle, x.ddi->trace_left - 1);
-        } else if (x.ddi->trace && had) {
-            x.ddi->trace = false;
-            unlink(x.ddi->trace_flag);
-            x.log("ddi: trace: frame ends (readback of %u)", a->handle);
-        } else if (x.ddi->trace_armed && had) {
-            Ddi &d = *x.ddi;
-            d.trace_armed = false;
-            d.trace = true;
-            d.trace_draws = 0;
-            d.trace_texs.clear();
-            d.trace_left = d.trace_frames ? d.trace_frames : 1;
-            x.log("ddi: trace: frame starts after dp2 call %u; the states set so far:", d.dp2_calls);
-            char line[400]; size_t n = 0;
-            for (uint32_t i = 0; i < 256; i++) if (d.rs_set[i]) {
-                n += (size_t)snprintf(line + n, sizeof line - n, " %u=0x%x", i, d.rs_val[i]);
-                if (n > sizeof line - 40) { x.log("ddi: trace:   rs%s", line); n = 0; }
-            }
-            if (n) x.log("ddi: trace:   rs%s", line);
-            for (uint32_t st = 0; st < 8; st++) {
-                n = 0;
-                for (uint32_t i = 0; i < 33; i++) if (d.tss_set[st][i]) n += (size_t)snprintf(line + n, sizeof line - n, " %u=0x%x", i, d.tss_val[st][i]);
-                if (n) x.log("ddi: trace:   tss %u:%s", st, line);
-            }
-        }
+        trace_frame(x, a->handle, had);
         break;
     }
     case D3DPT_OP_D11:
         return exec_d11_op(b, c);
     case D3DPT_OP_GDI:
+        x.wddm = true;
         return exec_d11_gdi(b, c);
     default:
         return false;

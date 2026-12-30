@@ -101,6 +101,7 @@ static void exec_one(Batch &b, const d3dpt_cmd *c) {
         break;
     case D3DPT_OP_SCOPE: {
         auto *a = body<d3dpt_u32x2>(c, 0, b); if (!a) return;
+        x.wddm = true;
         if (!(a->b & 1)) { x.scoped = false; x.scope.clear(); break; }
         if (a->a > (c->size - sizeof(*c) - sizeof(*a)) / 4) { b.err = D3DPT_ERR_MALFORMED; return; }
         const uint8_t *h = tail(a);

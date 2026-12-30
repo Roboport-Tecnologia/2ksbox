@@ -257,6 +257,14 @@ live in its track doc; fixed things leave this list.
   sprites are read at the new size from the old atlas until the device is
   reset.
 
+- **Scarface on XP: dark patches of shadow on the characters** (2026-12-22;
+  doc 15 "A back buffer's alpha"). A full-screen A8R8G8B8 back buffer lost
+  its alpha, which the game uses to keep its shadows off its characters.
+  The executor now keeps it; the driver and the protocol are unchanged.
+  Played by hand on Linux. The new `guest-alpha` was run by hand on an XP
+  copy, not in the guest stage. `D3DPT_DP2_TRACE` works again: it only
+  ended a frame at a readback, and flips stopped being one in protocol v30.
+
 - **Vice City slow on a Windows host on 1.3.0** (the user, 2026-12-16).
   On the Mac the 1.3.0 slowdown was KosmicKrisp (Mesa patch 02), which a
   Windows host does not use; there it is not yet measured or explained.

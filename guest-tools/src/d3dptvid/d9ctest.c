@@ -22,6 +22,8 @@
  * over a target the CPU wrote; a managed DXT1 cube and a managed DXT1
  * texture whose LOD leaves a small top level, 300 managed 1 MiB textures
  * drawn twice (more than the DirectDraw heap holds). It ends with "N failed".
+ * `-alpha` checks that a full-screen A8R8G8B8 back buffer, plain and
+ * multisampled, keeps its alpha in a StretchRect (Scarface, 2026-12-22).
  * Log: C:\2KSBOX\D9CTEST.LOG. Runs on XP too, where every line is the
  * answer to compare with.
  *
@@ -291,7 +293,7 @@ static DWORD texel(IDirect3DDevice9 *dev, IDirect3DSurface9 *rt, unsigned px, un
     DWORD v = 0xdeadbeef;
 
     IDirect3DSurface9_GetDesc(rt, &d);
-    if (FAILED(IDirect3DDevice9_CreateOffscreenPlainSurface(dev, BT, BT, d.Format, D3DPOOL_SYSTEMMEM, &sys, NULL)))
+    if (FAILED(IDirect3DDevice9_CreateOffscreenPlainSurface(dev, d.Width, d.Height, d.Format, D3DPOOL_SYSTEMMEM, &sys, NULL)))
         return v;
     if (SUCCEEDED(IDirect3DDevice9_GetRenderTargetData(dev, rt, sys)) &&
         SUCCEEDED(IDirect3DSurface9_LockRect(sys, &lr, NULL, D3DLOCK_READONLY))) {
@@ -662,6 +664,67 @@ done:
     if (b) IDirect3DSurface9_Release(b);
 }
 
+/* A full-screen back buffer with an alpha channel keeps it: Scarface
+ * marks its characters there, copies the screen and darkens a shadow by
+ * the copy's alpha. The X8R8G8B8 lines are for the record */
+static void back_alpha(IDirect3D9 *d3d, HWND wnd)
+{
+    static const D3DMULTISAMPLE_TYPE ms[] = { D3DMULTISAMPLE_NONE, D3DMULTISAMPLE_4_SAMPLES };
+    unsigned i;
+
+    for (i = 0; i < 4; i++) {
+        D3DPRESENT_PARAMETERS pp;
+        IDirect3DDevice9 *dev = NULL;
+        IDirect3DSurface9 *bb = NULL, *copy = NULL;
+        D3DSURFACE_DESC desc;
+        char what[80];
+        unsigned frame;
+        DWORD got;
+        HRESULT hr;
+
+        memset(&pp, 0, sizeof pp);
+        pp.BackBufferWidth = 640;
+        pp.BackBufferHeight = 480;
+        pp.BackBufferFormat = i < 2 ? D3DFMT_A8R8G8B8 : D3DFMT_X8R8G8B8;
+        pp.MultiSampleType = ms[i & 1];
+        pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+        pp.hDeviceWindow = wnd;
+        hr = IDirect3D9_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, wnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &dev);
+        sprintf(what, "%s back buffer, %u samples", i < 2 ? "A8R8G8B8" : "X8R8G8B8", (unsigned)ms[i & 1]);
+        if (FAILED(hr)) {
+            bad++;
+            say("FAIL %s: CreateDevice 0x%08lx\n", what, hr);
+            continue;
+        }
+        hr = IDirect3DDevice9_CreateRenderTarget(dev, 640, 480, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &copy,
+                                                 NULL);
+        if (FAILED(hr)) {                               /* nothing was tested: not a pass */
+            bad++;
+            say("FAIL %s: CreateRenderTarget 0x%08lx\n", what, hr);
+        }
+        for (frame = 0; frame < 2 && copy; frame++) {   /* both buffers of the chain */
+            hr = IDirect3DDevice9_GetBackBuffer(dev, 0, 0, D3DBACKBUFFER_TYPE_MONO, &bb);
+            if (FAILED(hr)) {
+                bad++;
+                say("FAIL %s: GetBackBuffer 0x%08lx\n", what, hr);
+                break;
+            }
+            IDirect3DSurface9_GetDesc(bb, &desc);
+            clear_rt(dev, bb, 0x40203040);
+            hr = IDirect3DDevice9_StretchRect(dev, bb, NULL, copy, NULL, D3DTEXF_NONE);
+            got = FAILED(hr) ? 0 : texel(dev, copy, 17, 33);
+            if (i < 2 && got != 0x40203040) bad++;
+            say("%s %s: the copy reads 0x%08lx\n", i >= 2 ? "    " : got != 0x40203040 ? "FAIL" : "ok  ", what, got);
+            if (desc.Format != pp.BackBufferFormat)
+                say("     its format is %u\n", (unsigned)desc.Format);
+            IDirect3DSurface9_Release(bb);
+            IDirect3DDevice9_Present(dev, NULL, NULL, NULL, NULL);
+        }
+        if (copy) IDirect3DSurface9_Release(copy);
+        IDirect3DDevice9_Release(dev);
+    }
+}
+
 int main(int argc, char **argv)
 {
     IDirect3D9 *(WINAPI *create)(UINT);
@@ -702,6 +765,13 @@ int main(int argc, char **argv)
         DestroyWindow(wnd);
         say("D9CTEST: done\n");
         return 0;
+    }
+    if (argc >= 2 && !strcmp(argv[1], "-alpha")) {
+        back_alpha(d3d, wnd);
+        IDirect3D9_Release(d3d);
+        DestroyWindow(wnd);
+        say("D9CTEST: alpha, %u failed\n", bad);
+        return bad != 0;
     }
     memset(&pp, 0, sizeof pp);
     pp.BackBufferWidth = 640;

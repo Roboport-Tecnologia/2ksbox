@@ -267,8 +267,8 @@ frames were byte-identical on the user's PC. The one
 measured difference: the X byte of an X8R8G8B8 target reads back `0xff`
 from DXVK and `0x00` from NVIDIA's d3d9 (`px0 0xff203040` against
 `0x00203040`, D3D7TEST on Win98). The format leaves it undefined and
-nothing here reads it; a title that treats X as alpha would differ, so
-start there if one does.
+nothing here reads it. An XP or 9x flip chain is the exception: the
+executor makes it A8R8G8B8 (doc 15 "A back buffer's alpha").
 
 ### The executor on Wine, in another process
 

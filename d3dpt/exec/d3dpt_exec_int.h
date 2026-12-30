@@ -122,6 +122,7 @@ struct Exec {
      * submission's RETURN runs it in pieces). Only where a record or a
      * token names a surface or a resource; what a context bound before is
      * looked up again unchecked. */
+    bool wddm = false;                      /* the guest's driver is the WDDM one: it sent a SCOPE or a GDI record */
     bool scoped = false;
     std::unordered_set<uint32_t> scope;
     bool named(uint32_t h) const { return !scoped || !h || scope.count(h) != 0; }
