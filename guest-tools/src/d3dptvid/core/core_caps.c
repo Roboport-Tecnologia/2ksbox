@@ -469,31 +469,33 @@ void d3d_caps_init(d3dpt_core *p)
         fmt8_add(FOURCC_('D', 'X', 'T', '5'), D3DFORMAT_OP_TEXTURE_ | cube | vol);
     }
     if (!(ddflags(p) & DDF_NO_MORE_FMTS)) {
+        ULONG vol = (ddflags(p) & DDF_NO_VOLUME) ? 0 : D3DFORMAT_OP_VOLUMETEXTURE_;
         /* the rest of DX8's texture formats (FMTTEST): the luminance ones,
          * alpha alone, and the premultiplied DXTs go to the host as they are;
          * the host expands R3G3B2 / A8R3G3B2 (and whatever else its device
-         * lacks) to A8R8G8B8. 2D textures only: no cube or volume op yet */
-        fmt8_add(D3DFMT_L8_, D3DFORMAT_OP_TEXTURE_);
-        fmt8_add(D3DFMT_A8L8_, D3DFORMAT_OP_TEXTURE_);
-        fmt8_add(D3DFMT_A4L4_, D3DFORMAT_OP_TEXTURE_);
-        fmt8_add(D3DFMT_A8_, D3DFORMAT_OP_TEXTURE_);
-        fmt8_add(D3DFMT_X4R4G4B4_, D3DFORMAT_OP_TEXTURE_);
-        fmt8_add(D3DFMT_R3G3B2_, D3DFORMAT_OP_TEXTURE_);
-        fmt8_add(D3DFMT_A8R3G3B2_, D3DFORMAT_OP_TEXTURE_);
-        fmt8_add(FOURCC_('D', 'X', 'T', '2'), D3DFORMAT_OP_TEXTURE_);
-        fmt8_add(FOURCC_('D', 'X', 'T', '4'), D3DFORMAT_OP_TEXTURE_);
+         * lacks) to A8R8G8B8. */
+        fmt8_add(D3DFMT_L8_, D3DFORMAT_OP_TEXTURE_ | vol);
+        fmt8_add(D3DFMT_A8L8_, D3DFORMAT_OP_TEXTURE_ | vol);
+        fmt8_add(D3DFMT_A4L4_, D3DFORMAT_OP_TEXTURE_ | vol);
+        fmt8_add(D3DFMT_A8_, D3DFORMAT_OP_TEXTURE_ | vol);
+        fmt8_add(D3DFMT_X4R4G4B4_, D3DFORMAT_OP_TEXTURE_ | vol);
+        fmt8_add(D3DFMT_R3G3B2_, D3DFORMAT_OP_TEXTURE_ | vol);
+        fmt8_add(D3DFMT_A8R3G3B2_, D3DFORMAT_OP_TEXTURE_ | vol);
+        fmt8_add(FOURCC_('D', 'X', 'T', '2'), D3DFORMAT_OP_TEXTURE_ | vol);
+        fmt8_add(FOURCC_('D', 'X', 'T', '4'), D3DFORMAT_OP_TEXTURE_ | vol);
     }
     if (!(ddflags(p) & DDF_NO_CKEY)) {
         fmt8_add(D3DFMT_P8_, D3DFORMAT_OP_TEXTURE_);
     }
     if (!(ddflags(p) & DDF_NO_BUMP)) {
+        ULONG vol = (ddflags(p) & DDF_NO_VOLUME) ? 0 : D3DFORMAT_OP_VOLUMETEXTURE_;
         /* the bump map EMBM needs (TextureOpCaps claims BUMPENVMAP): DXVK's
          * fixed function does the op, the texels go to the host as they are */
-        fmt8_add(D3DFMT_V8U8_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_);
+        fmt8_add(D3DFMT_V8U8_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_ | vol);
         /* the luminance bump maps BUMPENVMAPLUMINANCE reads: DXVK converts
          * both to float itself at upload */
-        fmt8_add(D3DFMT_L6V5U5_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_);
-        fmt8_add(D3DFMT_X8L8V8U8_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_);
+        fmt8_add(D3DFMT_L6V5U5_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_ | vol);
+        fmt8_add(D3DFMT_X8L8V8U8_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_ | vol);
         /* the signed normal map (DXVK: R8G8B8A8_SNORM). 3DMark2001 SE asks
          * for it (or W11V11U10) before Nature and refuses the test without
          * ("device does not support bump normal maps"). It has no
@@ -502,7 +504,7 @@ void d3d_caps_init(d3dpt_core *p)
          * their FOURCC codes and size it in CreateSurface. Without that,
          * DirectDraw refused it before CanCreateSurface and the texture had
          * no video-memory copy (doc 15, BUMPTEST on XP) */
-        fmt8_add(D3DFMT_Q8W8V8U8_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_);
+        fmt8_add(D3DFMT_Q8W8V8U8_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_ | vol);
     }
     /* the depth formats as textures too: the shadow maps of every NVIDIA
      * card since the GeForce 3. CheckDeviceFormat(DEPTHSTENCIL, TEXTURE)
@@ -584,10 +586,10 @@ void d3d_caps_init(d3dpt_core *p)
         fmt8_add(D3DFMT_A2R10G10B10_, rt);
         fmt8_add(D3DFMT_G16R16_, rt);
         fmt8_add(D3DFMT_A16B16G16R16_, rt);
-        fmt8_add(D3DFMT_L16_, D3DFORMAT_OP_TEXTURE_);
-        fmt8_add(D3DFMT_V16U16_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_);
-        fmt8_add(D3DFMT_Q16W16V16U16_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_);
-        fmt8_add(D3DFMT_A2W10V10U10_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_);
+        fmt8_add(D3DFMT_L16_, D3DFORMAT_OP_TEXTURE_ | vol);
+        fmt8_add(D3DFMT_V16U16_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_ | vol);
+        fmt8_add(D3DFMT_Q16W16V16U16_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_ | vol);
+        fmt8_add(D3DFMT_A2W10V10U10_, D3DFORMAT_OP_TEXTURE_ | D3DFORMAT_OP_BUMPMAP_ | vol);
         fmt8_add(D3DFMT_R16F_, rt | vtx);
         fmt8_add(D3DFMT_G16R16F_, rt | vtx);
         fmt8_add(D3DFMT_A16B16G16R16F_, rt | vtx);
